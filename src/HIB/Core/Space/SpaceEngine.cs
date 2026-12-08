@@ -94,7 +94,7 @@ public sealed record SpaceListState
 /// remembered peers, runs the direct peer links, reports this computer's activity, routes files and text
 /// (direct → through the phone → "isn't reachable"), Flicks to the phone with a preview, and plays phone audio here.
 /// </summary>
-public sealed class SpaceEngine : SpaceDirectory, IDisposable
+public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
 {
     readonly LinkServer _server;
     readonly FileReceiver _files;
@@ -102,6 +102,7 @@ public sealed class SpaceEngine : SpaceDirectory, IDisposable
     readonly SpaceKeyStore _keys;
     readonly SpacePeerStore _peers;
     readonly PeerNetwork _net;
+    readonly PeerBeacon _beacon = new();
     readonly object _gate = new();
     readonly Dictionary<PeerLink, FileSender> _peerSenders = new();
     /// <summary>Outgoing transfer id → device id, so phone-link progress can say where it goes.</summary>
@@ -384,6 +385,39 @@ public sealed class SpaceEngine : SpaceDirectory, IDisposable
         _peers.Upsert(id, name, platform, null, ips, port);
         _net.ResetBackoff(id);
         RaiseChanged();
+    }
+
+    // ---------------- the peer beacon (SPACE.md §3.3.1) ----------------
+
+    public bool CanBeacon => _options.PeerLinks && HasSpaceKey;
+
+    public bool ShouldBeacon
+        => _options.PeerLinks && PeerBeacon.ShouldSendPeriodic(HasSpaceKey, _peers.All, _net.Links.Select(l => l.PeerId), ThisDeviceName);
+
+    public string? BeaconJson() => PeerBeacon.BuildJson(ThisDeviceName, SpaceIds.ThisPlatform, _server.Port);
+
+    public bool OnPeerBeacon(PeerBeaconPacket packet, string sourceIp)
+    {
+        if (!_options.PeerLinks || SpaceIds.Same(packet.Id, ThisDeviceName)) return false;
+        var locals = new List<string>();
+        try { locals.AddRange(NetworkInfo.GetLocalIPv4().Select(a => a.Address)); } catch { }
+        return OnPeerBeacon(packet, sourceIp, locals);
+    }
+
+    /// <summary>
+    /// A known computer says it is at <paramref name="sourceIp"/>: that address goes first in its ips (and its port is
+    /// taken), it is saved and dialled now. True when a unicast beacon should answer (at most once per 5 s per address).
+    /// </summary>
+    public bool OnPeerBeacon(PeerBeaconPacket packet, string sourceIp, IEnumerable<string> localIps)
+    {
+        if (!_options.PeerLinks) return false;
+        var d = _beacon.Decide(packet, sourceIp, ThisDeviceName, _peers.All, _net.Links.Select(l => l.PeerId), localIps);
+        if (!d.Accepted || d.PeerId is not { } id) return false;
+        var changed = _peers.Upsert(id, null, null, null, null, d.Port, preferredIp: sourceIp);
+        _net.ResetBackoff(id);
+        if (d.Log) WriteLog(PeerBeacon.LogLine(id, sourceIp));
+        if (changed) RaiseChanged();
+        return d.Reply;
     }
 
     // ---------------- the peer link ----------------

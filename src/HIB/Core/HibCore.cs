@@ -196,6 +196,8 @@ public sealed class HibCore : IDisposable
         Udp = new UdpPresence(() => Link.DesktopName, () => Settings.StableId!, () => Link.Port,
             () => Link.IsConnected, () => Settings.LastPhoneIps);
         Udp.Log += AddLog;
+        // SPACE.md §3.3.1: the peer beacon shares UDP 8889 (computers refresh each other's address without the phone).
+        if (Options.Space.PeerLinks) Udp.Beacon = SpaceEngine;
         Udp.Start();
         Mdns = new MdnsAdvertiser(Link.DesktopName, Settings.StableId!, Link.Port);
         Mdns.Log += AddLog;

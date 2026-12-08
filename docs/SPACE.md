@@ -170,6 +170,41 @@ Every field from §6.22 stays the same. The new fields are:
   3. Otherwise report "<name> isn't reachable".
 - The UI shows the route as **Direct** or **Through phone**.
 
+### 3.3.1 Peer beacon (finding each other again without the phone)
+
+Why: a network (home Wi-Fi, a new DHCP lease) hands the computers new addresses. Known peers then hold
+stale `ips`, and only the phone's `desktopsList` refreshed them. With the phone away or on another Wi-Fi,
+two computers on the same network never linked.
+
+- **Port:** UDP **8889**, the presence port (the Windows firewall rule already allows it). Phones act only
+  on `presence`/`bye`, so they ignore this type.
+- **Packet** (plain JSON, not encrypted, nothing secret, under 1 KB):
+  ```json
+  {"type":"peerBeacon","v":1,"id":"<the peerHello id>","platform":"mac|windows","port":6996}
+  ```
+  There is no address list: the receiver uses the packet's **source address** only.
+- **Sending** to `255.255.255.255:8889` and to each IPv4 adapter's subnet broadcast:
+  - a burst of 3, 100 ms apart, at start, on a network change and on wake from sleep, when this computer
+    has a space key (a computer may skip the burst while every known peer is linked). Where there is no
+    wake event, a 10 s tick that arrives late counts as a wake;
+  - then one every **10 s** while this computer has a space key and at least one known peer with no live
+    link. Silent otherwise.
+- **Receiving** runs all the time, whether or not the phone is connected:
+  - Ignore your own id, and ids that aren't known peers (new computers still come from the phone). Ids
+    compare case-insensitively, as everywhere else; use the peer's id as stored.
+  - Ignore a packet of 1 KB or more (and don't send one: skip the beacon if the id is that long). Don't
+    reject on `v`, so later versions can add fields.
+  - Ignore a source address that isn't a private IPv4 address (10/8, 172.16/12, 192.168/16), and ignore
+    your own addresses.
+  - If that peer already has a live link, do nothing.
+  - Otherwise: put the source address **first** in that peer's `ips` (and take `port` if it is
+    1–65535), save, and reset that peer's backoff so it is dialled now. Then answer **once** with a
+    unicast beacon to the source address (at most once per 5 s per address, and only with a space key),
+    so the other computer learns this one's new address too. Two unlinked computers therefore trade
+    beacons about every 5 s until the link comes up.
+  - Log `[peer] beacon from <id> at <ip>: dialling` once per new (id, address) pair.
+- The link itself is still authenticated by the space key, so a forged beacon costs one failed dial.
+
 ### 3.4 Flick to the phone (D→P)
 
 - **Files:** the computer first sends `flickStart` D→P:

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HIB.Core.Link;
 using HIB.Core.Pairing;
+using HIB.Core.Space;
 
 namespace HIB.Core.Discovery;
 
@@ -18,7 +20,8 @@ public sealed record DiscoveredPhone(string Id, string Name, IReadOnlyList<strin
 
 /// <summary>
 /// UDP presence on port 8889: broadcasts {"type":"presence","deviceType":"mac",…} so the phone
-/// (re)connects, and listens for the phone's own presence/bye.
+/// (re)connects, and listens for the phone's own presence/bye. The same port carries the peer beacon
+/// (SPACE.md §3.3.1) so computers refresh each other's address without the phone.
 /// </summary>
 public sealed class UdpPresence : IDisposable
 {
@@ -32,6 +35,12 @@ public sealed class UdpPresence : IDisposable
     readonly ConcurrentDictionary<string, DiscoveredPhone> _phones = new();
     CancellationTokenSource? _cts;
     UdpClient? _listener;
+    int _networkBurstPending;
+
+    /// <summary>How often the beacon loop looks at the clock (a tick far too late means this computer slept).</summary>
+    static readonly TimeSpan BeaconTick = TimeSpan.FromSeconds(2);
+    /// <summary>Addresses settle for a moment after a network change before the burst goes out.</summary>
+    static readonly TimeSpan NetworkSettle = TimeSpan.FromSeconds(1);
 
     public UdpPresence(Func<string> name, Func<string> id, Func<int> port, Func<bool> isConnected, Func<IEnumerable<string>> knownPhoneIps)
     {
@@ -44,6 +53,9 @@ public sealed class UdpPresence : IDisposable
 
     public event Action<string>? Log;
     public event Action? PhonesChanged;
+
+    /// <summary>The Space engine, for the peer beacon (SPACE.md §3.3.1). Set before <see cref="Start"/>; null: no beacon.</summary>
+    public IPeerBeaconHost? Beacon { get; set; }
 
     public IReadOnlyList<DiscoveredPhone> Phones
         => _phones.Values.Where(p => DateTime.UtcNow - p.LastSeenUtc < TimeSpan.FromSeconds(35)).OrderBy(p => p.Name).ToList();
@@ -67,10 +79,17 @@ public sealed class UdpPresence : IDisposable
         }
         _ = PeriodicLoopAsync(_cts.Token);
         _ = BurstAsync();
+        if (Beacon is not null)
+        {
+            try { NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged; } catch { /* not on every platform */ }
+            _ = BeaconLoopAsync(_cts.Token);
+            _ = BeaconBurstAsync();
+        }
     }
 
     public void Stop()
     {
+        try { NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged; } catch { }
         _cts?.Cancel();
         _cts = null;
         try { _listener?.Dispose(); } catch { }
@@ -106,8 +125,24 @@ public sealed class UdpPresence : IDisposable
     public void SendOnce()
     {
         var payload = Encoding.UTF8.GetBytes(BuildPresenceJson());
-        var locals = NetworkInfo.GetLocalIPv4();
-        foreach (var local in locals)
+        Broadcast(payload);
+        // Unicast to phones we know about (same subnet or not; harmless).
+        foreach (var ip in _knownPhoneIps().Concat(_phones.Values.SelectMany(p => p.Ips)).Distinct())
+        {
+            if (!IPAddress.TryParse(ip, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork) continue;
+            try
+            {
+                using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                s.SendTo(payload, new IPEndPoint(addr, BroadcastPort));
+            }
+            catch { }
+        }
+    }
+
+    /// <summary>To 255.255.255.255:8889 and each IPv4 adapter's subnet broadcast, from each adapter's address.</summary>
+    static void Broadcast(byte[] payload)
+    {
+        foreach (var local in NetworkInfo.GetLocalIPv4())
         {
             try
             {
@@ -120,17 +155,106 @@ public sealed class UdpPresence : IDisposable
             }
             catch { /* adapter may not allow broadcast */ }
         }
-        // Unicast to phones we know about (same subnet or not; harmless).
-        foreach (var ip in _knownPhoneIps().Concat(_phones.Values.SelectMany(p => p.Ips)).Distinct())
+    }
+
+    // ---------------- the peer beacon (SPACE.md §3.3.1) ----------------
+
+    /// <summary>3 beacons 100 ms apart (start, network change, wake), if this computer is in a space.</summary>
+    public async Task BeaconBurstAsync()
+    {
+        for (var i = 0; i < PeerBeacon.BurstCount; i++)
         {
-            if (!IPAddress.TryParse(ip, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork) continue;
-            try
-            {
-                using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                s.SendTo(payload, new IPEndPoint(addr, BroadcastPort));
-            }
-            catch { }
+            if (Beacon is not { CanBeacon: true }) return;
+            SendBeacon();
+            await Task.Delay(PeerBeacon.BurstGap).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>One beacon, broadcast.</summary>
+    public void SendBeacon()
+    {
+        try
+        {
+            if (Beacon?.BeaconJson() is { } json) Broadcast(Encoding.UTF8.GetBytes(json));
+        }
+        catch { }
+    }
+
+    /// <summary>One beacon, unicast to a computer that just beaconed (so it learns this one's address too).</summary>
+    void ReplyBeacon(IPAddress to)
+    {
+        try
+        {
+            if (Beacon?.BeaconJson() is not { } json) return;
+            using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            s.SendTo(Encoding.UTF8.GetBytes(json), new IPEndPoint(to, BroadcastPort));
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// The periodic beacon: every 10 s while a known peer has no live link (independent of the phone, unlike presence).
+    /// A tick that comes far too late means this computer slept: a burst goes out on wake.
+    /// </summary>
+    async Task BeaconLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(BeaconTick);
+        var lastTick = DateTime.UtcNow;
+        var lastSent = DateTime.UtcNow; // the start burst just went out
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                var now = DateTime.UtcNow;
+                var gap = now - lastTick;
+                lastTick = now;
+                try
+                {
+                    if (gap > BeaconTick * 5)
+                    {
+                        lastSent = now;
+                        if (Beacon is { CanBeacon: true })
+                        {
+                            Log?.Invoke($"[peer] woke after {gap.TotalSeconds:0}s: sending a beacon burst");
+                            _ = BeaconBurstAsync();
+                        }
+                    }
+                    else if (now - lastSent >= PeerBeacon.PeriodicInterval || now < lastSent)
+                    {
+                        lastSent = now;
+                        if (Beacon is { ShouldBeacon: true }) SendBeacon();
+                    }
+                }
+                catch { }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        // The event comes in flurries (an address goes, another comes): one burst once it settles.
+        if (Interlocked.Exchange(ref _networkBurstPending, 1) == 1) return;
+        var ct = _cts?.Token ?? new CancellationToken(true);
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(NetworkSettle, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            finally { Interlocked.Exchange(ref _networkBurstPending, 0); }
+            if (Beacon is { CanBeacon: true })
+            {
+                Log?.Invoke("[peer] network changed: sending a beacon burst");
+                await BeaconBurstAsync().ConfigureAwait(false);
+            }
+        }, CancellationToken.None);
+    }
+
+    void OnBeacon(JsonElement root, IPEndPoint from)
+    {
+        if (Beacon is not { } host || PeerBeacon.TryParse(root) is not { } packet) return;
+        var source = from.Address.IsIPv4MappedToIPv6 ? from.Address.MapToIPv4() : from.Address;
+        if (source.AddressFamily != AddressFamily.InterNetwork) return;
+        if (host.OnPeerBeacon(packet, source.ToString()) && host.CanBeacon) ReplyBeacon(source);
     }
 
     async Task PeriodicLoopAsync(CancellationToken ct)
@@ -165,6 +289,11 @@ public sealed class UdpPresence : IDisposable
                 using var doc = LenientJson.TryParse(text);
                 if (doc is null) continue;
                 var root = doc.RootElement;
+                if (root.Str("type") == PeerBeacon.Type)
+                {
+                    OnBeacon(root, r.RemoteEndPoint);
+                    continue;
+                }
                 if (root.Str("deviceType") != "android") continue;
                 var id = root.Str("id") ?? r.RemoteEndPoint.Address.ToString();
                 switch (root.Str("type"))
