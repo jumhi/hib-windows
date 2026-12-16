@@ -964,6 +964,39 @@ coming back.
 Each app logs one line per clip event: `[clip] copied|sent|applied|ignored(seen|older|off|size) id=<first 6 chars>
 from=<origin> via=<phone|roam|ble>` — never the content.
 
+### 16.5 Computers watch for phone copies too (2026-12-16)
+Why: the phone's own log watcher (§16.3) may only start while H.I.B is on screen (Android 13+ log-access
+prompt). After H.I.B on the phone restarts or updates in the background, phone copies stopped syncing until the
+user opened H.I.B. A computer's ADB shell reads the phone's log with no prompt.
+
+- While a computer has ADB connected to the phone (the ADB keeper, §13), it runs
+  `adb -s <serial> logcat -v brief -T 1 ClipboardService:V *:S` and restarts it (after 2 s, then backing off to
+  30 s) if it exits while ADB is still connected. It stops when ADB disconnects.
+- On a line containing `Denying clipboard access to com.sameerasw.airsync` (case-sensitive), it sends
+  `{"type":"clipPoke","data":{}}` to the phone over the phone link, at most once per 700 ms. Lines in the first
+  750 ms after the reader starts are the old log's tail: ignore them.
+- The phone treats `clipPoke` exactly like its own denial line: one focus read (1×1 overlay), sharing the same
+  700 ms gap, so two computers and the phone's own watcher never cause more than one read per copy. A read that
+  finds a clip already seen sends nothing (§16.2).
+- Log `[clip] poke from adb` on the computer once per minute at most (not per line).
+
+## 17. A phone link that lets the phone sleep (2026-12-16)
+Why: every computer pinged the phone every 4.5 s, around the clock. Each ping wakes the phone's CPU and Wi-Fi;
+with two computers the phone could barely sleep (battery data: awake 61% of screen-off time).
+
+- **Phone → computer:** `{"type":"phonePower","data":{"idle":true|false}}` on every computer link.
+  - `idle:true` once the screen has been off for 30 s; `idle:false` at once when the screen turns on after an
+    `idle:true` (a screen that was off for less than 30 s changes nothing).
+  - Also sent right after each link's handshake with the current state.
+- **Computer, while that phone link is idle:** ping the phone every **60 s** (instead of 4.5 s) and drop the
+  link only after **150 s** with no frame from the phone (instead of the awake timeout). Everything else (notifications,
+  clipboard, files, replies) is sent as before.
+- **Computer, on `idle:false`, on a new link, or if it never got `phonePower`:** the awake behaviour (4.5 s pings,
+  its usual timeout). A computer that doesn't know `phonePower` ignores it, which is safe.
+- **Phone:** its own WebSocket-level ping (OkHttp) goes from 5 s to **30 s** on every link; computers' pings and
+  any message still prove the link is alive.
+- Computers log `[phone] idle: pings every 60 s` / `[phone] awake: pings every 4.5 s` when it changes.
+
 ### 15.5 Remote controls, round 2 (what real use showed, 2026-11-25)
 Haitham: reaching a spot with the touchpad-over-the-picture was hard and glitchy, and shortcuts (Alt+Tab, ⌘S, ⌘F)
 were impossible. Also the Mac's unlock failed because H.I.B Input's Accessibility grant still named the old helper

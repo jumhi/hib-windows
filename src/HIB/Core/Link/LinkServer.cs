@@ -25,6 +25,10 @@ public sealed class LinkServerOptions
     public int Port { get; set; } = DefaultPort;
     public TimeSpan PingInterval { get; set; } = TimeSpan.FromSeconds(4.5);
     public TimeSpan ActivityTimeout { get; set; } = TimeSpan.FromSeconds(20);
+    /// <summary>While the phone says it is idle (phonePower, SPACE.md §17): ping this often…</summary>
+    public TimeSpan IdlePingInterval { get; set; } = PhonePower.IdlePingInterval;
+    /// <summary>…and drop the link only after this long with no frame.</summary>
+    public TimeSpan IdleActivityTimeout { get; set; } = PhonePower.IdleActivityTimeout;
     /// <summary>Must be ≥ 4.0.0 or the phone shows an "outdated" toast.</summary>
     public string AppVersion { get; set; } = "4.1.0";
     public int MaxMessageBytes { get; set; } = 96 * 1024 * 1024;
@@ -37,7 +41,8 @@ public sealed class LinkServerOptions
 /// <summary>
 /// Plain (no TLS) WebSocket server on :port/socket, built on a raw TcpListener so it needs no
 /// URL ACL / admin rights on Windows. Implements the H.I.B link: AES-GCM framing, primary
-/// session selection, device → macInfo handshake, 4.5 s app pings and a 20 s inactivity drop.
+/// session selection, device → macInfo handshake, 4.5 s app pings and a 20 s inactivity drop
+/// (60 s / 150 s while the phone says it is idle, SPACE.md §17).
 /// </summary>
 public sealed class LinkServer : ILinkSession, IDisposable
 {
@@ -94,6 +99,9 @@ public sealed class LinkServer : ILinkSession, IDisposable
     public double SecondsSinceLastActivity { get { lock (_gate) return _primary is null ? 0 : (DateTime.UtcNow - _primary.LastActivity).TotalSeconds; } }
 
     public bool IsListening => _listener is not null;
+
+    /// <summary>The primary link's phone said it is idle (phonePower, SPACE.md §17): slow pings, long timeout.</summary>
+    public bool PhoneIdle { get { lock (_gate) return _primary?.Idle ?? false; } }
 
     /// <summary>
     /// Handles an upgraded <c>/peer</c> WebSocket (SPACE.md §3.3). Runs for the whole life of the
@@ -418,6 +426,14 @@ public sealed class LinkServer : ILinkSession, IDisposable
         {
             case "pong":
                 return;
+            case PhonePower.MessageType:
+                // SPACE.md §17: link-level only — nothing else sees it.
+                if (PhonePower.ParseIdle(data) is { } idle && conn.Idle != idle)
+                {
+                    conn.Idle = idle;
+                    WriteLog(PhonePower.LogLine(idle, _options.PingInterval, _options.IdlePingInterval));
+                }
+                return;
             case "userDisconnected":
                 WriteLog("Phone disconnected on purpose");
                 conn.Abort();
@@ -624,15 +640,21 @@ public sealed class LinkServer : ILinkSession, IDisposable
                 var now = DateTime.UtcNow;
                 foreach (var c in _connections.Values)
                 {
-                    if (now - c.LastActivity > _options.ActivityTimeout)
+                    // SPACE.md §17: an idle phone gets the long timeout; awake (or never said) the usual one.
+                    if (PhonePower.IsSilent(c.Idle, c.LastActivity, now, _options.ActivityTimeout, _options.IdleActivityTimeout))
                     {
-                        WriteLog($"Session {c.ShortId} inactive for {(now - c.LastActivity).TotalSeconds:0}s — dropping");
+                        WriteLog($"Session {c.ShortId} inactive for {(now - c.LastActivity).TotalSeconds:0}s{(c.Idle ? " (idle)" : "")} — dropping");
                         c.Abort();
                     }
                 }
                 LinkConnection? primary;
                 lock (_gate) primary = _primary;
-                if (primary is not null) await SendToAsync(primary, "ping", null, ct).ConfigureAwait(false);
+                // Awake: every tick. Idle: only once the idle interval has passed since the last ping.
+                if (primary is not null && PhonePower.ShouldPing(primary.Idle, primary.LastPing, now, _options.IdlePingInterval))
+                {
+                    primary.LastPing = now;
+                    await SendToAsync(primary, "ping", null, ct).ConfigureAwait(false);
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -670,6 +692,11 @@ public sealed class LinkServer : ILinkSession, IDisposable
         public WebSocket Ws { get; }
         public string RemoteIp { get; }
         public bool SentDevice { get; set; }
+        /// <summary>The phone said idle on this link (phonePower, SPACE.md §17). A new link starts awake.</summary>
+        public bool Idle { get => Volatile.Read(ref _idle); set => Volatile.Write(ref _idle, value); }
+        bool _idle;
+        /// <summary>When the keep-alive last pinged this link (only the keep-alive loop touches it).</summary>
+        public DateTime? LastPing { get; set; }
         public DateTime LastActivity => new(Interlocked.Read(ref _lastActivityTicks), DateTimeKind.Utc);
         public void Touch() => Interlocked.Exchange(ref _lastActivityTicks, DateTime.UtcNow.Ticks);
 

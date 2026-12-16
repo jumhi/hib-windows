@@ -146,6 +146,10 @@ public sealed class FeatureHost : IDisposable
         AppOps = new AppOpsGranter(Adb);
         AppOps.Log += core.AddLog;
         AppOps.Start();
+        // SPACE.md §16.5: while ADB is up, the phone's "Denying clipboard access" log line → clipPoke.
+        ClipWatch = new ClipboardLogWatcher(Adb, Link);
+        ClipWatch.Log += core.AddLog;
+        ClipWatch.Start();
         Mirror = new MirrorService(Adb, Settings);
         Audio = new PhoneAudioBridge(Adb, Link, Settings);
         FindMy = new FindMyService(Link, Settings, Adb);
@@ -262,6 +266,8 @@ public sealed class FeatureHost : IDisposable
     public AdbKeeper Keeper { get; }
     public AdbPairingService Pairing { get; }
     public AppOpsGranter AppOps { get; }
+    /// <summary>Reads the phone's clipboard log over ADB and pokes the phone to read a copy (SPACE.md §16.5).</summary>
+    public ClipboardLogWatcher ClipWatch { get; }
     public MirrorService Mirror { get; }
     public PhoneAudioBridge Audio { get; }
     public FindMyService FindMy { get; }
@@ -362,6 +368,7 @@ public sealed class FeatureHost : IDisposable
         try { Scenes.Dispose(); } catch { }
         try { Codes.Dispose(); } catch { }
         try { AppOps.Dispose(); } catch { }
+        try { ClipWatch.Dispose(); } catch { }
         Link.Dispose();
     }
 }
