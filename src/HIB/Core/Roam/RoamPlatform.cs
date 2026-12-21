@@ -73,6 +73,10 @@ public interface IRoamPlatform : IDisposable
     /// <summary>This computer's monitors (absolute injection spans their union).</summary>
     void SetDisplays(System.Collections.Generic.IReadOnlyList<RoamDisplay> displays) { }
 
+    /// <summary>SPACE.md §12.7: the other computer's cursor went home — hide this computer's cursor where it is until
+    /// this computer's own mouse moves (only one cursor shows: on the computer in use).</summary>
+    void HideUntilMoved() { }
+
     /// <summary>Raised in order on one background thread.</summary>
     event Action<RoamInput>? Input;
 
@@ -99,3 +103,39 @@ public sealed class NullRoamPlatform : IRoamPlatform
     public event Action<RoamInput>? Input { add { } remove { } }
     public void Dispose() { }
 }
+
+/// <summary>
+/// SPACE.md §12.7: is this computer's own mouse really being used while another computer drives it? Motion counts
+/// only from where the cursor really is (the injected moves put it there), and only motion within a short window adds
+/// up — a mouse that drifts a pixel now and then, or a desk bump, never takes the cursor back.
+/// </summary>
+public sealed class RoamPhysicalMotion
+{
+    /// <summary>Pixels of real motion within <see cref="WindowMs"/> that mean someone is using this mouse.</summary>
+    public const int Threshold = 12;
+    public const long WindowMs = 400;
+
+    int _sum;
+    long _since = long.MinValue;
+
+    /// <summary>One physical move of (dx, dy) pixels at <paramref name="nowMs"/>; true when it is real use.</summary>
+    public bool Feed(int dx, int dy, long nowMs)
+    {
+        if (_since == long.MinValue || nowMs - _since > WindowMs)
+        {
+            _sum = 0;
+            _since = nowMs;
+        }
+        _sum += Math.Abs(dx) + Math.Abs(dy);
+        if (_sum < Threshold) return false;
+        Reset();
+        return true;
+    }
+
+    public void Reset()
+    {
+        _sum = 0;
+        _since = long.MinValue;
+    }
+}
+

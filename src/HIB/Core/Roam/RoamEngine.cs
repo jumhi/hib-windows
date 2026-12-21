@@ -638,6 +638,8 @@ public sealed partial class RoamEngine : IDisposable
                 ApplyClipboard(p, RoamClip.Parse(d));
                 WriteLog($"Roam: {p.Name} left");
                 StopControlled();
+                // §12.7: one cursor on screen — the one on the computer in use. This PC's shows again when its mouse moves.
+                try { _platform.HideUntilMoved(); } catch { }
                 break;
             case RoamWire.Release:
                 // It may not have taken the clip we sent along (busy, Roam off): carry it again next time. The ctlLeave

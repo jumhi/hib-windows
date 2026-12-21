@@ -25,8 +25,6 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
     /// <summary>Our dwExtraInfo on every injected event ("HIBR").</summary>
     public const uint Marker = 0x48494252;
 
-    /// <summary>Physical motion while controlled below this many pixels (desk bumps) doesn't take the cursor back.</summary>
-    const int PhysicalMotionThreshold = 6;
 
     static WindowsRoamPlatform? s_current;
 
@@ -42,7 +40,8 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
     int _curX, _curY;
     bool _hidden;
     bool _captureInit;
-    int _physMotion;
+    readonly RoamPhysicalMotion _physMotion = new();
+    bool _hiddenInPlace;
     readonly bool[] _buttons = new bool[5];
     readonly bool[] _buttonsBefore = new bool[5];
     readonly HashSet<uint> _keysDown = new();
@@ -88,10 +87,13 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
 
     public void Unpark(double px, double py) => Post(CmdUnpark, (int)Math.Round(px), (int)Math.Round(py));
 
+    public void HideUntilMoved() => Post(CmdHideInPlace, 0, 0);
+
     // ---------------- the input thread ----------------
 
     const uint WM_APP = 0x8000;
-    const uint CmdHooks = WM_APP + 1, CmdParkHidden = WM_APP + 2, CmdParkVisible = WM_APP + 3, CmdUnpark = WM_APP + 4;
+    const uint CmdHooks = WM_APP + 1, CmdParkHidden = WM_APP + 2, CmdParkVisible = WM_APP + 3, CmdUnpark = WM_APP + 4,
+        CmdHideInPlace = WM_APP + 5;
     const uint WM_QUIT = 0x0012, WM_SETCURSOR = 0x0020;
 
     void Post(uint cmd, int a, int b)
@@ -108,7 +110,7 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
         _ready.Set();
         while (GetMessageW(out var msg, 0, 0, 0) > 0)
         {
-            if (msg.hwnd == 0 && msg.message is >= CmdHooks and <= CmdUnpark)
+            if (msg.hwnd == 0 && msg.message is >= CmdHooks and <= CmdHideInPlace)
             {
                 try { Command(msg.message, (int)msg.wParam, (int)msg.lParam); } catch { }
                 continue;
@@ -131,6 +133,7 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
                 break;
             case CmdParkHidden:
             case CmdParkVisible:
+                _hiddenInPlace = false;
                 _curX = a;
                 _curY = b;
                 if (cmd == CmdParkHidden && _hider != 0)
@@ -145,6 +148,7 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
                 else SetCursorPos(a, b);
                 break;
             case CmdUnpark:
+                _hiddenInPlace = false;
                 if (_hidden)
                 {
                     if (_hider != 0) ShowWindow(_hider, 0 /* SW_HIDE */);
@@ -155,7 +159,25 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
                 _curX = a;
                 _curY = b;
                 break;
+            case CmdHideInPlace:
+                // §12.7: the hider slides under the cursor where it is; the cursor shows again the moment this PC's own
+                // mouse moves it off that one pixel (and the hook tidies up below).
+                if (_hider == 0 || _hidden || (RoamInputMode)_mode == RoamInputMode.Capture || !GetCursorPos(out var at)) break;
+                SetWindowPos(_hider, -1 /* HWND_TOPMOST */, at.X, at.Y, 1, 1, 0x0010 /* NOACTIVATE */ | 0x0040 /* SHOWWINDOW */);
+                SetCursor(0);
+                ShowCursorUntil(false);
+                _hiddenInPlace = true;
+                break;
         }
+    }
+
+    /// <summary>On the hook thread: this PC's own mouse moved — the hidden-in-place cursor shows again.</summary>
+    void RevealIfHidden()
+    {
+        if (!_hiddenInPlace) return;
+        _hiddenInPlace = false;
+        if (_hider != 0) ShowWindow(_hider, 0 /* SW_HIDE */);
+        ShowCursorUntil(true);
     }
 
     /// <summary>ShowCursor keeps a counter: call it until it is where we want it (Deskflow's setCursorVisibility).</summary>
@@ -278,10 +300,16 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
     bool OnMouse(nint msg, MSLLHOOKSTRUCT* info)
     {
         // Anything injected (ours or another program's) is never captured nor taken as the user's hand.
-        if ((info->flags & 0x3) != 0 || info->dwExtraInfo == Marker) return false;
+        if ((info->flags & 0x3) != 0 || info->dwExtraInfo == Marker)
+        {
+            // Driven again: the cursor moves under the other computer's hand, so it shows.
+            if (msg == WM_MOUSEMOVE && (RoamInputMode)_mode == RoamInputMode.Controlled) RevealIfHidden();
+            return false;
+        }
         var mode = (RoamInputMode)_mode;
         EnterCaptureIfNeeded(mode);
         int x = info->pt.X, y = info->pt.Y;
+        if (mode != RoamInputMode.Capture) RevealIfHidden();
 
         if (msg == WM_MOUSEMOVE)
         {
@@ -301,15 +329,20 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
                     _curY = y;
                     return false;
                 case RoamInputMode.Controlled:
-                    _physMotion += Math.Abs(x - _curX) + Math.Abs(y - _curY);
+                {
+                    // §12.7: measured from where the cursor really is now (the other computer's injected moves put it
+                    // there — not from the last place this mouse left it), and only quick motion adds up.
+                    int fromX = _curX, fromY = _curY;
+                    if (GetCursorPos(out var now))
+                    {
+                        fromX = now.X;
+                        fromY = now.Y;
+                    }
                     _curX = x;
                     _curY = y;
-                    if (_physMotion >= PhysicalMotionThreshold)
-                    {
-                        _physMotion = 0;
-                        Emit(RoamInput.Physical());
-                    }
+                    if (_physMotion.Feed(x - fromX, y - fromY, Environment.TickCount64)) Emit(RoamInput.Physical());
                     return false;
+                }
                 default:
                     return false;
             }

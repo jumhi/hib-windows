@@ -793,6 +793,19 @@ virtual cursor drift to the edge and the mouse fell back to the Mac mid-game.
   `[adb…`, `[scrcpy…`, `[diag`, `[hib`, each prefixed `YYYY-MM-DD HH:MM:SS.mmm `; past 2 MB the newest 1 MB stays.
   "Get log" saves to `<name>.log` with `/`, `:` and `\` in the name replaced by `-`.
 
+### 12.7 One cursor on screen (2026-12-21)
+What real use showed: while the Mac drove the PC, the PC kept grabbing the cursor back ("used there") a split second
+after each crossing, so the cursor bounced between the two screens; and the computer not in use still showed its
+own cursor sitting on its screen.
+- **Real use only.** A target counts its own mouse motion from where the cursor **really is now** (the injected moves
+  put it there), never from where its own mouse last left it. Motion adds up only within **400 ms** and must reach
+  **12 px** (Windows; the Mac helper keeps its own rule). A click, a wheel turn or a key is always real use.
+- **The computer not in use hides its cursor.** When the controller sends `ctlLeave` (it took the cursor home), the
+  target hides its pointer where it is until its **own** mouse moves it (or a click, or it is driven again).
+  Windows: the 1×1 hider window slides under the cursor (no `SetCursorPos`); Mac: `CGDisplayHideCursor` from H.I.B
+  with `SetsCursorInBackground`, shown again by the mouse watcher. Never hidden while that computer's mouse watcher
+  is off.
+
 ## 13. ADB that stays connected (Mac and Windows)
 Whenever the phone link is up and this computer has ever had ADB working with this phone (or the phone's
 `adbSetupState` says Wireless debugging is on), keep ADB connected without any button:
@@ -1030,3 +1043,84 @@ Phone texts: `permission` → "H.I.B Input on <name> needs Accessibility again. 
 Accessibility → select H.I.B Input → remove (−) → allow it again." · `failed` → "Couldn't unlock <name>. Try again,
 or unlock it at the desk." · `wrongPassword` → "<name>'s password changed — set up Unlock from phone again there."
 The Mac also reports a stale grant in Settings and as a notification when the helper says `accessibility:false`.
+
+## 18. One monitor, two computers (software KVM switch, 2026-12-21)
+A monitor plugged into two computers (e.g. the Mac on HDMI, the PC on VGA) is one physical screen that shows one
+computer at a time. H.I.B switches its input (like a KVM switch), knows which computer it shows, and arranges the
+Room and Roam around that — so the cursor always goes where the eyes are.
+
+### 18.1 Which monitor is which
+- `screensInfo` and `ctlHello.screens` items of external screens gain
+  `"monitor":"<PNP>-<PPPP>-<SSSSSSSS>"` from the EDID: manufacturer id (bytes 8–9 → three letters), product code
+  (bytes 10–11, little-endian, 4 upper-case hex digits), serial (bytes 12–15, little-endian, 8 upper-case hex
+  digits). Mac: `CGDisplayVendorNumber` / `CGDisplayModelNumber` / `CGDisplaySerialNumber` (the vendor number is
+  bytes 8–9 big-endian). Built-in screens and screens with no EDID: no `monitor`.
+- A screen is **shared** when another linked computer reports a screen with the same `monitor`. (Two identical
+  monitors with serial 0 would collide; then the friendly `name` must match too and the first pair wins.)
+- They also gain `"input":<n>` — this computer's input on that monitor as a DDC/CI VCP 0x60 value (0 = unknown) —
+  and `"shown":true|false|null` — whether the monitor shows this computer now (null = can't tell).
+- `ctlHello` is re-sent whenever `input` or `shown` changes.
+
+### 18.2 Learning the inputs and what is shown
+- Common VCP 0x60 values: VGA 1 = `0x01`, DVI 1 = `0x03`, DisplayPort 1 = `0x0F`, DisplayPort 2 = `0x10`,
+  HDMI 1 = `0x11`, HDMI 2 = `0x12`, USB-C = `0x1B`. Only the low byte counts.
+- **Read:** each computer reads VCP 0x60 of each shared monitor at start, on display changes, 2 s after any switch,
+  and every 60 s. If the value equals another sharing computer's known `input` → `shown:false`. Otherwise this
+  computer's `input` = that value and `shown:true`. A failed read → `shown:null` (many monitors answer only on the
+  input they show; a computer that can't read **and** whose peer reads `shown:true` is not shown).
+- **Guess** (no read yet): Windows from the connector (`QueryDisplayConfig` output technology: HD15 → `0x01`,
+  DVI → `0x03`, HDMI → `0x11`, DisplayPort → `0x0F`); the Mac from a read only.
+- **The user's choice wins:** the Room's input picker ("This Mac uses: HDMI 1") is stored per computer + monitor and
+  sent as its `input`.
+- **Which computer it shows** (all computers compute the same): the one reporting `shown:true`; if two do, the target
+  of the newest `monitorSwitch`, else the lower computer id (UTF-8 bytes). Nobody reports true → the target of the
+  newest `monitorSwitch` (if within 10 min), else **unknown** — unknown behaves exactly as before §18 (no hiding, no
+  gluing of portals).
+- **No DDC at all:** the Room's "It shows: Mac | PC" chip sets it by hand (sent as `shown` from the computer it
+  names). Arranging works without DDC; only the switching needs it.
+
+### 18.3 Switching
+`{"type":"monitorSwitch","data":{"monitor":"<key>","to":"<computer id>","at":<ms timestamp>}}` (peer link, to every
+computer that shares that monitor).
+- The computer that starts a switch writes VCP 0x60 = the `to` computer's `input` itself **and** sends
+  `monitorSwitch`; every receiver writes the same value too (whoever can talk to the monitor does it; writing twice
+  is harmless). At most one write per monitor per 500 ms. A `to` whose `input` is unknown → no write; the Devices
+  row says "Choose which input <name> uses" (opens the Room's picker).
+- Right after a switch every computer treats the monitor as showing `to` (no waiting for reads), then confirms
+  with a read 2 s later.
+- **The cursor goes with it** (keyboard too): after a switch started by the user, the cursor lands at the centre of
+  that monitor on the computer it now shows (a Roam jump to that point; nothing when Roam is off for the pair).
+- **Mac:** Apple silicon writes over `IOAVService` (I²C address 0x37, sub-address 0x51, message
+  `84 03 60 00 <value> <checksum>`, checksum = XOR of 0x6E, 0x51 and the message bytes). Written for H.I.B; m1ddc
+  (MIT) may be studied, credited in the source. Intel Macs: not supported (say so in the row).
+- **Windows:** `GetPhysicalMonitorsFromHMONITOR` + `SetVCPFeature(0x60, value)` / `GetVCPFeatureAndVCPFeatureReply`
+  (Dxva2); handles destroyed after each use.
+- **Where:**
+  - Hotkey **⌃⌥⌘M** (Mac) / **Ctrl+Alt+Shift+M** (PC), read on the controller's own keyboard like §12.5: switch
+    the shared monitor (the one the cursor is on, else the first) to the next computer that shares it.
+  - Mac menu bar menu and Windows tray menu: "Monitor: show <computer>".
+  - Devices tab: a "<monitor name> · shared with <computer>" row with "Show <this computer> | Show <other>" and the
+    status ("Showing PC-INTERN · VGA" / "Turn on DDC/CI in the monitor's menu to switch it from here").
+  - Room: the chip on the shared monitor (18.4).
+- **Follows the cursor** (setting "Switch the monitor when I move to a computer with no screen", default on): when
+  the cursor arrives on a computer (crossing or jump) none of whose screens is shown, switch the shared monitor to
+  it. Never switches while a mouse button is held.
+- Log lines start `[room] monitor` (kept in the Mac log).
+
+### 18.4 Room and Roam with a shared monitor
+- **Glued:** the two copies of a shared monitor are one physical screen, so they sit on the same spot in the Room.
+  Auto layout and every stored or received layout are corrected so the group of the computer with the higher id is
+  offset to put its copy exactly on the other's copy (a `rev` bump only when the user moves something). Dragging a
+  group drags the groups glued to it.
+- **Drawn once:** the Room draws the copy of the computer it shows (unknown → the first computer's), with a chip
+  under it: "Shows: <computer>" plus a switch button (⇄) and the input picker in its menu.
+- **Dark screens:** a screen of a computer that the monitor is **not** showing (known, not unknown) is dark. Dark
+  screens are left out of portals (§10.3) and of the §9.2 desktop edges — as a place to leave from and as a place
+  to arrive at.
+- **The cursor goes where the eyes are:** a computer's own cursor that lands on one of its dark screens (macOS often
+  keeps a monitor listed after it switched away; a PC whose only screen is dark) crosses at once into the computer the
+  monitor shows, at the same Room point (mapped into that computer's copy) — an ordinary Roam crossing (§9, §10.3),
+  so it comes back the same way.
+- A computer with **every** screen dark that sees its own mouse or keyboard used (not injected) crosses the same way
+  to the computer shown (its centre point if the cursor's point maps nowhere).
+- Phone: nothing new this round.

@@ -28,7 +28,9 @@ sealed class FakeRoamPlatform : IRoamPlatform
     public (double X, double Y, bool Hide)? Parked { get; private set; }
     public (double X, double Y)? Unparked { get; private set; }
     public int DragCancels { get; private set; }
+    public int HiddenUntilMoved { get; private set; }
     public event Action<RoamInput>? Input;
+    public void HideUntilMoved() => HiddenUntilMoved++;
 
     public void SetMode(RoamInputMode mode) => Mode = mode;
     public void Park(double px, double py, bool hide) { Parked = (px, py, hide); Unparked = null; }
@@ -750,6 +752,8 @@ public class RoamTests
         await mac.SendRawAsync("""{"type":"ctlLeave","data":{"clipboard":null}}""");
         Assert.True(await Eventually.TrueAsync(() => host.Core.Roam.ControlledById is null));
         Assert.True(host.Core.Roam.DrainInput(TimeSpan.FromSeconds(2)));
+        // §12.7: the Mac took the cursor home, so this PC's cursor hides until its own mouse moves.
+        Assert.True(await Eventually.TrueAsync(() => pc.HiddenUntilMoved == 1));
         Assert.Contains((224, false), pc.Keys);
         Assert.Contains((6, false), pc.Keys);
 
@@ -853,3 +857,40 @@ sealed class RawMac : IAsyncDisposable
         await Task.CompletedTask;
     }
 }
+
+/// <summary>SPACE.md §12.7: a desk bump or a drifting mouse never takes the cursor back from the computer driving.</summary>
+public class RoamPhysicalMotionTests
+{
+    [Fact]
+    public void TinyDriftNeverCounts()
+    {
+        var m = new RoamPhysicalMotion();
+        // One pixel every 300 ms for a minute: never real use.
+        for (long t = 0; t < 60_000; t += 300) Assert.False(m.Feed(1, 0, t));
+    }
+
+    [Fact]
+    public void ABumpIsNotUse()
+    {
+        var m = new RoamPhysicalMotion();
+        Assert.False(m.Feed(3, 2, 0));
+        Assert.False(m.Feed(2, 1, 50));
+        // A second later it starts again from nothing.
+        Assert.False(m.Feed(4, 2, 1_100));
+    }
+
+    [Fact]
+    public void RealMovementCountsQuickly()
+    {
+        var m = new RoamPhysicalMotion();
+        Assert.False(m.Feed(4, 0, 0));
+        Assert.False(m.Feed(4, 0, 16));
+        Assert.True(m.Feed(4, 1, 32));
+        // And it starts afresh after firing.
+        Assert.False(m.Feed(2, 0, 48));
+    }
+
+    [Fact]
+    public void OneBigMoveCounts() => Assert.True(new RoamPhysicalMotion().Feed(-30, 5, 0));
+}
+
