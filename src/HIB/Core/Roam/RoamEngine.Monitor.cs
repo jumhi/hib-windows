@@ -19,11 +19,16 @@ using HIB.Core.Space;
 namespace HIB.Core.Roam;
 
 /// <summary>One computer's copy of a shared monitor: its screen there (DIPs), its input (0 = unknown) and whether it says it is shown.</summary>
-public sealed record SharedCopy(string Computer, string Name, string Screen, RoamRect Dips, int Input, bool? Shown, bool IsSelf);
+public sealed record SharedCopy(string Computer, string Name, string Screen, RoamRect Dips, int Input, bool? Shown, bool IsSelf)
+{
+    /// <summary>The EDID key that computer reports for its copy (§18.1: each input of a monitor may carry its own).</summary>
+    public string OwnKey { get; init; } = "";
+}
 
 /// <summary>
 /// A monitor two or more computers report (§18.1) and everything the Devices row, the tray, the Room view and the hotkey need: its
 /// copies (in id order), the computer it shows (null = unknown), the computer a switch goes to next, and the words for its status.
+/// <see cref="Key"/> is its id on the wire and in settings: the key the lowest computer id among its copies reports.
 /// </summary>
 public sealed record SharedMonitorState(string Key, string Name, IReadOnlyList<SharedCopy> Copies, string? Shows, string? Next)
 {
@@ -66,7 +71,9 @@ public sealed partial class RoamEngine
     readonly object _ddcGate = new();
     Task _ddcChain = Task.CompletedTask;
     readonly MonitorWriteLimiter _writeLimit = new();
-    readonly Dictionary<string, (int Value, string To)> _pendingWrite = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (int Value, string To, string Local)> _pendingWrite = new(StringComparer.Ordinal);
+    /// <summary>This PC's own key of a shared monitor → the monitor's id (the lowest computer id's key, §18.1).</summary>
+    readonly Dictionary<string, string> _canon = new(StringComparer.Ordinal);
     readonly Dictionary<string, OwnMonitor> _ownMon = new(StringComparer.Ordinal);
     /// <summary>The newest switch per monitor and when this PC started or received it (its own clock: every window counts from here).</summary>
     readonly Dictionary<string, (MonitorSwitch Sw, DateTime Received)> _switches = new(StringComparer.Ordinal);
@@ -94,10 +101,22 @@ public sealed partial class RoamEngine
 
     public IMonitorControl MonitorControl => Monitors;
 
-    /// <summary>§18.1: this PC's input and shown on a monitor, by its key (screensInfo).</summary>
+    /// <summary>§18.1: this PC's input and shown on a monitor, by this PC's own key for it (screensInfo).</summary>
     public (int Input, bool? Shown) MonitorState(string monitor)
     {
-        lock (_gate) return (OwnInput(monitor), OwnShown(monitor));
+        lock (_gate) return (OwnInput(Canon(monitor)), OwnShown(Canon(monitor)));
+    }
+
+    /// <summary>A key this PC reports for one of its screens → the id of the shared monitor it is (itself when not shared).</summary>
+    string Canon(string localKey) => _canon.TryGetValue(localKey, out var id) ? id : localKey;
+
+    /// <summary>The shared monitor's id → this PC's own key for it (DDC/CI and the screen it is here).</summary>
+    string LocalKey(string monitor)
+    {
+        if (Group(monitor)?.Self is { OwnKey.Length: > 0 } me) return me.OwnKey;
+        foreach (var (local, id) in _canon)
+            if (id == monitor) return local;
+        return monitor;
     }
 
     /// <summary>§18.3 "Switch the monitor when I move to a computer with no screen" (default on).</summary>
@@ -145,15 +164,19 @@ public sealed partial class RoamEngine
 
     // ---------------- under the lock ----------------
 
-    SharedMonitorState? Group(string monitor) => _monitorGroups.FirstOrDefault(g => g.Key == monitor);
+    /// <summary>A shared monitor by its id — or by any computer's own key for it (a monitorSwitch from an older computer).</summary>
+    SharedMonitorState? Group(string monitor)
+        => _monitorGroups.FirstOrDefault(g => g.Key == monitor) ?? _monitorGroups.FirstOrDefault(g => g.Copies.Any(c => c.OwnKey == monitor));
 
     string NameOf(string monitor) => Group(monitor)?.Name is { Length: > 0 } n ? n
-        : _displays.FirstOrDefault(d => d.Monitor == monitor)?.Name is { Length: > 0 } dn ? dn : "monitor";
+        : _displays.FirstOrDefault(d => d.Monitor == LocalKey(monitor))?.Name is { Length: > 0 } dn ? dn : "monitor";
 
+    /// <summary>This PC's input on a monitor (by its id).</summary>
     int OwnInput(string monitor)
     {
         var learned = _ownMon.TryGetValue(monitor, out var m) ? m.Learned : 0;
-        var guess = _displays.FirstOrDefault(d => d.Monitor == monitor)?.InputGuess ?? 0;
+        var local = LocalKey(monitor);
+        var guess = _displays.FirstOrDefault(d => d.Monitor == local)?.InputGuess ?? 0;
         return MonitorLogic.Effective(_store.MonitorInput(Own, monitor), learned, guess);
     }
 
@@ -183,25 +206,26 @@ public sealed partial class RoamEngine
     /// </summary>
     void RecomputeMonitors()
     {
+        // Every screen with an EDID key: this PC's first, then each linked computer's (id order), each in screen order.
         var copies = new List<(string Key, string Name, SharedCopy Copy)>();
         foreach (var d in _displays)
             if (!string.IsNullOrEmpty(d.Monitor))
-                copies.Add((d.Monitor, d.Name, new SharedCopy(Own, Own, d.Id, d.Dips, OwnInput(d.Monitor), OwnShown(d.Monitor), true)));
+                copies.Add((d.Monitor, d.Name, new SharedCopy(Own, Own, d.Id, d.Dips, 0, null, true) { OwnKey = d.Monitor }));
         foreach (var p in _peers.Values.OrderBy(p => p.Id, RoomGeometry.IdOrder))
         {
             if (p.Link is not { IsOpen: true } || p.Remote is not { } r || IsSelf(p.Id)) continue;
             foreach (var s in r.Screens)
                 if (!string.IsNullOrEmpty(s.Monitor))
-                    copies.Add((s.Monitor, s.Name, new SharedCopy(p.Id, p.Name, s.Id, s.Rect, s.Input, s.Shown, false)));
+                    copies.Add((s.Monitor, s.Name, new SharedCopy(p.Id, p.Name, s.Id, s.Rect, s.Input, s.Shown, false) { OwnKey = s.Monitor }));
         }
         var now = _clock();
-        var groups = new List<SharedMonitorState>();
+        var sets = new List<(string Name, List<SharedCopy> Set)>();
         var used = new HashSet<SharedCopy>();
-        _darkScreens.Clear();
         foreach (var (key, name, first) in copies)
         {
             if (used.Contains(first)) continue;
-            // §18.1: the same key on another computer (serial 0: the friendly name too); the first pair wins, one copy per computer.
+            // §18.1: the same maker and the same non-zero serial or the same name; each computer pairs at most one of its screens
+            // with one of the other's, the first match in screen order.
             var set = new List<SharedCopy> { first };
             foreach (var (k2, n2, c2) in copies)
             {
@@ -210,12 +234,34 @@ public sealed partial class RoamEngine
             }
             if (set.Count < 2) continue;
             foreach (var c in set) used.Add(c);
-            // A computer that reports no input: the user's choice for it here fills in (§18.2).
-            set = set.Select(c => !c.IsSelf && c.Input == 0 && _store.MonitorInput(c.Computer, key) is var chosen and > 0 ? c with { Input = chosen } : c)
-                .OrderBy(c => c.Computer, RoomGeometry.IdOrder).ToList();
+            sets.Add((name, set.OrderBy(c => c.Computer, RoomGeometry.IdOrder).ToList()));
+        }
+        // §18.1: the monitor's id is the key the lowest computer id reports; this PC's state follows it when it changes.
+        var canon = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (_, set) in sets)
+            if (set.FirstOrDefault(c => c.IsSelf) is { } me) canon[me.OwnKey] = set[0].OwnKey;
+        foreach (var (local, id) in canon)
+        {
+            var old = _canon.TryGetValue(local, out var o) ? o : local;
+            if (old == id) continue;
+            if (_ownMon.Remove(old, out var state) && !_ownMon.ContainsKey(id)) _ownMon[id] = state;
+            if (_switches.Remove(old, out var last) && !_switches.ContainsKey(id)) _switches[id] = (last.Sw with { Monitor = id }, last.Received);
+        }
+        _canon.Clear();
+        foreach (var (local, id) in canon) _canon[local] = id;
+
+        var groups = new List<SharedMonitorState>();
+        _darkScreens.Clear();
+        foreach (var (name, raw) in sets)
+        {
+            var key = raw[0].OwnKey;
+            // This PC's input and shown; a computer that reports no input: the user's choice for it here fills in (§18.2).
+            var set = raw.Select(c => c.IsSelf ? c with { Input = OwnInput(key), Shown = OwnShown(key) }
+                : c.Input == 0 && _store.MonitorInput(c.Computer, key) is var chosen and > 0 ? c with { Input = chosen } : c).ToList();
+            var reports = set.Select(c => new MonitorReport(c.Computer, c.Input, c.Shown)).ToList();
             var shows = _switches.TryGetValue(key, out var sw)
-                ? MonitorLogic.Shows(set.Select(c => new MonitorReport(c.Computer, c.Input, c.Shown)).ToList(), sw.Sw, (long)(now - sw.Received).TotalMilliseconds)
-                : MonitorLogic.Shows(set.Select(c => new MonitorReport(c.Computer, c.Input, c.Shown)).ToList(), null, 0);
+                ? MonitorLogic.Shows(reports, sw.Sw, (long)(now - sw.Received).TotalMilliseconds)
+                : MonitorLogic.Shows(reports, null, 0);
             var next = MonitorLogic.Next(set.Select(c => c.Computer).ToList(), shows, Own);
             var display = set.FirstOrDefault(c => c.IsSelf) is { } mine ? _displays.FirstOrDefault(d => d.Id == mine.Screen)?.Name : null;
             var g = new SharedMonitorState(key, display is { Length: > 0 } ? display : name is { Length: > 0 } ? name : "Monitor", set, shows, next);
@@ -223,14 +269,42 @@ public sealed partial class RoamEngine
             if (shows is not null)
                 foreach (var c in set)
                     if (!SpaceIds.Same(c.Computer, shows)) _darkScreens.Add((c.Computer.ToLowerInvariant(), c.Screen));
-            if (g.HasSelf && !_ownMon.ContainsKey(key))
-            {
-                _ownMon[key] = new OwnMonitor();
-                WriteLog($"Roam: monitor {g.Name} is shared with {string.Join(", ", g.Others.Select(o => o.Name))}");
-                ScheduleRead(key, TimeSpan.Zero); // §18.2: read at start
-            }
         }
         _monitorGroups = groups;
+        foreach (var g in groups)
+        {
+            if (!g.HasSelf || _ownMon.ContainsKey(g.Key)) continue;
+            _ownMon[g.Key] = new OwnMonitor();
+            WriteLog($"Roam: monitor {g.Name} is shared with {string.Join(", ", g.Others.Select(o => $"{o.Name} ({o.OwnKey})"))} — id {g.Key}");
+            ScheduleRead(g.Key, TimeSpan.Zero); // §18.2: read at start
+        }
+    }
+
+    /// <summary>§18.1: a linked computer's external screens and their keys, logged when they change (a mismatch shows in the log).</summary>
+    void LogPeerMonitors(Peer p, CtlHello hello)
+    {
+        var external = hello.Screens.Where(s => !s.BuiltIn).ToList();
+        var lines = external.Count == 0 ? new List<string>()
+            : external.All(s => string.IsNullOrEmpty(s.Monitor)) ? new List<string> { $"Roam: monitor {p.Name}: no monitor ids — update H.I.B there" }
+            : external.Select(s => $"Roam: monitor {p.Name}: {(s.Name.Length > 0 ? s.Name : s.Id)} {(string.IsNullOrEmpty(s.Monitor) ? "(no id)" : s.Monitor)}").ToList();
+        var sig = string.Join("\n", lines);
+        if (sig == p.LastMonitorLog) return;
+        p.LastMonitorLog = sig;
+        foreach (var l in lines) WriteLog(l);
+    }
+
+    string? _ownMonitorLog;
+
+    /// <summary>This PC's external screens: name, key, input guess and connector (at start and on display changes).</summary>
+    void LogOwnMonitors()
+    {
+        var lines = _displays.Where(d => !d.BuiltIn).Select(d =>
+            $"Roam: monitor this PC: {(d.Name.Length > 0 ? d.Name : d.Id)} {(string.IsNullOrEmpty(d.Monitor) ? "(no EDID id)" : d.Monitor)}"
+            + $" · guess {MonitorInputs.Name(d.InputGuess)} · {(d.Connector.Length > 0 ? d.Connector : "connector unknown")}").ToList();
+        var sig = string.Join("\n", lines);
+        if (sig == _ownMonitorLog) return;
+        _ownMonitorLog = sig;
+        foreach (var l in lines) WriteLog(l);
     }
 
     /// <summary>The Devices row's words: "Showing PC-INTERN · VGA 1", and what's missing to switch it from here.</summary>
@@ -274,7 +348,7 @@ public sealed partial class RoamEngine
     /// <summary>ctlHello goes again when this PC's input or shown changed (§18.1); screensInfo too.</summary>
     void MonitorStateMaybeChanged()
     {
-        var sig = string.Join("|", _displays.Where(d => !string.IsNullOrEmpty(d.Monitor)).Select(d => $"{d.Monitor}={OwnInput(d.Monitor!)}/{OwnShown(d.Monitor!)}"));
+        var sig = string.Join("|", _displays.Where(d => !string.IsNullOrEmpty(d.Monitor)).Select(d => $"{d.Monitor}={OwnInput(Canon(d.Monitor!))}/{OwnShown(Canon(d.Monitor!))}"));
         if (sig == _monitorSignature) return;
         _monitorSignature = sig;
         foreach (var p in _peers.Values) SendHello(p);
@@ -302,7 +376,7 @@ public sealed partial class RoamEngine
         {
             var (px, py) = _controller.LastPointer;
             var i = RoamGeometry.ScreenAt(px, py, _displays.Select(d => d.Pixels).ToList());
-            if (i >= 0 && _displays[i].Monitor is { } key) g = mine.FirstOrDefault(x => x.Key == key);
+            if (i >= 0 && _displays[i].Monitor is { } key) g = mine.FirstOrDefault(x => x.Self?.OwnKey == key);
         }
         g ??= mine[0];
         if (g.Next is { } to) StartSwitch(g, to, byUser: true, why);
@@ -346,9 +420,13 @@ public sealed partial class RoamEngine
             }, TaskScheduler.Default);
     }
 
-    /// <summary>A monitorSwitch from another computer: received now, so it is the newest (a repeat of the one known is ignored).</summary>
+    /// <summary>
+    /// A monitorSwitch from another computer: received now, so it is the newest (a repeat of the one known is ignored). Its
+    /// <c>monitor</c> may be the monitor's id or any computer's own key for it.
+    /// </summary>
     void OnMonitorSwitch(Peer p, MonitorSwitch sw)
     {
+        if (Group(sw.Monitor) is { } known) sw = sw with { Monitor = known.Key };
         if (_switches.TryGetValue(sw.Monitor, out var old) && old.Sw == sw) return;
         RecordSwitch(sw);
         var g = Group(sw.Monitor);
@@ -444,34 +522,37 @@ public sealed partial class RoamEngine
         }
     }
 
+    /// <summary>Reads the monitor with this id (under the lock: this PC's own key for it is looked up now).</summary>
     void ScheduleRead(string monitor, TimeSpan delay)
     {
         if (_disposed) return;
-        if (delay <= TimeSpan.Zero) DdcDo(() => ReadNow(monitor));
-        else _ = Task.Delay(delay).ContinueWith(_ => DdcDo(() => ReadNow(monitor)), TaskScheduler.Default);
+        var local = LocalKey(monitor);
+        if (delay <= TimeSpan.Zero) DdcDo(() => ReadNow(monitor, local));
+        else _ = Task.Delay(delay).ContinueWith(_ => DdcDo(() => ReadNow(monitor, local)), TaskScheduler.Default);
     }
 
-    void ReadNow(string monitor)
+    void ReadNow(string monitor, string local)
     {
         int? v = null;
-        try { v = Monitors.ReadInput(monitor); }
+        try { v = Monitors.ReadInput(local); }
         catch (Exception ex) { WriteLog("Roam: monitor read: " + ex.Message); }
         Locked(() => ApplyRead(monitor, v));
     }
 
     void QueueWrite(string monitor, int value, string toName)
     {
-        lock (_ddcGate) _pendingWrite[monitor] = (value, toName);
+        var local = LocalKey(monitor);
+        lock (_ddcGate) _pendingWrite[monitor] = (value, toName, local);
         DdcDo(() => WriteNow(monitor));
     }
 
     /// <summary>One write per monitor per 500 ms (§18.3); a newer request made meanwhile replaces the waiting one.</summary>
     void WriteNow(string monitor)
     {
-        (int Value, string To) w;
+        (int Value, string To, string Local) w;
         lock (_ddcGate)
             if (!_pendingWrite.Remove(monitor, out w)) return;
-        var wait = _writeLimit.Wait(monitor, DateTime.UtcNow);
+        var wait = _writeLimit.Wait(w.Local, DateTime.UtcNow);
         if (wait > TimeSpan.Zero)
         {
             Thread.Sleep(wait);
@@ -479,9 +560,9 @@ public sealed partial class RoamEngine
                 if (_pendingWrite.Remove(monitor, out var newer)) w = newer;
         }
         var ok = false;
-        try { ok = Monitors.WriteInput(monitor, w.Value); }
+        try { ok = Monitors.WriteInput(w.Local, w.Value); }
         catch (Exception ex) { WriteLog("Roam: monitor write: " + ex.Message); }
-        _writeLimit.Wrote(monitor, DateTime.UtcNow);
+        _writeLimit.Wrote(w.Local, DateTime.UtcNow);
         Locked(() =>
         {
             WriteLog(ok ? $"Roam: monitor {NameOf(monitor)} switched to {MonitorInputs.Name(w.Value)} ({w.To})"

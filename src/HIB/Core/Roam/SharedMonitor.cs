@@ -40,6 +40,19 @@ public static class MonitorInputs
     /// §18.2 guess from the connector (QueryDisplayConfig's DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY): HD15 → VGA 1, DVI → DVI 1,
     /// HDMI → HDMI 1, external DisplayPort → DisplayPort 1; anything else is unknown (0).
     /// </summary>
+    /// <summary>The connector's name for the log ("VGA", "HDMI" …) from QueryDisplayConfig's output technology.</summary>
+    public static string ConnectorName(uint tech) => tech switch
+    {
+        0 => "VGA",
+        4 => "DVI",
+        5 => "HDMI",
+        10 => "DisplayPort",
+        11 => "embedded DisplayPort",
+        13 => "embedded UDI",
+        0x80000000 => "internal",
+        _ => $"other ({(int)tech})",
+    };
+
     public static int FromOutputTechnology(uint tech) => tech switch
     {
         0 => Vga1,          // HD15
@@ -134,17 +147,29 @@ public static class MonitorLogic
         return order[(i + 1) % order.Count];
     }
 
-    /// <summary>The serial part of a key is all zeros (two such identical monitors would share a key).</summary>
-    public static bool NoSerial(string key) => key.EndsWith("-00000000", StringComparison.Ordinal);
+    /// <summary>The serial part of a key is all zeros.</summary>
+    public static bool NoSerial(string key) => Parts(key) is { } p && p.Serial.Trim('0').Length == 0;
+
+    /// <summary>A key's manufacturer (three letters) and serial (8 hex digits), or null when it isn't a key.</summary>
+    public static (string Maker, string Serial)? Parts(string? key)
+    {
+        if (string.IsNullOrEmpty(key)) return null;
+        var parts = key.Split('-');
+        if (parts.Length != 3 || parts[0].Length != 3 || parts[2].Length == 0) return null;
+        return (parts[0].ToUpperInvariant(), parts[2].ToUpperInvariant());
+    }
 
     /// <summary>
-    /// §18.1: is a screen another computer reports (<paramref name="theirKey"/>, <paramref name="theirName"/>) the same physical monitor as
-    /// this one? Same key; with serial 0 the friendly names must match too.
+    /// §18.1 (2026-12-21): is a screen another computer reports (<paramref name="theirKey"/>, <paramref name="theirName"/>) the same
+    /// physical monitor as this one? A monitor gives each input its own EDID (the VGA copy may carry another product code), so: the same
+    /// manufacturer, and either both serials non-zero and equal, or the friendly names equal (trimmed, case ignored, not empty).
     /// </summary>
     public static bool SameMonitor(string? myKey, string myName, string? theirKey, string theirName)
     {
-        if (string.IsNullOrEmpty(myKey) || !string.Equals(myKey, theirKey, StringComparison.Ordinal)) return false;
-        return !NoSerial(myKey) || string.Equals(myName.Trim(), theirName.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (Parts(myKey) is not { } a || Parts(theirKey) is not { } b || a.Maker != b.Maker) return false;
+        if (a.Serial.Trim('0').Length > 0 && a.Serial == b.Serial) return true;
+        var n = (myName ?? "").Trim();
+        return n.Length > 0 && string.Equals(n, (theirName ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
     }
 }
 

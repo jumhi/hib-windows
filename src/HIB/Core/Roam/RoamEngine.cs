@@ -111,6 +111,8 @@ public sealed partial class RoamEngine : IDisposable
         public string? PendingClipId;
         /// <summary>Set while its ctlRelease brings the cursor home.</summary>
         public bool ReleasedByIt;
+        /// <summary>§18.1: the external screens' keys last logged for it.</summary>
+        public string? LastMonitorLog;
     }
 
     readonly SpaceEngine _space;
@@ -227,6 +229,7 @@ public sealed partial class RoamEngine : IDisposable
             _displays = list;
             _controller.SetDisplays(list);
             _platform.SetDisplays(list);
+            LogOwnMonitors(); // §18.1: this PC's monitor ids, at start and on display changes
             foreach (var p in _peers.Values) SendHello(p);
             Recompute();
             MonitorStateMaybeChanged();
@@ -441,6 +444,7 @@ public sealed partial class RoamEngine : IDisposable
             p.GameApp = "";
             p.LastClipId = null;
             p.PendingClipId = null;
+            p.LastMonitorLog = null; // §18.1: its monitor keys are logged again on this link
             p.Outbox.Clear();
             p.Pump = new CancellationTokenSource();
             var ct = p.Pump.Token;
@@ -511,8 +515,8 @@ public sealed partial class RoamEngine : IDisposable
                 Scale = d.SafeScale,
                 // §18.1
                 Monitor = d.Monitor,
-                Input = string.IsNullOrEmpty(d.Monitor) ? 0 : OwnInput(d.Monitor),
-                Shown = string.IsNullOrEmpty(d.Monitor) ? null : OwnShown(d.Monitor),
+                Input = string.IsNullOrEmpty(d.Monitor) ? 0 : OwnInput(Canon(d.Monitor)),
+                Shown = string.IsNullOrEmpty(d.Monitor) ? null : OwnShown(Canon(d.Monitor)),
             };
         }).ToList();
         var hello = new CtlHello(s.Enabled && _platform.IsAvailable, _platform.Platform, screens, RoamSides.Parse(s.ManualSide), s.CmdAsCtrl);
@@ -697,6 +701,7 @@ public sealed partial class RoamEngine : IDisposable
     {
         p.Remote = hello;
         p.Platform = hello.Platform;
+        LogPeerMonitors(p, hello);
         var s = _store.Get(p.Id);
         var remoteManual = hello.ManualSide is { } m ? RoamSides.Wire(m) : null;
         var mirrored = hello.ManualSide is { } mm ? RoamSides.Wire(RoamSides.Mirror(mm)) : null;

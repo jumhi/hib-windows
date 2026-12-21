@@ -27,6 +27,8 @@ public sealed record DisplayScreen(string Id, string Name, bool Primary, double 
     public string? Monitor { get; init; }
     /// <summary>§18.2: the DDC/CI input guessed from the connector (0 = unknown).</summary>
     public int InputGuess { get; init; }
+    /// <summary>The connector for the log ("VGA", "HDMI" …).</summary>
+    public string Connector { get; init; } = "";
 }
 
 /// <summary>The screen being learned in Point setup (§7.5).</summary>

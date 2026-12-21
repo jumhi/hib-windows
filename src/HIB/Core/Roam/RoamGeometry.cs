@@ -121,6 +121,8 @@ public sealed record RoamDisplay(string Id, RoamRect Pixels, double Scale, bool 
     public string? Monitor { get; init; }
     /// <summary>§18.2: the DDC/CI input guessed from the connector (0 = unknown).</summary>
     public int InputGuess { get; init; }
+    /// <summary>The connector for the log ("VGA", "HDMI" …).</summary>
+    public string Connector { get; init; } = "";
     public double SafeScale => Scale > 0 ? Scale : 1;
     public RoamRect Dips => new(Pixels.X / SafeScale, Pixels.Y / SafeScale, Pixels.W / SafeScale, Pixels.H / SafeScale);
 }

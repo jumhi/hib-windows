@@ -19,6 +19,8 @@ public sealed record MonitorDetails(string GdiName, string FriendlyName, double 
     public string? Monitor { get; init; }
     /// <summary>SPACE.md §18.2: the DDC/CI input (VCP 0x60) guessed from the connector (QueryDisplayConfig's output technology); 0 = unknown.</summary>
     public int InputGuess { get; init; }
+    /// <summary>The connector for the log ("VGA", "HDMI" …).</summary>
+    public string Connector { get; init; } = "";
 }
 
 /// <summary>The parts of an EDID block (VESA E-EDID 1.3/1.4) the room needs.</summary>
@@ -248,6 +250,7 @@ public static partial class MonitorDetailsProvider
                 // §18.1: built-in panels and monitors without an EDID have no key.
                 Monitor = builtIn ? null : Edid.MonitorKey(edid),
                 InputGuess = HIB.Core.Roam.MonitorInputs.FromOutputTechnology(tech),
+                Connector = HIB.Core.Roam.MonitorInputs.ConnectorName(tech),
             });
         }
         return result;

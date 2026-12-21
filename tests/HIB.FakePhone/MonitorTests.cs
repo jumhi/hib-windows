@@ -111,6 +111,79 @@ public class MonitorTests
         Assert.True(MonitorLogic.SameMonitor("GSM-0001-00000000", "LG HDR 4K", "GSM-0001-00000000", "lg hdr 4k"));
         Assert.False(MonitorLogic.SameMonitor("GSM-0001-00000000", "LG HDR 4K", "GSM-0001-00000000", "LG ULTRAFINE"));
         Assert.False(MonitorLogic.SameMonitor(null, "", null, ""));
+
+        // 2026-12-21, real use: each input of a monitor has its own EDID — the VGA copy may carry another product code.
+        Assert.True(MonitorLogic.SameMonitor("LEN-68C2-304C3759", "L24e-40", "LEN-68C3-304C3759", "LEN L24e-40"));  // same maker + serial
+        Assert.True(MonitorLogic.SameMonitor("LEN-68C2-304C3759", "L24e-40", "LEN-1234-00000000", " l24e-40 "));    // serial 0, same name
+        Assert.False(MonitorLogic.SameMonitor("LEN-68C2-304C3759", "L24e-40", "LEN-68C2-11111111", "L24q-30"));     // other serial, other name
+        Assert.False(MonitorLogic.SameMonitor("LEN-68C2-304C3759", "L24e-40", "DEL-68C2-304C3759", "L24e-40"));     // another maker
+        Assert.False(MonitorLogic.SameMonitor("LEN-68C2-00000000", "", "LEN-68C2-00000000", ""));                   // no serial, no name
+        Assert.False(MonitorLogic.SameMonitor("LEN-68C2-304C3759", "L24e-40", "not-a-key", "L24e-40"));
+    }
+
+    [Fact]
+    public async Task Copies_with_different_keys_are_one_monitor_whose_id_is_the_lowest_computer_s_key()
+    {
+        // The Mac's HDMI copy says another product code than the PC's VGA copy; the serial is the same.
+        const string macKey = "DEL-A0C3-0000C0DE";
+        await using var d = await SharedDeskAsync(macKey: macKey);
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        // The id is the key of the lowest computer id ("Haitham’s MacBook" < "Office PC"), on both.
+        Assert.Equal(macKey, Shared(d.Pc)!.Key);
+        Assert.Equal(macKey, Shared(d.Mac)!.Key);
+        Assert.Equal((Key, macKey), (Shared(d.Pc)!.Self!.OwnKey, Shared(d.Pc)!.Copy(Mac)!.OwnKey));
+        // This PC still reports (ctlHello / screensInfo) and reads by its own key.
+        Assert.Equal((MonitorInputs.Vga1, (bool?)true), d.Pc.Core.Roam.MonitorState(Key));
+        Assert.True(d.PcDdc.Reads > 0);
+        // Glued: one monitor in the room.
+        var map = d.Pc.Core.Roam.Room.Map;
+        Assert.Equal(Mm(map.Find(Mac, MacDell.Id)!.Mm), Mm(map.Find(Pc, PcDell.Id)!.Mm));
+        // A switch by the id: each computer writes through its own key.
+        d.Mac.Core.Roam.SetMonitorInput(macKey, Mac, MonitorInputs.Hdmi1);
+        d.Mac.Core.Roam.SwitchMonitor(macKey, Mac);
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 2));
+        Assert.Equal(new[] { "mac", "pc" }, d.Wire.Writes.Select(w => w.Who).OrderBy(x => x));
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Mac));
+    }
+
+    [Fact]
+    public async Task A_monitorSwitch_naming_either_copy_s_key_switches_it()
+    {
+        const string macKey = "DEL-A0C3-0000C0DE";
+        var wire = new FakeMonitorWire(MonitorInputs.Vga1);
+        var ddc = new FakeMonitorControl(wire, "pc", Key);
+        var pcIn = new FakeRoamPlatform();
+        await using var pc = new TestHost(name: Pc, space: RoamTests.FastSpace(), roam: new RoamOptions { Platform = () => pcIn, Monitors = () => ddc });
+        var logs = new List<string>();
+        pc.Core.Roam.Log += l => { lock (logs) logs.Add(l); };
+        pc.Core.SpaceEngine.SetSpaceKey(RoamTests.SpaceKey);
+        pc.Core.Roam.SetDisplays(new[] { PcDell with { Connector = "VGA" } });
+        await using var mac = await RawMac.DialAsync(pc.Core.Link.Port, RoamTests.SpaceKey, Mac);
+        await mac.SendRawAsync($$$"""{"type":"ctlHello","data":{"v":1,"enabled":true,"platform":"mac","screens":[{"id":"37D8832A","x":0,"y":0,"w":1512,"h":982,"name":"Built-in Retina Display","builtIn":true},{"id":"5A1F-DELL","x":1512,"y":0,"w":1920,"h":1080,"name":"DELL P2419H","monitor":"{{{macKey}}}","input":17,"shown":null}],"manualSide":null,"cmdAsCtrl":true}}""");
+        Assert.True(await Eventually.TrueAsync(() => pc.Core.Roam.SharedMonitors.FirstOrDefault()?.Shows == Pc));
+        // The log says what each side's EDID reports.
+        lock (logs)
+        {
+            Assert.Contains($"Roam: monitor this PC: DELL P2419H {Key} · guess VGA 1 · VGA", logs);
+            Assert.Contains($"Roam: monitor {Mac}: DELL P2419H {macKey}", logs);
+        }
+        // ctlHello still carries this PC's own key.
+        Assert.True(await Eventually.TrueAsync(() => mac.Of("ctlHello").Any(h => h.GetProperty("screens")[0].GetProperty("monitor").GetString() == Key)));
+
+        // Named by this PC's own key: understood.
+        await mac.SendRawAsync($$$"""{"type":"monitorSwitch","data":{"monitor":"{{{Key}}}","to":"{{{Mac}}}","at":1800000000000}}""");
+        Assert.True(await Eventually.TrueAsync(() => wire.Writes.Count == 1));
+        Assert.Equal(MonitorInputs.Hdmi1, wire.Writes[0].Value);
+        Assert.Equal(Mac, pc.Core.Roam.SharedMonitors[0].Shows);
+        // Named by the Mac's key (the id): understood too.
+        await mac.SendRawAsync($$$"""{"type":"monitorSwitch","data":{"monitor":"{{{macKey}}}","to":"{{{Pc}}}","at":1800000001000}}""");
+        Assert.True(await Eventually.TrueAsync(() => wire.Writes.Count == 2));
+        Assert.Equal(MonitorInputs.Vga1, wire.Writes[1].Value);
+        Assert.Equal(Pc, pc.Core.Roam.SharedMonitors[0].Shows);
+
+        // An older H.I.B there (no ids at all) is named in the log.
+        await mac.SendRawAsync("""{"type":"ctlHello","data":{"v":1,"enabled":true,"platform":"mac","screens":[{"id":"5A1F-DELL","x":0,"y":0,"w":1920,"h":1080,"name":"DELL P2419H"}],"manualSide":null,"cmdAsCtrl":true}}""");
+        Assert.True(await Eventually.TrueAsync(() => { lock (logs) return logs.Contains($"Roam: monitor {Mac}: no monitor ids — update H.I.B there"); }));
     }
 
     [Fact]
@@ -342,11 +415,11 @@ public class MonitorTests
     /// "Office PC" whose only screen is the Dell (on VGA), and "Haitham’s MacBook" (a second core playing the Mac) with its panel and the
     /// same Dell; the monitor shows the PC. The Mac can't read the monitor while it shows the PC (like many monitors).
     /// </summary>
-    static async Task<SharedDesk> SharedDeskAsync(int input = MonitorInputs.Vga1, bool macReads = false)
+    static async Task<SharedDesk> SharedDeskAsync(int input = MonitorInputs.Vga1, bool macReads = false, string macKey = Key)
     {
         var wire = new FakeMonitorWire(input);
         var pcDdc = new FakeMonitorControl(wire, "pc", Key);
-        var macDdc = new FakeMonitorControl(wire, "mac", Key) { CanRead = macReads };
+        var macDdc = new FakeMonitorControl(wire, "mac", macKey) { CanRead = macReads };
         var pcIn = new FakeRoamPlatform();
         var macIn = new FakeRoamPlatform { Platform = "mac" };
         var pc = new TestHost(name: Pc, space: RoamTests.FastSpace(), roam: new RoamOptions { Platform = () => pcIn, Monitors = () => pcDdc });
@@ -356,7 +429,7 @@ public class MonitorTests
         pc.Core.SpaceEngine.RememberPeer(Mac, Mac, "mac", new[] { "127.0.0.1" }, mac.Core.Link.Port);
         mac.Core.SpaceEngine.RememberPeer(Pc, Pc, "windows", new[] { "127.0.0.1" }, pc.Core.Link.Port);
         pc.Core.Roam.SetDisplays(new[] { PcDell });
-        mac.Core.Roam.SetDisplays(new[] { MacPanel, MacDell });
+        mac.Core.Roam.SetDisplays(new[] { MacPanel, MacDell with { Monitor = macKey } });
         Assert.True(await Eventually.TrueAsync(() => pc.Core.Roam.InRoom(Mac) && mac.Core.Roam.InRoom(Pc), TimeSpan.FromSeconds(10)));
         return new SharedDesk { Pc = pc, Mac = mac, PcInput = pcIn, MacInput = macIn, PcDdc = pcDdc, MacDdc = macDdc, Wire = wire };
     }

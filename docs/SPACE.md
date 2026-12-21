@@ -1178,3 +1178,9 @@ computer that shares that monitor).
   status "Showing <computer> · <input>" / "Can't tell which computer it shows", and in amber "Choose which input <name>
   uses" (with Choose → Arrange) or "Turn on DDC/CI in the monitor's menu to switch it from here" (no read or write ever
   worked here). Settings ▸ Mouse & keyboard has the follow switch. Windows log lines start `Roam: monitor`.
+- **Matching and the id (Windows 1.10.1):** matching follows §18.1 (maker + non-zero equal serial, or equal names). In
+  `monitorSwitch`, the Room and settings the monitor is named by its id (the lowest computer id's key); ctlHello and
+  screensInfo still carry each screen's own key, and DDC/CI reads and writes go through this computer's own key. A
+  `monitorSwitch` naming the id or any copy's own key is understood. Windows logs `Roam: monitor <computer>: <name> <key>`
+  per external screen of a linked computer when they change (or `… no monitor ids — update H.I.B there`), and `Roam:
+  monitor this PC: <name> <key> · guess <input> · <connector>` at start and on display changes.

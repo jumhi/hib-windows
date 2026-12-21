@@ -113,6 +113,7 @@ public sealed partial class ScreenMap
                 Scale = scale,
                 Monitor = d?.Monitor,
                 InputGuess = d?.InputGuess ?? 0,
+                Connector = d?.Connector ?? "",
             }, s));
         }
         return result;
