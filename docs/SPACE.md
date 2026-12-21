@@ -573,6 +573,32 @@ All coordinates are the **target's** desktop coordinates (points/DIPs, y down �
   target turns the ghost into the usual **Flick card at that point** (saved in Downloads; click to
   open, drag the card into any app). Escape or the cursor going home → `ctlDragCancel`.
 
+### 9.5.1 File drag, round 2: never lost, lands where you let go (2026-12-21)
+Real use: the file crossed the edge (Mac log: "file drag true → PC-INTERN") but the drop was never sent — the file
+was lost. The user wants: drag a file to the border and it appears on the other computer exactly where released;
+left on the desktop it stays on the desktop; one card with the right icon while dragging.
+- **Never lost.** Every crossing with a file drag ends in exactly one of: delivered (a notification on both sides says
+  where it landed), cancelled by the user (Esc, or dragged back home — "Not sent"), or failed (a notification with
+  the reason and a **Try again** button; the source file is never moved or deleted — it's always a copy). Each step is
+  logged: `drag begin <n files>`, `drag drop at x,y`, `drag sent`, `drag landed <where>`, `drag cancelled <why>`.
+  A drop is recognised from the target's button-up even if the controller's local drag session already ended (the
+  controller keeps the file list for the whole session; the helper's "drop" and a plain left-button up both count).
+- **One card with a real icon.** While dragging, the target shows one card: the file's own icon (the OS icon for
+  that type — PDF, TXT, ZIP, folder… — or a small thumbnail for images), the name, and for several files a stack
+  with the count ("3 files"). The controller sends `"kind"` per file in `ctlDragBegin`:
+  `{"id","count","name","kinds":["pdf","txt"],"size":<bytes total>,"thumb":"<base64 PNG ≤ 64 KB>"|null}` (`kinds` =
+  lower-case extensions; `thumb` only for one image). Receivers map the extension to their own OS icon.
+- **Lands where you let go** (the target decides from what is under the drop point):
+  - The **desktop** → saved to the Desktop folder (name kept; " (2)" if taken), placed at the drop point when the
+    OS allows (Windows: `IFolderView::SelectAndPositionItems` on the desktop view; Mac: Finder `desktop position`
+    via Apple events — if that permission is refused, it just lands on the Desktop).
+  - A **folder window** (Finder window / Explorer window) → saved into the folder that window shows.
+  - Anything else (an app window) → saved to Downloads/H.I.B and the usual Flick card appears at the drop point
+    (drag it into the app from there).
+  - The target sends `{"type":"ctlDragLanded","data":{"id":"…","where":"Desktop"|"<folder name>"|"Downloads"}}` back
+    so the controller can say "Sent report.pdf to PC-INTERN · Desktop".
+- Both directions (Mac → PC, PC → Mac), several files at once, folders are zipped (as Flick does today).
+
 ### 9.6 What the user sees
 - **Devices tab:** "Mouse & keyboard" row per linked computer: switch (default on), side (from Point
   setup or the ← / → picker), "⌘ works as Ctrl on the PC" switch. Status: "Move the cursor off the
