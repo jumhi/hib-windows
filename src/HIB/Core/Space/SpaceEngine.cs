@@ -114,6 +114,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     DateTime _lastHeartbeat = DateTime.MinValue;
     IPhoneAudioPlayer? _audio;
     CancellationTokenSource? _cts;
+    readonly string _dataDir;
 
     public SpaceEngine(LinkServer link, PhoneEcosystem ecosystem, FileSender sender, FileReceiver files, PhoneHub hub,
         string dataDir, SpaceOptions? options = null)
@@ -121,6 +122,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     {
         _server = link;
         _files = files;
+        _dataDir = dataDir;
         _options = options ?? new SpaceOptions();
         _keys = new SpaceKeyStore(dataDir);
         _peers = new SpacePeerStore(dataDir);
@@ -496,6 +498,8 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
                     From = d.Str("from") is { Length: > 0 } from ? from : link.PeerName,
                     At = HIB.Core.Roam.RoamWire.At(d),
                     Bundle = FlickBundleTag.Parse(d),
+                    Drag = d.Str("drag") is { Length: > 0 } drag ? drag : null,
+                    FromPeer = link.PeerId,
                 };
                 RaiseFlickArrived(info);
                 if (info.IsTransferless) _ = link.SendAsync("flickLanded", new { id });
@@ -575,7 +579,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     }
 
     Dictionary<string, object?> FlickStartData(string id, string kind, string name, string mime, long size, byte[]? thumbnail, bool toPeer,
-        (double X, double Y)? at = null, FlickBundleTag? bundle = null)
+        (double X, double Y)? at = null, FlickBundleTag? bundle = null, string? drag = null)
     {
         var d = new Dictionary<string, object?>
         {
@@ -596,6 +600,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         }
         if (at is { } p) d["at"] = new Dictionary<string, object?> { ["x"] = Math.Round(p.X, 2), ["y"] = Math.Round(p.Y, 2) };
         if (bundle is not null) d["bundle"] = bundle.ToWire();
+        if (drag is not null) d["drag"] = drag; // §9.5.1: the target says where this drag landed
         return d;
     }
 
@@ -637,7 +642,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     /// <c>bundle {id, index, count}</c> (and the same <c>at</c>), before any file goes. Returns each file's flick id, or
     /// null when the target has no route that takes flickStart (through the phone to another computer).
     /// </summary>
-    async Task<string[]?> AnnounceBundleAsync(SpaceDevice target, IReadOnlyList<string> files, (double X, double Y)? at, CancellationToken ct)
+    async Task<string[]?> AnnounceBundleAsync(SpaceDevice target, IReadOnlyList<string> files, (double X, double Y)? at, CancellationToken ct, string? drag = null)
     {
         PeerLink? link = null;
         if (target.IsPhone)
@@ -659,7 +664,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
             var mime = FileSender.MimeFor(name);
             var kind = SpaceIds.KindForMime(mime);
             var thumb = await ThumbnailAsync(path, kind).ConfigureAwait(false);
-            var data = FlickStartData(id, kind, name, mime, size, thumb, toPeer: link is not null, at, new FlickBundleTag(bundleId, i, files.Count));
+            var data = FlickStartData(id, kind, name, mime, size, thumb, toPeer: link is not null, at, new FlickBundleTag(bundleId, i, files.Count), drag);
             var sent = link is null
                 ? await Link.SendAsync("flickStart", data, ct).ConfigureAwait(false)
                 : await link.SendAsync("flickStart", data, ct).ConfigureAwait(false);
@@ -673,8 +678,11 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     /// Roam file drag (SPACE.md §9.5): the files dropped on another computer at (<paramref name="x"/>, <paramref name="y"/>)
     /// in its points. Direct link only (the drop happened over it); each flickStart carries <c>"at"</c>.
     /// </summary>
-    public async Task<IReadOnlyList<SendResult>> SendFilesDroppedAsync(string deviceId, IReadOnlyList<string> paths, double x, double y, CancellationToken ct = default)
+    public async Task<IReadOnlyList<SendResult>> SendFilesDroppedAsync(string deviceId, IReadOnlyList<string> paths, double x, double y, CancellationToken ct = default,
+        string? drag = null)
     {
+        // §9.5.1: folders go as a zip (a copy; the folder itself is never touched).
+        paths = paths.Select(p => Directory.Exists(p) ? ZipFolder(p) ?? p : p).ToList();
         var results = new SendResult?[paths.Count];
         var target = Find(deviceId);
         var go = new List<int>();
@@ -693,16 +701,37 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         if (target is not null && go.Count > 0)
         {
             // Several files dropped at once land as one stack at the drop point (SPACE.md §14).
-            var ids = go.Count >= 2 ? await AnnounceBundleAsync(target, go.Select(i => paths[i]).ToList(), (x, y), ct).ConfigureAwait(false) : null;
+            var ids = go.Count >= 2 ? await AnnounceBundleAsync(target, go.Select(i => paths[i]).ToList(), (x, y), ct, drag).ConfigureAwait(false) : null;
             for (var k = 0; k < go.Count; k++)
-                results[go[k]] = await SendOneAsync(target, paths[go[k]], ct, (x, y), ids?[k]).ConfigureAwait(false);
+                results[go[k]] = await SendOneAsync(target, paths[go[k]], ct, (x, y), ids?[k], drag).ConfigureAwait(false);
         }
         if (results.Any(r => r?.Ok == true)) _peers.LastTarget = deviceId;
         return results.Select(r => r!).ToList();
     }
 
+    /// <summary>A folder dropped across goes as "&lt;name&gt;.zip" made in the data folder's outgoing area (null when it can't be made).</summary>
+    string? ZipFolder(string dir)
+    {
+        try
+        {
+            var name = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrEmpty(name)) name = "Folder";
+            var outDir = Path.Combine(_dataDir, "outgoing", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(outDir);
+            var zip = Path.Combine(outDir, name + ".zip");
+            System.IO.Compression.ZipFile.CreateFromDirectory(dir, zip);
+            return zip;
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"Couldn't zip {Path.GetFileName(dir)}: {ex.Message}");
+            return null;
+        }
+    }
+
     /// <param name="announcedId">The flick id this file was announced with as part of a bundle (its flickStart already went).</param>
-    async Task<SendResult> SendOneAsync(SpaceDevice target, string path, CancellationToken ct, (double X, double Y)? at = null, string? announcedId = null)
+    async Task<SendResult> SendOneAsync(SpaceDevice target, string path, CancellationToken ct, (double X, double Y)? at = null, string? announcedId = null,
+        string? drag = null)
     {
         var id = announcedId ?? Guid.NewGuid().ToString();
         var name = Path.GetFileName(path);
@@ -727,7 +756,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         {
             var announced = announcedId is not null
                 || await link.SendAsync("flickStart", FlickStartData(id, kind, name, mime, size,
-                    await ThumbnailAsync(path, kind).ConfigureAwait(false), toPeer: true, at), ct).ConfigureAwait(false);
+                    await ThumbnailAsync(path, kind).ConfigureAwait(false), toPeer: true, at, drag: drag), ct).ConfigureAwait(false);
             if (announced)
             {
                 var r = await direct.SendAsync(path, null, target.Name, id, new Dictionary<string, object?>

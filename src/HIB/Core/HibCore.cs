@@ -80,6 +80,7 @@ public sealed class HibCore : IDisposable
         Space = space;
         Roam = new HIB.Core.Roam.RoamEngine(space, Link, Options.DataDir, Options.Roam) { Clipboard = () => this.Clipboard };
         Roam.Log += AddLog;
+        Roam.AttachFiles(Files); // SPACE.md §9.5.1: a dropped file is saved where it was let go
         FlickPicker = new FlickScreenPicker(Path.Combine(Options.DataDir, "flick-screens.json"));
         Aim = new PointAim(Link);
         Aim.Log += AddLog;

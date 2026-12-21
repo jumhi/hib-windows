@@ -37,6 +37,8 @@ public sealed class RoamOptions
     public TimeSpan LatencyPing { get; set; } = TimeSpan.FromSeconds(2);
     /// <summary>SPACE.md §18: DDC/CI to shared monitors (Windows: Dxva2; nothing elsewhere).</summary>
     public Func<IMonitorControl> Monitors { get; set; } = MonitorControls.CreateDefault;
+    /// <summary>SPACE.md §9.5.1: what is under a drop point (Windows: WindowFromPoint + the shell; elsewhere: nothing).</summary>
+    public Func<IDropPlaces> Places { get; set; } = DropPlaces.CreateDefault;
 }
 
 public static class RoamPlatforms
@@ -75,7 +77,15 @@ public sealed record RoamPeerStatus(string PeerId, string Name, string Platform,
 }
 
 /// <summary>A file drag from the other computer, shown as a ghost card under the cursor here (points).</summary>
-public sealed record RoamGhost(string Id, string Name, int Count, double X, double Y);
+public sealed record RoamGhost(string Id, string Name, int Count, double X, double Y)
+{
+    /// <summary>§9.5.1: each file's lower-case extension ("pdf", "folder"); empty from an older controller.</summary>
+    public IReadOnlyList<string> Kinds { get; init; } = Array.Empty<string>();
+    /// <summary>§9.5.1: total bytes (0 = unknown).</summary>
+    public long Size { get; init; }
+    /// <summary>§9.5.1: a small picture of the one image being dragged, or null.</summary>
+    public byte[]? Thumb { get; init; }
+}
 
 /// <summary>A side learned from dead-edge pushes ("&lt;name&gt; is on this side now · Undo").</summary>
 public sealed record RoamLearnedNotice(string PeerId, string Name, RoamSide Side);
@@ -159,7 +169,7 @@ public sealed partial class RoamEngine : IDisposable
         space.Network.LinkDown += OnLinkDown;
         space.FlickArrived += f =>
         {
-            if (f.At is not null) Locked(() => SetGhost(null)); // the dropped file's card replaces the ghost
+            if (f.At is not null) OnDroppedFlick(f); // §9.5.1: lands where it was let go; the ghost goes
         };
         phone.MessageReceived += OnPhoneMessage;
     }
@@ -686,7 +696,10 @@ public sealed partial class RoamEngine : IDisposable
                 break;
             case RoamWire.DragBegin:
                 if (!controlled) break;
-                SetGhost(new RoamGhost(d.Str("id") ?? "", d.Str("name") ?? "", Math.Max(1, d.Int("count") ?? 1), _remoteCursor.X, _remoteCursor.Y));
+                OnDragBeginHere(d);
+                break;
+            case RoamWire.DragLanded:
+                OnDragLanded(p, d);
                 break;
             case RoamWire.DragCancel:
                 if (_ghost is { } ghost && (d.Str("id") is not { } id || id == ghost.Id)) SetGhost(null);
@@ -936,18 +949,40 @@ public sealed partial class RoamEngine : IDisposable
 
         public void ProbeDrag(RoamEdgeHint? at) => _e.After(() => _e.ProbeChanged?.Invoke(at));
 
-        public void Drop(RoamNeighbor peer, double x, double y, IReadOnlyList<string> files)
+        public void Drop(RoamNeighbor peer, string dragId, double x, double y, IReadOnlyList<string> files)
         {
-            if (_e.PeerFor(peer.PeerId) is not { } p || files.Count == 0) return;
-            _e.WriteLog($"Roam: dropped {files.Count} file(s) on {peer.Name}");
-            // After the button-up is out, start the transfer (flickStart + at, then §6.9) without holding the queue.
+            var drags = _e.Drags;
+            if (drags.Get(dragId) is null) drags.Begin(dragId, peer.PeerId, peer.Name, files);
+            drags.Dropped(dragId, x, y);
+            if (files.Count == 0)
+            {
+                _e.Notify(drags.Failed(dragId, "The dragged files weren't known"));
+                return;
+            }
+            if (_e.PeerFor(peer.PeerId) is not { } p)
+            {
+                _e.Notify(drags.Failed(dragId, $"{peer.Name} isn't connected"));
+                return;
+            }
+            // After the button-up is out, start the transfer (flickStart + at + drag, then §6.9) without holding the queue.
             p.Outbox.EnqueueAction("files", () =>
             {
-                _ = _e._space.SendFilesDroppedAsync(peer.PeerId, files, x, y);
+                _ = _e.SendDropAsync(peer.PeerId, dragId, files, x, y);
                 return Task.CompletedTask;
             });
             Wake(p);
         }
+
+        public void DragBegin(RoamNeighbor peer, string dragId, IReadOnlyList<string> files)
+        {
+            _e.Drags.Begin(dragId, peer.PeerId, peer.Name, files);
+            if (_e.PeerFor(peer.PeerId) is not { } p) return;
+            var list = files.ToList();
+            p.Outbox.EnqueueDeferred(RoamWire.DragBegin, Task.Run(() => DragBeginData(dragId, list))); // sizes, thumbnail: off the lock
+            Wake(p);
+        }
+
+        public void DragCancelled(string dragId, string why) => _e.Notify(_e.Drags.Cancelled(dragId, why));
 
         public void FinishLocalDrag(bool cancel) => _e._platform.FinishParkedDrag(cancel);
 

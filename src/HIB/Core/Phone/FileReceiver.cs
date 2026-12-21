@@ -89,6 +89,9 @@ public sealed class FileReceiver
 
     public event Action<TransferProgress>? Progress;
     public event Action<ReceivedFile>? Received;
+    /// <summary>SPACE.md §9.5.1: where a file of a Roam drop goes (full path, already unique), or null for the usual
+    /// Downloads. Asked once per finished file, with its flick id and name, on the receiving thread.</summary>
+    public Func<string, string, string?>? DestinationFor { get; set; }
     public event Action<string, string>? Failed; // id, reason
     public event Action<string>? Log;
 
@@ -212,11 +215,37 @@ public sealed class FileReceiver
             ? Path.Combine(_downloadsDir(), "H.I.B")
             : _downloadsDir();
         string dest;
+        string? chosen = null;
+        if (inc.FlickId is not null && DestinationFor is { } where)
+        {
+            try { chosen = where(inc.FlickId, inc.Name); } catch { chosen = null; }
+        }
         try
         {
-            Directory.CreateDirectory(destDir);
-            dest = UniquePath(destDir, inc.Name);
-            File.Move(inc.TempPath, dest);
+            if (chosen is not null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(chosen)!);
+                    File.Move(inc.TempPath, chosen);
+                    dest = chosen;
+                }
+                catch (Exception ex)
+                {
+                    // That folder can't take it (read-only, gone): Downloads, as always.
+                    Log?.Invoke($"{inc.Name}: couldn't save to {Path.GetDirectoryName(chosen)} ({ex.Message}) — saved in Downloads");
+                    chosen = null;
+                    Directory.CreateDirectory(destDir);
+                    dest = UniquePath(destDir, inc.Name);
+                    File.Move(inc.TempPath, dest);
+                }
+            }
+            else
+            {
+                Directory.CreateDirectory(destDir);
+                dest = UniquePath(destDir, inc.Name);
+                File.Move(inc.TempPath, dest);
+            }
         }
         catch (Exception ex)
         {

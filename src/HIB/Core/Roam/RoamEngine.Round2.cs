@@ -268,6 +268,7 @@ public sealed partial class RoamEngine
             var now = _clock();
             Locked(() =>
             {
+                DragHousekeep(); // §9.5.1: a sent drag whose target never said where
                 var changed = false;
                 foreach (var p in _peers.Values)
                 {

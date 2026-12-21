@@ -81,7 +81,11 @@ public interface IRoamControllerHost
     /// <summary>Show (or hide, null) the invisible drop catcher under the cursor at the edge to learn whether a file drag is on.</summary>
     void ProbeDrag(RoamEdgeHint? at);
     /// <summary>The files were dropped on the target at (x, y) (target points).</summary>
-    void Drop(RoamNeighbor peer, double x, double y, IReadOnlyList<string> files);
+    void Drop(RoamNeighbor peer, string dragId, double x, double y, IReadOnlyList<string> files);
+    /// <summary>§9.5.1: a file drag crossed to <paramref name="peer"/>: send ctlDragBegin (kinds, size, thumb) and track it.</summary>
+    void DragBegin(RoamNeighbor peer, string dragId, IReadOnlyList<string> files);
+    /// <summary>§9.5.1: the drag that crossed ended without a drop ("esc", "home", "link lost").</summary>
+    void DragCancelled(string dragId, string why) { }
     void FinishLocalDrag(bool cancel);
     /// <summary>A dead edge was pushed 3 times: <paramref name="peer"/> now sits on <paramref name="side"/> (of monitor <paramref name="screenId"/>).</summary>
     void Learned(RoamSide side, RoamNeighbor peer, string? screenId);
@@ -558,9 +562,7 @@ public sealed class RoamController
         {
             _dragAway = true;
             _dragId = Guid.NewGuid().ToString();
-            var files = _dragFiles!;
-            var name = files.Count == 1 ? System.IO.Path.GetFileName(files[0]) : $"{files.Count} files";
-            _host.Send(n.PeerId, RoamWire.DragBegin, RoamWire.DragBeginData(_dragId, files.Count, name));
+            _host.DragBegin(n, _dragId, _dragFiles!);
             // The local drag stays parked on the drop catcher, so a local drop lands nowhere else.
             var screen = _pixels[Math.Max(0, RoamGeometry.ScreenAt(_exit.X, _exit.Y, _pixels))];
             SetProbe(new RoamEdgeHint(side, n.PeerId, n.Name, screen, RoamSides.IsHorizontal(side) ? _exit.Y : _exit.X), force: true);
@@ -760,12 +762,14 @@ public sealed class RoamController
         {
             // §9.5: the drop lands on the target at the virtual cursor.
             _host.Send(t.PeerId, RoamWire.Button, RoamWire.ButtonData(RoamButton.Left, false));
+            // §9.5.1: the files were kept for the whole crossing — the drop goes even if the local drag already ended.
             var files = _dragFiles ?? Array.Empty<string>();
+            var dragId = _dragId ?? Guid.NewGuid().ToString();
             _dragAway = false;
             _dragId = null;
             _dragFiles = null;
             _host.FinishLocalDrag(cancel: false);
-            _host.Drop(t, _vx, _vy, files);
+            _host.Drop(t, dragId, _vx, _vy, files);
             SetProbe(null);
             return;
         }
@@ -779,7 +783,7 @@ public sealed class RoamController
         var t = _target!;
         if (_dragAway && usage == RoamKeys.Escape)
         {
-            if (down) CancelDrag(t, local: true);
+            if (down) CancelDrag(t, local: true, "esc");
             return;
         }
         var mapped = RoamKeys.MapModifier(usage, LocalPlatform, t.Platform, t.CmdAsCtrl);
@@ -788,9 +792,13 @@ public sealed class RoamController
         _host.Send(t.PeerId, RoamWire.Key, RoamWire.KeyData(mapped, down));
     }
 
-    void CancelDrag(RoamNeighbor t, bool local)
+    void CancelDrag(RoamNeighbor t, bool local, string why)
     {
-        if (_dragId is { } id) _host.Send(t.PeerId, RoamWire.DragCancel, RoamWire.DragCancelData(id));
+        if (_dragId is { } id)
+        {
+            _host.Send(t.PeerId, RoamWire.DragCancel, RoamWire.DragCancelData(id));
+            _host.DragCancelled(id, why);
+        }
         _dragAway = false;
         _dragId = null;
         if (local)
@@ -1034,9 +1042,10 @@ public sealed class RoamController
         {
             foreach (var k in _heldKeys.ToList()) _host.Send(t.PeerId, RoamWire.Key, RoamWire.KeyData(k, false));
             foreach (var b in _heldButtons.ToList()) _host.Send(t.PeerId, RoamWire.Button, RoamWire.ButtonData(b, false));
-            if (_dragAway) CancelDrag(t, local: false); // the drag carries on here
+            if (_dragAway) CancelDrag(t, local: false, "home"); // the drag carries on here
             _host.Leave(t);
         }
+        if (_dragAway && _dragId is { } lostId) _host.DragCancelled(lostId, "link lost"); // the drag carries on here
         _heldKeys.Clear();
         _heldButtons.Clear();
         _dragAway = false;

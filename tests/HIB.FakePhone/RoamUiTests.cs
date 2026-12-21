@@ -45,10 +45,10 @@ public class RoamUiTests
         public required Screen Screen;
         public required FakePhone Phone;
 
-        public static async Task<Setup> StartAsync(double renderScale = 1, Func<FakePhone, Task>? beforeMac = null)
+        public static async Task<Setup> StartAsync(double renderScale = 1, Func<FakePhone, Task>? beforeMac = null, IDropPlaces? places = null)
         {
             var input = new FakeRoamPlatform();
-            var host = new TestHost(name: "Office PC", roam: new RoamOptions { Platform = () => input });
+            var host = new TestHost(name: "Office PC", roam: new RoamOptions { Platform = () => input, Places = () => places ?? new NullDropPlaces() });
             host.Core.SpaceEngine.SetSpaceKey(SpaceKey);
             var window = new MainWindow { Width = 1100, Height = 760 };
             if (renderScale != 1) window.SetRenderScaling(renderScale);

@@ -61,6 +61,8 @@ public sealed partial class FlickCardManager
         core.Files.Progress += p => Dispatcher.UIThread.Post(() => OnProgress(p));
         core.Files.Received += f => Dispatcher.UIThread.Post(() => OnReceived(f));
         core.Files.Failed += (id, reason) => Dispatcher.UIThread.Post(() => OnFailed(id, reason));
+        // SPACE.md §9.5.1: a drop saved on the Desktop or in a folder needs no card — it goes (toward where the file is).
+        core.Roam.DropPlaced += ids => Dispatcher.UIThread.Post(() => OnDropPlaced(ids));
     }
 
     /// <summary>Cards on screen (UI thread).</summary>
@@ -186,7 +188,26 @@ public sealed partial class FlickCardManager
         if (c.Thumbnail is null && c.Kind == "image" && f.Size < 60_000_000) _ = LoadThumbnailAsync(c.Id, f.Path);
     }
 
-    void OnFailed(string transferId, string reason)
+    void OnDropPlaced(IReadOnlyDictionary<string, string> placed)
+    {
+        foreach (var (id, path) in placed)
+        {
+            if (_bundles.ForFlick(id) is { } b)
+            {
+                if (b.Items.FirstOrDefault(c => c?.Id == id) is { } item) item.FilePath = path;
+                DismissBundle(b.Id);
+            }
+            else if (_cards.TryGetValue(id, out var e))
+            {
+                e.Card.FilePath = path; // it shrinks toward where the file now is
+                e.Card.Transfer = FlickTransfer.Done;
+                Dismiss(id);
+            }
+            else _finished.Add(id); // not here yet: it won't come
+        }
+    }
+
+        void OnFailed(string transferId, string reason)
     {
         var flickId = _transferToFlick.TryGetValue(transferId, out var fid) ? fid : transferId;
         if (OnBundleFailed(flickId, reason)) return;

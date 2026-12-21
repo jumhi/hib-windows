@@ -127,6 +127,8 @@ public static class RoamWire
     public const string Release = "ctlRelease";
     public const string DragBegin = "ctlDragBegin";
     public const string DragCancel = "ctlDragCancel";
+    /// <summary>§9.5.1: target → controller, where the dropped files were saved.</summary>
+    public const string DragLanded = "ctlDragLanded";
     /// <summary>§12.4: relative motion for a computer whose app in front locks the cursor (a game).</summary>
     public const string Rel = "ctlRel";
     /// <summary>§12.4: the state of the app in front of the sender (normal, fullscreen, locked).</summary>
@@ -160,6 +162,30 @@ public static class RoamWire
     public static JsonObject ReleaseData() => new();
 
     public static JsonObject DragBeginData(string id, int count, string name) => new() { ["id"] = id, ["count"] = count, ["name"] = name };
+
+    /// <summary>§9.5.1: plus each file's lower-case extension (folder = "folder"), the total size and, for one image, a thumbnail.</summary>
+    public static JsonObject DragBeginData(string id, int count, string name, IReadOnlyList<string> kinds, long size, byte[]? thumb)
+    {
+        var d = DragBeginData(id, count, name);
+        var arr = new JsonArray();
+        foreach (var k in kinds) arr.Add(k);
+        d["kinds"] = arr;
+        d["size"] = size;
+        d["thumb"] = thumb is { Length: > 0 } t ? Convert.ToBase64String(t) : null;
+        return d;
+    }
+
+    public static JsonObject DragLandedData(string id, string where) => new() { ["id"] = id, ["where"] = where };
+
+    /// <summary>ctlDragBegin's kinds (missing = an older controller: none).</summary>
+    public static IReadOnlyList<string> Kinds(JsonElement d)
+    {
+        if (!d.TryGetProperty("kinds", out var k) || k.ValueKind != JsonValueKind.Array) return Array.Empty<string>();
+        var list = new List<string>();
+        foreach (var e in k.EnumerateArray())
+            if (e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 and <= 32 } s) list.Add(s.ToLowerInvariant());
+        return list;
+    }
 
     public static JsonObject DragCancelData(string id) => new() { ["id"] = id };
 

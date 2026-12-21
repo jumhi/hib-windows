@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -232,15 +233,25 @@ public sealed class RoamEdgeWindow : OverlayWindow
     }
 }
 
-/// <summary>A small click-through card under the cursor while a file drag from the other computer is over this one.</summary>
+/// <summary>
+/// A click-through card under the cursor while a file drag from the other computer is over this one (SPACE.md §9.5.1):
+/// the file's own icon (this PC's icon for that type, or the picture of the one image), its name and size; several files
+/// show as a stack with the count.
+/// </summary>
 public sealed class RoamGhostWindow : Window
 {
-    public const double CardWidth = 232;
-    public const double CardHeight = 58;
+    public const double CardWidth = 248;
+    public const double CardHeight = 62;
+    const double IconSize = 40;
 
     readonly TextBlock _name;
     readonly TextBlock _sub;
-    readonly HIB.Views.Controls.Icon _glyph;
+    readonly Border _iconHost;
+    readonly Border _count;
+    readonly TextBlock _countText;
+    readonly Border _back1;
+    readonly Border _back2;
+    string? _shownKey;
 
     public RoamGhostWindow()
     {
@@ -258,19 +269,39 @@ public sealed class RoamGhostWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Title = "Roam drag";
         Icon = ImageUtil.WindowIcon();
-        _glyph = new HIB.Views.Controls.Icon
-        {
-            Data = HIB.ViewModels.Icons.File,
-            Size = 20,
-            Foreground = FlickTheme.Solid(FlickTheme.Cyan),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
         _name = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
-        _sub = new TextBlock { FontSize = 11.5, Foreground = FlickTheme.Solid(FlickTheme.Lime, 0.9), Text = "Drop to save it here" };
-        Content = new Border
+        _sub = new TextBlock { FontSize = 11.5, Foreground = FlickTheme.Solid(FlickTheme.Lime, 0.9), Text = "Drop to save it here", TextTrimming = TextTrimming.CharacterEllipsis };
+        _iconHost = new Border { Width = IconSize, Height = IconSize, ClipToBounds = true, CornerRadius = new CornerRadius(8) };
+        _countText = new TextBlock { FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = FlickTheme.Solid(Color.Parse("#06101F")), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _count = new Border
         {
-            Margin = new Thickness(12),
+            MinWidth = 18,
+            Height = 18,
+            Padding = new Thickness(5, 0),
+            CornerRadius = new CornerRadius(9),
+            Background = FlickTheme.Solid(FlickTheme.Cyan),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -5, -7, 0),
+            IsVisible = false,
+            Child = _countText,
+        };
+        Border Layer(double dx, double dy, double angle, double opacity) => new()
+        {
+            Width = CardWidth,
+            Height = CardHeight,
+            CornerRadius = new CornerRadius(16),
+            Background = FlickTheme.CardFill(),
+            BorderBrush = FlickTheme.CardStroke(false),
+            BorderThickness = new Thickness(1),
+            Opacity = opacity,
+            RenderTransform = new TransformGroup { Children = { new RotateTransform(angle), new TranslateTransform(dx, dy) } },
+            IsVisible = false,
+        };
+        _back2 = Layer(7, -7, 2.4, 0.55);
+        _back1 = Layer(3.5, -3.5, 1.2, 0.8);
+        var front = new Border
+        {
             Width = CardWidth,
             Height = CardHeight,
             CornerRadius = new CornerRadius(16),
@@ -280,24 +311,15 @@ public sealed class RoamGhostWindow : Window
             BoxShadow = new BoxShadows(new BoxShadow { Blur = 18, Color = FlickTheme.A(FlickTheme.Cyan, 0.35) },
                 new[] { new BoxShadow { OffsetY = 4, Blur = 14, Color = FlickTheme.A(Colors.Black, 0.45) } }),
             Padding = new Thickness(10, 8),
-            Opacity = 0.94,
-            IsHitTestVisible = false,
             Child = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("Auto,*"),
                 Children =
                 {
-                    new Border
-                    {
-                        Width = 38,
-                        Height = 38,
-                        CornerRadius = new CornerRadius(11),
-                        Background = FlickTheme.Solid(FlickTheme.Cyan, 0.14),
-                        Child = _glyph,
-                    },
+                    new Panel { Width = IconSize, Height = IconSize, VerticalAlignment = VerticalAlignment.Center, Children = { _iconHost, _count } },
                     new StackPanel
                     {
-                        Margin = new Thickness(10, 0, 0, 0),
+                        Margin = new Thickness(11, 0, 0, 0),
                         VerticalAlignment = VerticalAlignment.Center,
                         Spacing = 2,
                         Children = { _name, _sub },
@@ -306,16 +328,57 @@ public sealed class RoamGhostWindow : Window
                 },
             },
         };
+        Content = new Panel
+        {
+            Margin = new Thickness(12),
+            Width = CardWidth,
+            Height = CardHeight,
+            Opacity = 0.95,
+            IsHitTestVisible = false,
+            Children = { _back2, _back1, front },
+        };
         ClickThrough.Apply(this);
         Opened += (_, _) => ClickThrough.AfterOpen(this);
     }
 
     public string NameText => _name.Text ?? "";
+    public string SubText => _sub.Text ?? "";
+    /// <summary>The kind whose icon shows ("pdf"), "image" for a picture, "" for none.</summary>
+    public string IconKind { get; private set; } = "";
+    public bool IsStack => _back1.IsVisible;
 
     public void Update(RoamGhost ghost)
     {
-        _name.Text = ghost.Count > 1 && string.IsNullOrEmpty(ghost.Name) ? $"{ghost.Count} files" : ghost.Name;
-        _glyph.Data = ghost.Count > 1 ? HIB.ViewModels.Icons.Layers : HIB.ViewModels.Icons.File;
+        var many = ghost.Count > 1;
+        _name.Text = string.IsNullOrEmpty(ghost.Name) ? (many ? $"{ghost.Count} files" : "File") : ghost.Name;
+        var size = ghost.Size > 0 ? AppController.FormatSize(ghost.Size) + " · " : "";
+        _sub.Text = size + "Drop to save it here";
+        _back1.IsVisible = _back2.IsVisible = many;
+        _back2.IsVisible = ghost.Count > 2;
+        _count.IsVisible = many;
+        _countText.Text = ghost.Count.ToString();
+        var kind = KindOf(ghost);
+        var key = ghost.Thumb is { Length: > 0 } ? "thumb:" + ghost.Id : "kind:" + kind;
+        if (key == _shownKey) return;
+        _shownKey = key;
+        if (ghost.Thumb is { Length: > 0 } && ImageUtil.FromBytes(ghost.Thumb) is { } pic)
+        {
+            IconKind = "image";
+            _iconHost.Child = new Image { Source = pic, Stretch = Stretch.UniformToFill, Width = IconSize, Height = IconSize };
+        }
+        else
+        {
+            IconKind = kind;
+            _iconHost.Child = FileIcons.View(kind, IconSize);
+        }
+    }
+
+    /// <summary>The kind to show: the controller's (§9.5.1), else the name's extension (an older controller).</summary>
+    public static string KindOf(RoamGhost ghost)
+    {
+        if (ghost.Kinds.Count > 0) return ghost.Kinds[0]; // a stack shows its first file's icon on top
+        var ext = System.IO.Path.GetExtension(ghost.Name);
+        return ghost.Count == 1 && ext.Length > 1 ? ext[1..].ToLowerInvariant() : "";
     }
 
     /// <summary>Puts the card just below-right of the cursor at pixel (<paramref name="px"/>, <paramref name="py"/>).</summary>

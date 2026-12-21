@@ -56,6 +56,44 @@ public sealed partial class RoamHost : IDisposable
         roam.ProbeChanged += p => Dispatcher.UIThread.Post(() => ApplyProbe(p));
         roam.SideLearned += n => Dispatcher.UIThread.Post(() => ShowNotice(n));
         roam.PillChanged += p => Dispatcher.UIThread.Post(() => ShowPill(p));
+        roam.DragNotice += n => Dispatcher.UIThread.Post(() => ShowDragNotice(n));
+    }
+
+    /// <summary>The drag notifications shown so far (tests).</summary>
+    public List<ToastViewModel> DragToasts { get; } = new();
+
+    // ---------------- §9.5.1: where a dragged file went ----------------
+
+    /// <summary>"Sent report.pdf to Mac · Desktop", "Couldn't send … · Try again", "report.pdf · Not sent",
+    /// "report.pdf from Mac · on the Desktop" (UI thread).</summary>
+    public void ShowDragNotice(RoamDragNotice n)
+    {
+        var vm = new ToastViewModel
+        {
+            Key = "roam-drag:" + n.Key,
+            Caption = n.Kind == RoamDragNoticeKind.Received ? "Dropped here" : "Drag to another computer",
+            Title = n.Title,
+            Body = n.Body,
+            Icon = ImageUtil.AppIcon(),
+            Seconds = n.Kind == RoamDragNoticeKind.Failed ? 12 : 5,
+            DragFilePath = n.Kind == RoamDragNoticeKind.Received && n.Path is { } f && System.IO.File.Exists(f) ? f : null,
+            OnClick = n.Kind == RoamDragNoticeKind.Received && n.Path is { } p ? () => HIB.Core.Platform.PlatformShell.RevealInFolder(p) : null,
+        };
+        if (n.Kind == RoamDragNoticeKind.Failed && n.RetryId is { } id)
+            vm.Buttons.Add(new ToastButton("Try again", () =>
+            {
+                vm.Close();
+                _app.Core.Roam.RetryDrag(id);
+            }, "primary"));
+        if (n.Kind == RoamDragNoticeKind.Received && n.Path is { } at)
+            vm.Buttons.Add(new ToastButton("Show", () =>
+            {
+                vm.Close();
+                HIB.Core.Platform.PlatformShell.RevealInFolder(at);
+            }));
+        DragToasts.Add(vm);
+        if (DragToasts.Count > 50) DragToasts.RemoveAt(0);
+        _app.Toasts.Show(vm);
     }
 
     /// <summary>The edge glow on screen (UI thread), or null.</summary>

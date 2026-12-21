@@ -145,6 +145,10 @@ public sealed record FlickInfo(string Id, string Kind, string Name, string? Mime
     public string? From { get; init; }
     /// <summary>Roam file drag (SPACE.md §9.5): the drop point in this computer's points/DIPs; the card appears there.</summary>
     public (double X, double Y)? At { get; init; }
+    /// <summary>SPACE.md §9.5.1: the Roam drag this file was dropped from (flickStart <c>"drag"</c>; missing from older senders).</summary>
+    public string? Drag { get; init; }
+    /// <summary>The peer link's computer id it came over (direct flicks only).</summary>
+    public string? FromPeer { get; init; }
     /// <summary>Part of a bundle (SPACE.md §14): every item of one throw shares the bundle id and lands as one stack.</summary>
     public FlickBundleTag? Bundle { get; init; }
 }

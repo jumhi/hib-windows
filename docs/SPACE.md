@@ -598,6 +598,31 @@ left on the desktop it stays on the desktop; one card with the right icon while 
   - The target sends `{"type":"ctlDragLanded","data":{"id":"…","where":"Desktop"|"<folder name>"|"Downloads"}}` back
     so the controller can say "Sent report.pdf to PC-INTERN · Desktop".
 - Both directions (Mac → PC, PC → Mac), several files at once, folders are zipped (as Flick does today).
+- **Settled (Windows 1.12.0):**
+  - *Which drag a file belongs to:* the controller adds `"drag":"<ctlDragBegin id>"` to each dropped file's `flickStart`
+    (next to `at`); a target without it uses the ghost it was showing. `ctlDragLanded` goes once per drop, after every
+    file of it is saved (none saved → none sent), with where they actually went (a folder that refuses the file →
+    Downloads, and "Downloads" is said).
+  - *Under the point (Windows):* WindowFromPoint at the drop pixel → its top-level window: `Progman`/`WorkerW` = the desktop;
+    `CabinetWClass` = an Explorer window → its folder from Shell.Application's windows (same HWND); a folder that isn't
+    on disk ("This PC") or anything else (H.I.B's own windows included) = Downloads + the Flick card. Decided when the
+    file's `flickStart` arrives; a finished file waits at most 2 s for the answer, else Downloads.
+  - *Desktop placement:* the desktop folder view's `SelectAndPositionItems` centres the icon on the drop point, retried
+    for ~2 s while the view picks the new file up. "Auto arrange" or "Align to grid" may move it; it stays on the Desktop.
+  - *Names:* a taken name gets " (2)", " (3)"… on the Desktop and in folders (Downloads keeps its own naming).
+  - *The card:* for the Desktop or a folder the Flick card shows the transfer at the point and then goes (toward the
+    file); for Downloads it stays as before.
+  - *The ghost card:* this PC's icon for the type (shell image list, 48 px; a drawn page with the type's badge when there
+    is none), or the `thumb` for one image; several files = a stack with the count on the icon (first file's icon).
+    Sub-line: "<size> · Drop to save it here". No `kinds` (older controller) → the name's extension.
+  - *Notifications:* controller "Sent report.pdf to Mac · Desktop" (no `ctlDragLanded` within 5 s after the send ended =
+    an older computer: "Sent report.pdf to Mac"); failed "Couldn't send … to Mac" + the reason + **Try again** (same
+    files, same point; the session is kept until it ends); Esc "report.pdf · Not sent"; going home with the drag
+    (it carries on here) or the link dropping only logs. Target: "report.pdf from Mac · on the Desktop" with **Show**.
+  - *ctlDragBegin's thumb* is a JPEG ≤ 64 KB (160 px), the same preview Flick sends; receivers decode either.
+  - *Logs:* `Roam: drag begin <n> file(s) → <name>`, `drag drop at x,y on <name>`, `drag sent <what> → <name>`,
+    `drag landed <where>`, `drag failed <what> → <name>: <why>`, `drag cancelled (esc|home|link lost)`, and on the target
+    `drag drop at x,y from <name>`, `drag landed <where> (<n> files from <name>)`.
 
 ### 9.6 What the user sees
 - **Devices tab:** "Mouse & keyboard" row per linked computer: switch (default on), side (from Point

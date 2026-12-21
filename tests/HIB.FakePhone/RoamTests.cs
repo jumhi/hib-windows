@@ -87,6 +87,9 @@ sealed class RecordingHost : IRoamControllerHost
     public RoamEdgeHint? Glow;
     public RoamEdgeHint? Probe;
     public (RoamNeighbor Peer, double X, double Y, IReadOnlyList<string> Files)? Dropped;
+    public string? DroppedDragId;
+    public string? BegunDragId;
+    public readonly List<(string Id, string Why)> DragCancels = new();
     public (RoamSide Side, RoamNeighbor Peer)? LearnedSide;
     public readonly List<(int Dx, int Dy)> Rels = new();
     public readonly List<RoamPill?> Pills = new();
@@ -99,7 +102,18 @@ sealed class RecordingHost : IRoamControllerHost
     public void Uncapture(double x, double y) => Uncaptured = (x, y);
     public void Hint(RoamEdgeHint? hint) => Glow = hint;
     public void ProbeDrag(RoamEdgeHint? at) => Probe = at;
-    public void Drop(RoamNeighbor peer, double x, double y, IReadOnlyList<string> files) => Dropped = (peer, x, y, files);
+    public void Drop(RoamNeighbor peer, string dragId, double x, double y, IReadOnlyList<string> files)
+    {
+        Dropped = (peer, x, y, files);
+        DroppedDragId = dragId;
+    }
+    public void DragBegin(RoamNeighbor peer, string dragId, IReadOnlyList<string> files)
+    {
+        BegunDragId = dragId;
+        var name = files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} files";
+        Sent.Add((RoamWire.DragBegin, RoamWire.DragBeginData(dragId, files.Count, name)));
+    }
+    public void DragCancelled(string dragId, string why) => DragCancels.Add((dragId, why));
     public void FinishLocalDrag(bool cancel) { }
     public void Learned(RoamSide side, RoamNeighbor peer, string? screenId) => LearnedSide = (side, peer);
     public void StateChanged() { }
@@ -119,16 +133,16 @@ public class RoamTests
     static readonly RoamDisplay Pc = new(@"\\.\DISPLAY1", new RoamRect(0, 0, 1920, 1080), 1, true);
     static readonly RoamRect MacScreen = new(0, 0, 1512, 982);
 
-    static RoamNeighbor Mac(RoamSide side = RoamSide.Right, bool cmdAsCtrl = true, params RoamRect[] screens)
+    internal static RoamNeighbor Mac(RoamSide side = RoamSide.Right, bool cmdAsCtrl = true, params RoamRect[] screens)
         => new("B Mac", "B Mac", side, screens.Length > 0 ? screens : new[] { MacScreen }, "mac", cmdAsCtrl);
 
-    sealed class Clock
+    internal sealed class Clock
     {
         public DateTime Now = new(2026, 11, 21, 12, 0, 0, DateTimeKind.Utc);
         public void Advance(double ms) => Now = Now.AddMilliseconds(ms);
     }
 
-    static (RoamController c, RecordingHost h, Clock clock) Controller(params RoamNeighbor[] neighbors)
+    internal static (RoamController c, RecordingHost h, Clock clock) Controller(params RoamNeighbor[] neighbors)
     {
         var clock = new Clock();
         var h = new RecordingHost();
@@ -553,7 +567,7 @@ public class RoamTests
         },
     };
 
-    sealed class Pair : IAsyncDisposable
+    internal sealed class Pair : IAsyncDisposable
     {
         public required TestHost A, B;
         public required FakeRoamPlatform PA, PB;
@@ -566,12 +580,12 @@ public class RoamTests
 
     /// <summary>"A PC" (1920×1080) and "B PC" (2560×1440 at 200 % = 1280×720 points), linked directly, Roam ready.</summary>
     /// <remarks>Without <paramref name="room"/> both behave like an H.I.B before the room (§9.2 edges only).</remarks>
-    static async Task<Pair> LinkedAsync(bool room = false)
+    internal static async Task<Pair> LinkedAsync(bool room = false, IDropPlaces? placesB = null)
     {
         var pa = new FakeRoamPlatform();
         var pb = new FakeRoamPlatform();
         var a = new TestHost(name: "A PC", space: FastSpace(), roam: new RoamOptions { Platform = () => pa, Room = room });
-        var b = new TestHost(name: "B PC", space: FastSpace(), roam: new RoamOptions { Platform = () => pb, Room = room });
+        var b = new TestHost(name: "B PC", space: FastSpace(), roam: new RoamOptions { Platform = () => pb, Room = room, Places = () => placesB ?? new NullDropPlaces() });
         a.Core.SpaceEngine.SetSpaceKey(SpaceKey);
         b.Core.SpaceEngine.SetSpaceKey(SpaceKey);
         a.Core.SpaceEngine.RememberPeer("B PC", "B PC", "windows", new[] { "127.0.0.1" }, b.Core.Link.Port);

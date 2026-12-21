@@ -388,13 +388,25 @@ public class DesignShotsTests
         // A file dragged in from the Mac: the ghost card under the cursor.
         var ghost = new HIB.Views.Roam.RoamGhostWindow();
         ghost.SetRenderScaling(2);
-        ghost.Update(new HIB.Core.Roam.RoamGhost("d1", "Quarterly report.pdf", 1, 0, 0));
+        // §9.5.1: one card with the file's own icon (the drawn PDF page here; Windows shows its shell icon for .pdf).
+        ghost.Update(new HIB.Core.Roam.RoamGhost("d1", "Quarterly report.pdf", 1, 0, 0) { Kinds = new[] { "pdf" }, Size = 2_400_000 });
         ghost.Show();
         await Pump(100);
         host = await OnDesktop(ghost, new PixelRect(1500, 760, (int)((HIB.Views.Roam.RoamGhostWindow.CardWidth + 24) * 2), (int)((HIB.Views.Roam.RoamGhostWindow.CardHeight + 24) * 2)));
         SaveShot(Capture(host), "windows-roam-ghost");
         host.Close();
         ghost.Close();
+        // Several files: a stack with the count.
+        var stack = new HIB.Views.Roam.RoamGhostWindow();
+        stack.SetRenderScaling(2);
+        stack.Update(new HIB.Core.Roam.RoamGhost("d2", "3 files", 3, 0, 0) { Kinds = new[] { "zip", "txt", "pdf" }, Size = 18_300_000 });
+        Assert.True(stack.IsStack);
+        stack.Show();
+        await Pump(100);
+        host = await OnDesktop(stack, new PixelRect(1500, 760, (int)((HIB.Views.Roam.RoamGhostWindow.CardWidth + 24) * 2), (int)((HIB.Views.Roam.RoamGhostWindow.CardHeight + 24) * 2)));
+        SaveShot(Capture(host), "windows-roam-ghost-stack");
+        host.Close();
+        stack.Close();
 
         // A computer that moved: "… is on this side now · Undo" at the edge it was learned on.
         var pill = HIB.Views.Roam.RoamNoticeWindow.Pill($"{RoamUiTests.MacName} is on this side now", () => { });
