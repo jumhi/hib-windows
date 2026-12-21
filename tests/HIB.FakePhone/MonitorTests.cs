@@ -186,21 +186,25 @@ public class MonitorTests
     [Fact]
     public void Every_computer_computes_the_same_computer_shown()
     {
-        const long now = 1_800_000_000_000;
+        const long at = 1_800_000_000_000; // the sender's clock: never used for the windows
         MonitorReport R(string c, bool? shown) => new(c, 1, shown);
+        MonitorSwitch To(string c) => new(Key, c, at);
+        // For 4 s after a switch (started here or received — this computer's clock), its target wins outright.
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, false), R(Pc, true) }, To(Mac), 3_900));
+        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, false), R(Pc, true) }, To(Mac), 4_100));
         // The one that says shown:true (a computer that can't read, whose peer reads true, isn't shown).
-        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, true) }, null, now));
-        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, false) }, null, now));
-        // Two say true: the newest switch's target, else the lower id (UTF-8 bytes: "H…" < "O…").
-        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, new MonitorSwitch(Key, Pc, now - 5_000), now));
-        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, now));
-        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, new MonitorSwitch(Key, "Elsewhere", now), now));
+        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, true) }, null, 0));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, false) }, null, 0));
+        // Two say true: the newest switch's target (no time limit), else the lower id (UTF-8 bytes: "H…" < "O…").
+        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, To(Pc), 60 * 60_000));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, 0));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, To("Elsewhere"), 60_000));
         // Nobody: the newest switch within 10 minutes, else unknown.
-        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, new MonitorSwitch(Key, Mac, now - 9 * 60_000), now));
-        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, new MonitorSwitch(Key, Mac, now - 11 * 60_000), now));
-        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, null) }, null, now));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, To(Mac), 9 * 60_000));
+        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, To(Mac), 11 * 60_000));
+        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, null) }, null, 0));
         // Order of the reports doesn't matter.
-        Assert.Equal(MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, now), MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, null, now));
+        Assert.Equal(MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, 0), MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, null, 0));
 
         // The next computer a switch goes to: after the one shown in id order; unknown → the first that isn't me.
         Assert.Equal(Pc, MonitorLogic.Next(new[] { Pc, Mac }, Mac, Pc));
@@ -251,7 +255,7 @@ public class MonitorTests
     // ---------------- §18.4 glue ----------------
 
     [Fact]
-    public void The_two_copies_are_glued_the_higher_id_moves()
+    public void The_two_copies_are_glued_centre_on_centre_the_higher_id_moves()
     {
         var pc = new RoomComputer(Pc, Pc, "windows", new[] { RoomScreenSpec.From(PcDell) }, IsSelf: true);
         var mac = new RoomComputer(Mac, Mac, "mac", new[] { RoomScreenSpec.From(MacPanel), RoomScreenSpec.From(MacDell) });
@@ -263,6 +267,22 @@ public class MonitorTests
         var b = map.Find(Mac, MacDell.Id)!.Mm;
         Assert.Equal(Mm(b), Mm(a));
         Assert.Equal(302, a.X, 6); // right of the MacBook (1512 points × 302/1512 mm)
+        // Copies of different sizes (one computer doesn't know the mm): the centres meet, whole mm, half away from zero.
+        var small = mac with { Screens = new[] { RoomScreenSpec.From(MacPanel), RoomScreenSpec.From(MacDell) with { MmW = 0, MmH = 0 } } };
+        var g2 = RoomGeometry.Glue(new[] { pc, small }, groups, new[] { new[] { (Pc, PcDell.Id), (Mac, MacDell.Id) } });
+        var m2 = RoomGeometry.Build(new[] { pc, small }, g2);
+        var (pa, pb) = (m2.Find(Pc, PcDell.Id)!.Mm, m2.Find(Mac, MacDell.Id)!.Mm);
+        Assert.InRange(Math.Abs(pb.X + pb.W / 2 - (pa.X + pa.W / 2)), 0, 0.5);
+        Assert.InRange(Math.Abs(pb.Y + pb.H / 2 - (pa.Y + pa.H / 2)), 0, 0.5);
+        Assert.Equal(new RoomGroup(Pc, RoomGeometry.Round(302 + 1920 * 0.25 / 2 - 527 / 2.0), RoomGeometry.Round(-196 + 1080 * 0.25 / 2 - 148)),
+            g2.First(g => g.Computer == Pc));
+        // A group moved for one monitor isn't moved again for another.
+        var twice = RoomGeometry.Glue(new[] { pc, mac }, groups, new[]
+        {
+            new[] { (Pc, PcDell.Id), (Mac, MacDell.Id) },
+            new[] { (Pc, PcDell.Id), (Mac, MacPanel.Id) },
+        });
+        Assert.Equal(glued.First(g => g.Computer == Pc), twice.First(g => g.Computer == Pc));
         // Nothing to glue: the same list comes back.
         Assert.Same(groups, RoomGeometry.Glue(new[] { pc, mac }, groups, Array.Empty<IReadOnlyList<(string, string)>>()));
         Assert.Equal(new[] { "B", "C" }, RoomGeometry.GluedTo("A", new[] { new[] { "A", "B" }, new[] { "B", "C" }, new[] { "D", "E" } }).OrderBy(x => x));
@@ -408,6 +428,8 @@ public class MonitorTests
         Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 1));
         Assert.Equal(("pc", MonitorInputs.Hdmi1), (d.Wire.Writes[0].Who, d.Wire.Writes[0].Value));
         Assert.True(await Eventually.TrueAsync(() => Shared(d.Mac)?.Shows == Mac));
+        // The Mac has never read the monitor (no DDC there): it says shown = the newest switch went to it.
+        Assert.True(d.Mac.Core.Roam.MonitorState(Key).Shown);
         Assert.Equal((MonitorInputs.Vga1, (bool?)false), d.Pc.Core.Roam.MonitorState(Key));
         Assert.True(changed > 0);
         // The cursor went with it: to the centre of the Dell on the Mac (1512 + 960, 540 points × 2).

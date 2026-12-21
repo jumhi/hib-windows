@@ -1125,23 +1125,30 @@ computer that shares that monitor).
   to the computer shown (its centre point if the cursor's point maps nowhere).
 - Phone: nothing new this round.
 
-### 18.5 Settled (Windows, 1.10.0)
+### 18.5 Settled (both apps; Windows 1.10.0)
 - **Fields:** `monitor`, `input`, `shown` go only on screen items that have an EDID key (none of the three otherwise).
   `input` is this computer's input as it stands (the user's choice, else what a read taught, else the connector guess;
   `0` = unknown); a monitor that isn't shared is never read, so it says `shown:null`. Receivers treat a missing or `0`
   `input` as unknown and keep only its low byte.
 - **Reads:** a value that is neither another computer's known input nor this computer's chosen input (when the user chose
-  one) means a third source → `shown:false`, input unchanged. A failed read keeps the `shown` the latest switch set (only
-  a good read replaces it); with no switch since the last good read it gives `shown:null`.
-- **Two say `shown:true`:** the newest switch's target when it is one of them (no 10-minute limit there), else the lower id.
+  one) means a third source → `shown:false`, input unchanged. A computer that has never read that monitor successfully
+  (no DDC) reports `shown` = (the newest switch's `to` is me), `null` with no switch — that is how the hand-set "It shows"
+  chip works. (Windows also keeps, after a failed read, the `shown` the latest switch set; it gives the same answer.)
+- **Which computer it shows:** for 4 s after a `monitorSwitch` is received (or started here), its `to` wins outright.
+  Otherwise: one `shown:true` → that one; two → the newest switch's target when it is one of them (no time limit there),
+  else the lower id; nobody → the newest switch's target if within 10 min; else unknown. The newest switch is the one
+  started or received last, and every window counts from this computer's own receive time — never the sender's `at`.
 - **Next:** with the computer shown unknown, the hotkey / tray go to the first computer (id order) that isn't this one.
 - **Another computer's input** chosen in the Room is used here only while that computer reports `input:0` (its own report
   wins), so two computers never write different values.
 - **Writes:** a write asked for within 500 ms of the last one waits; a newer value asked for meanwhile replaces it (never
-  dropped). A `monitorSwitch` whose `at` isn't newer than the one known is ignored.
-- **Glue** puts the higher ids' copy's top-left on the lowest id's copy's top-left (room mm, offsets whole mm). It applies
-  whenever two computers report the same monitor — also while the computer shown is unknown; only the dark screens (and
-  so the portals) wait for it to be known. §10.2 learning never moves a group glued to this computer.
+  dropped). A repeat of the very switch already known is ignored.
+- **Glue** applies whenever two computers report the same monitor — also while the computer shown is unknown; only the
+  dark screens (and so the portals) wait for it to be known. It aligns **centres**: the higher id's group moves so its
+  copy's centre lands on the lowest id's copy's centre (room mm, offsets rounded to whole mm, half away from zero); a
+  group already moved for one monitor isn't moved again for another. It changes only the effective/arranged positions:
+  the stored layout and its rev stay as they are until the user drags. §10.2 learning never moves a group glued to this
+  computer.
 - **Dark crossing** maps the point proportionally across the monitor (the same physical point; with the copies glued that is
   the same Room point). The way home stays on the dark screen: after `ctlRelease` the cursor waits there and crosses again
   only when this computer's own mouse moves. A dark screen is never an edge to leave by; it still counts in this computer's
@@ -1152,7 +1159,8 @@ computer that shares that monitor).
   (a jump home included), never after `ctlRelease` or the watchdog. Edges and portals never lead onto a computer whose
   screens are all dark, so in practice this is the jump hotkeys.
 - **The cursor goes with it** is done only by the computer where the user started the switch; when that computer is home and
-  the monitor now shows it, the cursor stays where it is.
+  the monitor now shows it, the cursor stays where it is. A state change alone (a switch received, a read) never pulls the
+  cursor over: a dark screen sends the cursor across only when that computer's own mouse (or, all dark, keyboard) is used.
 - **Room chip:** known → "Shows: <computer>" and ⇄ (to the next computer); the chip opens a menu with "Show <computer>" for
   each and "<computer> uses: <input>" pickers. Unknown → "It shows: <A> | <B>"; picking one is an ordinary switch (writing
   the input the monitor already shows, or not writing at all without DDC, is harmless).

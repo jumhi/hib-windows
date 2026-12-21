@@ -68,7 +68,8 @@ public sealed partial class RoamEngine
     readonly MonitorWriteLimiter _writeLimit = new();
     readonly Dictionary<string, (int Value, string To)> _pendingWrite = new(StringComparer.Ordinal);
     readonly Dictionary<string, OwnMonitor> _ownMon = new(StringComparer.Ordinal);
-    readonly Dictionary<string, MonitorSwitch> _switches = new(StringComparer.Ordinal);
+    /// <summary>The newest switch per monitor and when this PC started or received it (its own clock: every window counts from here).</summary>
+    readonly Dictionary<string, (MonitorSwitch Sw, DateTime Received)> _switches = new(StringComparer.Ordinal);
     IReadOnlyList<SharedMonitorState> _monitorGroups = Array.Empty<SharedMonitorState>();
     readonly HashSet<(string Computer, string Screen)> _darkScreens = new();
     string _monitorSignature = "";
@@ -156,7 +157,15 @@ public sealed partial class RoamEngine
         return MonitorLogic.Effective(_store.MonitorInput(Own, monitor), learned, guess);
     }
 
-    bool? OwnShown(string monitor) => _ownMon.TryGetValue(monitor, out var m) ? m.Shown : null;
+    /// <summary>
+    /// This PC's <c>shown</c>: what reads say; a PC that has never read the monitor (no DDC) says whether the newest switch went to it
+    /// (the hand-set "It shows" chip works that way).
+    /// </summary>
+    bool? OwnShown(string monitor)
+    {
+        if (_ownMon.TryGetValue(monitor, out var m) && m.EverRead) return m.Shown;
+        return _switches.TryGetValue(monitor, out var sw) ? IsSelf(sw.Sw.To) : null;
+    }
 
     /// <summary>The input a switch to <paramref name="computer"/> writes: its own report, else the user's choice for it here.</summary>
     int InputOf(string computer, string monitor)
@@ -185,7 +194,7 @@ public sealed partial class RoamEngine
                 if (!string.IsNullOrEmpty(s.Monitor))
                     copies.Add((s.Monitor, s.Name, new SharedCopy(p.Id, p.Name, s.Id, s.Rect, s.Input, s.Shown, false)));
         }
-        var nowMs = new DateTimeOffset(DateTime.SpecifyKind(_clock(), DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+        var now = _clock();
         var groups = new List<SharedMonitorState>();
         var used = new HashSet<SharedCopy>();
         _darkScreens.Clear();
@@ -204,8 +213,9 @@ public sealed partial class RoamEngine
             // A computer that reports no input: the user's choice for it here fills in (§18.2).
             set = set.Select(c => !c.IsSelf && c.Input == 0 && _store.MonitorInput(c.Computer, key) is var chosen and > 0 ? c with { Input = chosen } : c)
                 .OrderBy(c => c.Computer, RoomGeometry.IdOrder).ToList();
-            _switches.TryGetValue(key, out var sw);
-            var shows = MonitorLogic.Shows(set.Select(c => new MonitorReport(c.Computer, c.Input, c.Shown)).ToList(), sw, nowMs);
+            var shows = _switches.TryGetValue(key, out var sw)
+                ? MonitorLogic.Shows(set.Select(c => new MonitorReport(c.Computer, c.Input, c.Shown)).ToList(), sw.Sw, (long)(now - sw.Received).TotalMilliseconds)
+                : MonitorLogic.Shows(set.Select(c => new MonitorReport(c.Computer, c.Input, c.Shown)).ToList(), null, 0);
             var next = MonitorLogic.Next(set.Select(c => c.Computer).ToList(), shows, Own);
             var display = set.FirstOrDefault(c => c.IsSelf) is { } mine ? _displays.FirstOrDefault(d => d.Id == mine.Screen)?.Name : null;
             var g = new SharedMonitorState(key, display is { Length: > 0 } ? display : name is { Length: > 0 } ? name : "Monitor", set, shows, next);
@@ -307,9 +317,9 @@ public sealed partial class RoamEngine
     {
         if (g.Copy(to) is not { } target) return;
         var nowMs = new DateTimeOffset(DateTime.SpecifyKind(_clock(), DateTimeKind.Utc)).ToUnixTimeMilliseconds();
-        var at = Math.Max(nowMs, (_switches.TryGetValue(g.Key, out var last) ? last.At : 0) + 1);
+        var at = Math.Max(nowMs, (_switches.TryGetValue(g.Key, out var last) ? last.Sw.At : 0) + 1);
         var sw = new MonitorSwitch(g.Key, target.IsSelf ? Own : target.Computer, at);
-        _switches[g.Key] = sw;
+        RecordSwitch(sw);
         WriteLog($"Roam: monitor {g.Name} → {(target.IsSelf ? "this PC" : target.Name)} ({why})");
         foreach (var c in g.Others)
             if (PeerFor(c.Computer) is { Link.IsOpen: true } p) Enqueue(p, MonitorSwitch.Type, sw.ToWire());
@@ -317,11 +327,30 @@ public sealed partial class RoamEngine
         if (byUser && Group(g.Key) is { } now && now.Copy(to) is { } copy) CursorFollowsMonitor(copy);
     }
 
-    /// <summary>A monitorSwitch from another computer: the newest one counts.</summary>
+    /// <summary>
+    /// The newest switch is the one started or received last, timed by this PC's clock (never the sender's <c>at</c>). The computer shown
+    /// is worked out again when its 4 s and 10 min windows end.
+    /// </summary>
+    void RecordSwitch(MonitorSwitch sw)
+    {
+        _switches[sw.Monitor] = (sw, _clock());
+        foreach (var window in new[] { MonitorLogic.FreshSwitch, MonitorLogic.RecentSwitch })
+            _ = Task.Delay(window + TimeSpan.FromMilliseconds(100)).ContinueWith(_ =>
+            {
+                if (_disposed) return;
+                Locked(() =>
+                {
+                    MonitorStateMaybeChanged();
+                    Recompute();
+                });
+            }, TaskScheduler.Default);
+    }
+
+    /// <summary>A monitorSwitch from another computer: received now, so it is the newest (a repeat of the one known is ignored).</summary>
     void OnMonitorSwitch(Peer p, MonitorSwitch sw)
     {
-        if (_switches.TryGetValue(sw.Monitor, out var old) && !sw.IsNewerThan(old)) return;
-        _switches[sw.Monitor] = sw;
+        if (_switches.TryGetValue(sw.Monitor, out var old) && old.Sw == sw) return;
+        RecordSwitch(sw);
         var g = Group(sw.Monitor);
         var toName = IsSelf(sw.To) ? "this PC" : g?.Copy(sw.To)?.Name ?? sw.To;
         WriteLog($"Roam: monitor {g?.Name ?? "monitor"} → {toName} (switched on {p.Name})");

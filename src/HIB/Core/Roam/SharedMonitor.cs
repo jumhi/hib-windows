@@ -79,14 +79,20 @@ public static class MonitorLogic
 {
     /// <summary>With nobody reporting <c>shown:true</c>, the newest switch decides for this long.</summary>
     public static readonly TimeSpan RecentSwitch = TimeSpan.FromMinutes(10);
+    /// <summary>For this long after a switch (started here or received) its target wins outright.</summary>
+    public static readonly TimeSpan FreshSwitch = TimeSpan.FromSeconds(4);
 
     /// <summary>
-    /// Which computer the monitor shows (every computer computes the same): the one reporting <c>shown:true</c>; if two or more do,
-    /// the target of the newest switch when it is one of them, else the lower computer id (UTF-8 bytes). Nobody reports true → the
-    /// target of the newest switch if it is at most 10 minutes old, else null (unknown — everything behaves as before §18).
+    /// Which computer the monitor shows (every computer computes the same): for 4 s after the newest switch, its target outright; else
+    /// the one reporting <c>shown:true</c>; if two or more do, the target of the newest switch when it is one of them (no time limit),
+    /// else the lower computer id (UTF-8 bytes). Nobody reports true → the target of the newest switch if it is at most 10 minutes old,
+    /// else null (unknown). <paramref name="switchAgeMs"/>: how long ago this computer started or received the newest switch — local
+    /// time, never the sender's <c>at</c>.
     /// </summary>
-    public static string? Shows(IReadOnlyList<MonitorReport> reports, MonitorSwitch? newest, long nowMs)
+    public static string? Shows(IReadOnlyList<MonitorReport> reports, MonitorSwitch? newest, long switchAgeMs)
     {
+        string? Target() => newest is null ? null : reports.FirstOrDefault(r => SpaceIds.Same(r.Computer, newest.To))?.Computer ?? newest.To;
+        if (newest is not null && switchAgeMs <= (long)FreshSwitch.TotalMilliseconds) return Target();
         var yes = reports.Where(r => r.Shown == true).Select(r => r.Computer).ToList();
         if (yes.Count == 1) return yes[0];
         if (yes.Count > 1)
@@ -94,8 +100,7 @@ public static class MonitorLogic
             if (newest is not null && yes.FirstOrDefault(c => SpaceIds.Same(c, newest.To)) is { } t) return t;
             return yes.OrderBy(c => c, Comparer<string>.Create(SpaceIds.Compare)).First();
         }
-        if (newest is not null && nowMs - newest.At <= (long)RecentSwitch.TotalMilliseconds)
-            return reports.FirstOrDefault(r => SpaceIds.Same(r.Computer, newest.To))?.Computer ?? newest.To;
+        if (newest is not null && switchAgeMs <= (long)RecentSwitch.TotalMilliseconds) return Target();
         return null;
     }
 

@@ -263,8 +263,9 @@ public static class RoomGeometry
 
     /// <summary>
     /// §18.4 glue: the copies of a shared monitor (each set: (computer, screen id), one per computer) are one physical screen. The groups of
-    /// the computers with higher ids (UTF-8 bytes) are offset so their copy's top-left lands exactly on the lowest id's copy (whole mm);
-    /// every other group stays. Applied to the auto layout and to every stored or received one, without a new rev.
+    /// the computers with higher ids (UTF-8 bytes) are offset so their copy's centre lands on the lowest id's copy's centre (whole mm,
+    /// half away from zero); a group already moved for one monitor isn't moved again for another; every other group stays. Only the
+    /// effective positions change: the stored layout and its rev stay as they are.
     /// </summary>
     public static IReadOnlyList<RoomGroup> Glue(IReadOnlyList<RoomComputer> computers, IReadOnlyList<RoomGroup> groups,
         IEnumerable<IReadOnlyList<(string Computer, string Screen)>> monitors)
@@ -272,6 +273,7 @@ public static class RoomGeometry
         var offsets = new Dictionary<string, (double X, double Y)>(StringComparer.OrdinalIgnoreCase);
         foreach (var g in groups) offsets[g.Computer] = (g.X, g.Y);
         var changed = false;
+        var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var set in monitors)
         {
             var copies = new List<(string Id, RoamRect Local)>();
@@ -285,11 +287,12 @@ public static class RoomGeometry
             }
             if (copies.Count < 2) continue;
             var (ax, ay) = offsets[copies[0].Id];
-            var px = ax + copies[0].Local.X;
-            var py = ay + copies[0].Local.Y;
+            var cx = ax + copies[0].Local.X + copies[0].Local.W / 2;
+            var cy = ay + copies[0].Local.Y + copies[0].Local.H / 2;
             foreach (var (id, local) in copies.Skip(1))
             {
-                var o = (Round(px - local.X), Round(py - local.Y));
+                if (!moved.Add(id)) continue;
+                var o = (Round(cx - local.X - local.W / 2), Round(cy - local.Y - local.H / 2));
                 if (offsets[id] != o) changed = true;
                 offsets[id] = o;
             }
