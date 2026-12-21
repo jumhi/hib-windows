@@ -1,7 +1,8 @@
-// H.I.B Roam (docs/SPACE.md §12.5): hotkeys read on the controller's own keyboard. On a PC keyboard: Scroll Lock or
-// Ctrl+Alt+Shift+L locks the mouse to the computer it is on (toggles); Ctrl+Alt+Shift+arrows jump to the computer on
-// that side; Ctrl+Alt+Shift+M switches the shared monitor (§18.3). The key that fires a hotkey (L, an arrow, Scroll Lock) is eaten with its repeats and its release, so the
-// app in front never sees it; the modifiers pass as usual.
+// H.I.B Roam (docs/SPACE.md §12.5, §12.8): hotkeys read on the controller's own keyboard — the user's own shortcuts
+// (RoamShortcuts; defaults Ctrl+Alt+Shift+L or Scroll Lock to lock the mouse to the computer it is on, Ctrl+Alt+Shift+arrows
+// to jump to the computer on that side, Ctrl+Alt+Shift+M to switch the shared monitor, §18.3). The key that fires a hotkey
+// is eaten with its repeats and its release, so the app in front never sees it; the modifiers pass as usual. While
+// Settings records a new shortcut (Paused) nothing fires and nothing is eaten.
 using System.Collections.Generic;
 
 namespace HIB.Core.Roam;
@@ -19,6 +20,14 @@ public sealed class RoamHotkeyDetector
 
     readonly HashSet<int> _down = new();
     readonly HashSet<int> _eaten = new();
+    volatile RoamShortcuts _shortcuts = RoamShortcuts.Defaults;
+    volatile bool _paused;
+
+    /// <summary>The shortcuts in force (swapped whole from any thread).</summary>
+    public RoamShortcuts Shortcuts { get => _shortcuts; set => _shortcuts = value ?? RoamShortcuts.Defaults; }
+
+    /// <summary>§12.8: Settings is recording a new shortcut — fire nothing, eat nothing new.</summary>
+    public bool Paused { get => _paused; set => _paused = value; }
 
     public static RoamSide? JumpSide(RoamHotkey k) => k switch
     {
@@ -29,11 +38,16 @@ public sealed class RoamHotkeyDetector
         _ => null,
     };
 
-    bool Held(int left, int right) => _down.Contains(left) || _down.Contains(right);
-
-    /// <summary>Ctrl, Alt and Shift held (either side), and no Windows / ⌘ key.</summary>
-    bool Chord => Held(RoamKeys.LeftCtrl, RoamKeys.RightCtrl) && Held(RoamKeys.LeftAlt, RoamKeys.RightAlt)
-                  && Held(RoamKeys.LeftShift, RoamKeys.RightShift) && !Held(RoamKeys.LeftGui, RoamKeys.RightGui);
+    /// <summary>The modifiers held now (either side).</summary>
+    public RoamMods Held
+    {
+        get
+        {
+            var m = RoamMods.None;
+            foreach (var k in _down) m |= RoamKeyNames.ModOf(k);
+            return m;
+        }
+    }
 
     /// <summary>One physical key event (HID usage).</summary>
     public RoamHotkeyResult Feed(int usage, bool down)
@@ -45,18 +59,10 @@ public sealed class RoamHotkeyDetector
         }
         var repeat = !_down.Add(usage);
         if (_eaten.Contains(usage)) return new RoamHotkeyResult(RoamHotkey.None, true); // its auto-repeat
-        if (repeat) return RoamHotkeyResult.Pass;
-        var fire = usage switch
-        {
-            ScrollLock => RoamHotkey.Lock,
-            L when Chord => RoamHotkey.Lock,
-            M when Chord => RoamHotkey.MonitorSwitch, // §18.3: switch the shared monitor to the next computer
-            Left when Chord => RoamHotkey.JumpLeft,
-            Right when Chord => RoamHotkey.JumpRight,
-            Up when Chord => RoamHotkey.JumpUp,
-            Down when Chord => RoamHotkey.JumpDown,
-            _ => RoamHotkey.None,
-        };
+        if (repeat || _paused || RoamKeyNames.IsModifier(usage)) return RoamHotkeyResult.Pass;
+        var held = RoamMods.None;
+        foreach (var k in _down) if (k != usage) held |= RoamKeyNames.ModOf(k);
+        var fire = _shortcuts.Match(held, usage);
         if (fire == RoamHotkey.None) return RoamHotkeyResult.Pass;
         _eaten.Add(usage);
         return new RoamHotkeyResult(fire, true);

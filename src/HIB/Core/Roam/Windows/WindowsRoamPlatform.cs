@@ -423,7 +423,13 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
             if (usage is { } hu && !_keepLocal.Contains(vk))
             {
                 var hot = _hotkeys.Feed(hu, down);
-                if (hot.Fire != RoamHotkey.None) Emit(RoamInput.Hot(hot.Fire));
+                if (hot.Fire != RoamHotkey.None)
+                {
+                    // §12.8: a shortcut with Win or Alt — the eaten key would leave a lone Win/Alt release that opens
+                    // Start or the menu bar; an unassigned key tap (ours, marked) tells Windows a key was used.
+                    if ((_hotkeys.Held & (RoamMods.Win | RoamMods.Alt)) != 0) MaskModifierRelease();
+                    Emit(RoamInput.Hot(hot.Fire));
+                }
                 if (hot.Swallow) return true;
             }
         }
@@ -496,6 +502,17 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
     {
         if (dy != 0) SendMouse(0x0800 /* WHEEL */, 0, 0, unchecked((uint)dy));
         if (dx != 0) SendMouse(0x1000 /* HWHEEL */, 0, 0, unchecked((uint)dx));
+    }
+
+    public void SetShortcuts(RoamShortcuts shortcuts) => _hotkeys.Shortcuts = shortcuts;
+
+    public void PauseHotkeys(bool paused) => _hotkeys.Paused = paused;
+
+    /// <summary>A tap of VK 0xE8 (unassigned): Windows then doesn't treat the Win/Alt release as a lone press.</summary>
+    void MaskModifierRelease()
+    {
+        SendKey(0xE8, 0, 0);
+        SendKey(0xE8, 0, 0x0002);
     }
 
     public bool InjectKey(int usage, bool down)

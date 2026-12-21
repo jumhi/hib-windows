@@ -284,7 +284,7 @@
                       </Border>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                         <TextBlock Text="{Binding MonitorTitle}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="Ctrl+Alt+Shift+M switches it" Classes="faint" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding MonitorKeysText}" Classes="faint" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
                       </StackPanel>
                     </Grid>
                     <Border Classes="seg" HorizontalAlignment="Left">

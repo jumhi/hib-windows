@@ -148,6 +148,7 @@ public sealed partial class RoamEngine : IDisposable
         _controller = new RoamController(new Host(this), _clock) { LocalPlatform = _platform.Platform };
         _timer = new Timer(_ => OnTick(), null, Timeout.Infinite, Timeout.Infinite);
         _platform.Log = WriteLog;
+        ApplyShortcuts(); // §12.8
         _platform.Input += OnInput;
         _system = _options.System();
         _injector = new RoamInjector(_platform, _stats, () => _system.Foreground());
@@ -324,11 +325,11 @@ public sealed partial class RoamEngine : IDisposable
         else if (_controller.AllDark && _controller.Dark.Any(d => SpaceIds.Same(d.PeerId, p.Id)))
             text = $"The monitor shows {p.Name} · this PC's mouse and keyboard work there";
         else if (p.Remote.Screens.All(x => IsDarkScreen(p.Id, x.Id)))
-            text = $"The monitor shows this PC · Ctrl+Alt+Shift+M shows {p.Name}";
+            text = $"The monitor shows this PC · {_store.Shortcuts.MonitorText} shows {p.Name}";
         else if (room && !_roomLive.Touches(Own, p.Id)) text = $"{p.Name} isn't next to this PC on your desk · Arrange to connect them";
         else text = $"Move the cursor off the {RoamSides.EdgeWord(side)} edge to go to {p.Name}";
-        if (role == RoamRole.Controlling && _controller.RelativeMode) text = $"Game mode on {p.Name} · the mouse stays there · {RoamPill.LeaveKeys} to leave";
-        else if (role == RoamRole.Controlling && _controller.UserLock) text = $"Locked to {p.Name} · {RoamPill.LeaveKeys} to unlock";
+        if (role == RoamRole.Controlling && _controller.RelativeMode) text = $"Game mode on {p.Name} · the mouse stays there · {_store.Shortcuts.LockText} to leave";
+        else if (role == RoamRole.Controlling && _controller.UserLock) text = $"Locked to {p.Name} · {_store.Shortcuts.LockText} to unlock";
         return new RoamPeerStatus(p.Id, p.Name, p.Platform, linked, s.Enabled, p.Remote?.Enabled ?? false, p.Remote is not null,
             side, source, needsAsk, s.CmdAsCtrl, ready, role, text)
         {
@@ -775,7 +776,7 @@ public sealed partial class RoamEngine : IDisposable
             }
             if (input.Kind == RoamInputKind.Hotkey && input.Hotkey == RoamHotkey.MonitorSwitch)
             {
-                SwitchNext(null, "Ctrl+Alt+Shift+M"); // §18.3
+                SwitchNext(null, _store.Shortcuts.MonitorText); // §18.3, §12.8
                 return;
             }
             switch (input.Kind)

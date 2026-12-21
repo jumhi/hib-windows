@@ -1,5 +1,5 @@
 // H.I.B Roam: what survives a restart — the per-computer choices (on/off, side, ⌘ as Ctrl, pointer and scroll speed,
-// natural scrolling), this PC's Roam options (game mode, lock together) and the last screenLayout from the phone (so
+// natural scrolling), this PC's Roam options (game mode, lock together), its own shortcuts (§12.8) and the last screenLayout from the phone (so
 // sides are known before the phone connects). roam.json in the data folder.
 using System;
 using System.Collections.Generic;
@@ -44,11 +44,14 @@ public sealed class RoamStore
         public RoamOptionsSettings Options { get; set; } = new();
         /// <summary>SPACE.md §18.2: the user's input choice per computer + monitor ("&lt;computer&gt;|&lt;monitor key&gt;" → VCP 0x60 value).</summary>
         public Dictionary<string, int> MonitorInputs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>SPACE.md §12.8: the user's own shortcuts, only the changed ones ("lock" → "Ctrl+Alt+K").</summary>
+        public Dictionary<string, string>? Shortcuts { get; set; }
     }
 
     static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // "Ctrl+Alt+K" stays readable
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
@@ -58,6 +61,7 @@ public sealed class RoamStore
     List<ScreenAim> _layout = new();
     RoamOptionsSettings _options = new();
     readonly Dictionary<string, int> _monitorInputs = new(StringComparer.OrdinalIgnoreCase);
+    RoamShortcuts _shortcuts = RoamShortcuts.Defaults;
 
     public RoamStore(string dataDir)
     {
@@ -70,6 +74,7 @@ public sealed class RoamStore
                 _layout = model.Layout.Where(a => !string.IsNullOrWhiteSpace(a.Computer)).ToList();
                 _options = model.Options ?? new RoamOptionsSettings();
                 foreach (var (k, v) in model.MonitorInputs ?? new()) if (v > 0) _monitorInputs[k] = v;
+                _shortcuts = RoamShortcuts.FromStore(model.Shortcuts);
             }
         }
         catch { /* start fresh */ }
@@ -102,6 +107,21 @@ public sealed class RoamStore
             _options = options;
         }
         Save();
+    }
+
+    /// <summary>SPACE.md §12.8: this PC's shortcuts (defaults plus the user's changes).</summary>
+    public RoamShortcuts Shortcuts { get { lock (_gate) return _shortcuts; } }
+
+    /// <summary>Stores the shortcuts; true when they changed.</summary>
+    public bool SetShortcuts(RoamShortcuts shortcuts)
+    {
+        lock (_gate)
+        {
+            if (RoamShortcuts.Actions.All(a => _shortcuts.Get(a) == shortcuts.Get(a))) return false;
+            _shortcuts = shortcuts;
+        }
+        Save();
+        return true;
     }
 
     static string MonitorKey(string computer, string monitor) => computer + "|" + monitor;
@@ -153,7 +173,8 @@ public sealed class RoamStore
     {
         FileModel model;
         lock (_gate) model = new FileModel { Peers = new Dictionary<string, RoamPairSettings>(_peers, StringComparer.OrdinalIgnoreCase), Layout = _layout.ToList(), Options = _options,
-            MonitorInputs = new Dictionary<string, int>(_monitorInputs, StringComparer.OrdinalIgnoreCase) };
+            MonitorInputs = new Dictionary<string, int>(_monitorInputs, StringComparer.OrdinalIgnoreCase),
+            Shortcuts = _shortcuts.AllDefault ? null : _shortcuts.ToStore() };
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

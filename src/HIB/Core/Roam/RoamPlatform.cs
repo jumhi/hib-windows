@@ -77,6 +77,12 @@ public interface IRoamPlatform : IDisposable
     /// this computer's own mouse moves (only one cursor shows: on the computer in use).</summary>
     void HideUntilMoved() { }
 
+    /// <summary>SPACE.md §12.8: the user's shortcuts for the hotkeys read on this computer's own keyboard.</summary>
+    void SetShortcuts(RoamShortcuts shortcuts) { }
+
+    /// <summary>SPACE.md §12.8: Settings is recording a new shortcut — the hook fires no H.I.B action and eats no key.</summary>
+    void PauseHotkeys(bool paused) { }
+
     /// <summary>Raised in order on one background thread.</summary>
     event Action<RoamInput>? Input;
 

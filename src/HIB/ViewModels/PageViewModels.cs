@@ -545,7 +545,116 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    public const string RoamHotkeysText = "Scroll Lock or Ctrl+Alt+Shift+L keeps the mouse on the computer it's on. Ctrl+Alt+Shift+arrows jump to the computer on that side. Ctrl+Alt+Shift+M switches a shared monitor.";
+    // ---- your own shortcuts (SPACE.md §12.8) ----
+
+    public const string RecordPrompt = "Press the new shortcut… Esc to cancel";
+
+    ObservableCollection<ShortcutRowViewModel>? _shortcuts;
+
+    /// <summary>One row per action: Lock, Jump left/right/up/down, Switch the monitor.</summary>
+    public ObservableCollection<ShortcutRowViewModel> Shortcuts
+    {
+        get
+        {
+            if (_shortcuts is not null) return _shortcuts;
+            _shortcuts = new ObservableCollection<ShortcutRowViewModel>(
+                HIB.Core.Roam.RoamShortcuts.Actions.Select(a => new ShortcutRowViewModel(this, a)));
+            _app.Core.Roam.ShortcutsChanged += () => Ui.Post(RefreshShortcuts);
+            RefreshShortcuts();
+            return _shortcuts;
+        }
+    }
+
+    /// <summary>The row recording a new shortcut, or null.</summary>
+    public ShortcutRowViewModel? RecordingShortcut { get; private set; }
+    public bool IsRecordingShortcut => RecordingShortcut is not null;
+
+    /// <summary>"Reset all" only means something once a shortcut was changed.</summary>
+    public bool AnyShortcutChanged => !_app.Core.Roam.Shortcuts.AllDefault;
+
+    /// <summary>The sentence the shortcuts make ("Scroll Lock or Ctrl+Alt+Shift+L keeps the mouse on the computer it's on. …").</summary>
+    public string RoamHotkeysText => _app.Core.Roam.Shortcuts.Summary;
+
+    internal HIB.Core.Roam.RoamShortcuts CurrentShortcuts => _app.Core.Roam.Shortcuts;
+
+    void RefreshShortcuts()
+    {
+        if (_shortcuts is null) return;
+        foreach (var r in _shortcuts) r.Refresh();
+        OnPropertyChanged(nameof(AnyShortcutChanged));
+        OnPropertyChanged(nameof(RoamHotkeysText));
+        ResetAllShortcutsCommand.NotifyCanExecuteChanged();
+    }
+
+    internal void StartRecording(ShortcutRowViewModel row)
+    {
+        if (RecordingShortcut is { } other && other != row) other.StopRecording();
+        RecordingShortcut = row;
+        row.BeginRecording();
+        _app.Core.Roam.PauseShortcuts(true); // the hook must not fire H.I.B actions (or eat the keys) meanwhile
+        OnPropertyChanged(nameof(RecordingShortcut));
+        OnPropertyChanged(nameof(IsRecordingShortcut));
+    }
+
+    /// <summary>Esc, a click elsewhere, the window losing focus: the old shortcut stays.</summary>
+    public void CancelRecording()
+    {
+        if (RecordingShortcut is not { } row) return;
+        row.StopRecording();
+        EndRecording();
+    }
+
+    void EndRecording()
+    {
+        RecordingShortcut = null;
+        _app.Core.Roam.PauseShortcuts(false);
+        OnPropertyChanged(nameof(RecordingShortcut));
+        OnPropertyChanged(nameof(IsRecordingShortcut));
+    }
+
+    /// <summary>A key the H.I.B window received while recording (HID usage, modifiers held). True when it was used.</summary>
+    public bool RecordKey(HIB.Core.Roam.RoamMods held, int usage)
+    {
+        if (RecordingShortcut is not { } row) return false;
+        var r = HIB.Core.Roam.RoamShortcutRecorder.Press(CurrentShortcuts, row.Action, held, usage);
+        switch (r.Step)
+        {
+            case HIB.Core.Roam.RoamRecordStep.Waiting:
+                row.ShowHeld(held | HIB.Core.Roam.RoamKeyNames.ModOf(usage));
+                break;
+            case HIB.Core.Roam.RoamRecordStep.Cancel:
+                CancelRecording();
+                break;
+            case HIB.Core.Roam.RoamRecordStep.Rejected:
+                row.Reject(r.Error!);
+                break;
+            case HIB.Core.Roam.RoamRecordStep.Done:
+                row.StopRecording();
+                EndRecording();
+                if (_app.Core.Roam.SetShortcut(row.Action, r.Shortcut) is { } why) row.Reject(why);
+                RefreshShortcuts();
+                break;
+        }
+        return true;
+    }
+
+    /// <summary>A modifier let go while recording: the held caps follow.</summary>
+    public void RecordModifiers(HIB.Core.Roam.RoamMods held) => RecordingShortcut?.ShowHeld(held);
+
+    internal void ResetShortcut(ShortcutRowViewModel row)
+    {
+        if (RecordingShortcut == row) CancelRecording();
+        _app.Core.Roam.SetShortcut(row.Action, null);
+        RefreshShortcuts();
+    }
+
+    [RelayCommand(CanExecute = nameof(AnyShortcutChanged))]
+    void ResetAllShortcuts()
+    {
+        CancelRecording();
+        _app.Core.Roam.ResetShortcuts();
+        RefreshShortcuts();
+    }
 
     // ---- install (Windows): an unzipped copy offers to install itself; the installed copy can uninstall ----
     public bool OfferInstall { get; }
@@ -594,4 +703,99 @@ public partial class AboutViewModel : ViewModelBase
     public string Maker => "Made by Haitham Hamid";
     public Bitmap? Icon { get; } = ImageUtil.AppIcon();
     public string Platform => $"{System.Runtime.InteropServices.RuntimeInformation.OSDescription} · .NET {Environment.Version}";
+}
+
+/// <summary>SPACE.md §12.8: one Settings ▸ Mouse &amp; keyboard ▸ Shortcuts row.</summary>
+public partial class ShortcutRowViewModel : ViewModelBase
+{
+    readonly SettingsViewModel _owner;
+
+    public ShortcutRowViewModel(SettingsViewModel owner, HIB.Core.Roam.RoamHotkey action)
+    {
+        _owner = owner;
+        Action = action;
+        Caps = owner.CurrentShortcuts.Get(action).Caps;
+    }
+
+    public HIB.Core.Roam.RoamHotkey Action { get; }
+    public string Title => HIB.Core.Roam.RoamShortcuts.Title(Action);
+
+    /// <summary>The key caps shown: the shortcut, or while recording the modifiers held so far.</summary>
+    [ObservableProperty] public partial IReadOnlyList<string> Caps { get; set; }
+    [ObservableProperty] public partial bool IsRecording { get; set; }
+    [ObservableProperty] public partial bool IsDefault { get; set; } = true;
+    /// <summary>"Already used for Lock" / "Add Ctrl, Alt, Shift or Win — …" (while recording continues).</summary>
+    [ObservableProperty] public partial string? Error { get; set; }
+
+    public bool HasError => Error is not null;
+    public bool ShowsCaps => !IsRecording || Caps.Count > 0;
+    public bool ShowsPrompt => IsRecording && Caps.Count == 0;
+    public string Prompt => SettingsViewModel.RecordPrompt;
+    public bool CanReset => !IsDefault && !IsRecording;
+    public string ChangeText => IsRecording ? "Cancel" : "Change";
+    /// <summary>"Ctrl+Alt+Shift+M" (tests, tooltips).</summary>
+    public string Text => string.Join("+", Caps);
+
+    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+    partial void OnCapsChanged(IReadOnlyList<string> value)
+    {
+        OnPropertyChanged(nameof(ShowsCaps));
+        OnPropertyChanged(nameof(ShowsPrompt));
+        OnPropertyChanged(nameof(Text));
+    }
+    partial void OnIsRecordingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowsCaps));
+        OnPropertyChanged(nameof(ShowsPrompt));
+        OnPropertyChanged(nameof(CanReset));
+        OnPropertyChanged(nameof(ChangeText));
+    }
+    partial void OnIsDefaultChanged(bool value) => OnPropertyChanged(nameof(CanReset));
+
+    internal void Refresh()
+    {
+        IsDefault = _owner.CurrentShortcuts.IsDefault(Action);
+        if (!IsRecording) Caps = _owner.CurrentShortcuts.Get(Action).Caps;
+    }
+
+    internal void BeginRecording()
+    {
+        Error = null;
+        Caps = Array.Empty<string>();
+        IsRecording = true;
+    }
+
+    internal void StopRecording()
+    {
+        Error = null;
+        IsRecording = false;
+        Caps = _owner.CurrentShortcuts.Get(Action).Caps;
+        IsDefault = _owner.CurrentShortcuts.IsDefault(Action);
+    }
+
+    internal void ShowHeld(HIB.Core.Roam.RoamMods held)
+    {
+        if (!IsRecording) return;
+        var caps = held == HIB.Core.Roam.RoamMods.None ? Array.Empty<string>()
+            : new HIB.Core.Roam.RoamShortcut(held, 0).Caps.Take(BitCount(held)).Append("…").ToArray();
+        Caps = caps;
+    }
+
+    static int BitCount(HIB.Core.Roam.RoamMods m) => System.Numerics.BitOperations.PopCount((uint)m);
+
+    internal void Reject(string why)
+    {
+        Error = why;
+        if (IsRecording) Caps = Array.Empty<string>();
+    }
+
+    [RelayCommand]
+    void Change()
+    {
+        if (IsRecording) _owner.CancelRecording();
+        else _owner.StartRecording(this);
+    }
+
+    [RelayCommand]
+    void Reset() => _owner.ResetShortcut(this);
 }

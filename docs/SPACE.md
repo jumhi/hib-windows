@@ -820,6 +820,23 @@ Every H.I.B shortcut can be changed, on each computer for its own keyboard (not 
   while it is on the other computer (the key that fires it never reaches the other computer).
 - Stored per computer: Mac `UserDefaults` (`hib.shortcuts`), Windows `roam.json`. Logged once when changed
   (`[roam] shortcut <action>: <keys>` / `Roam: shortcut …`).
+- **Settled (Windows 1.11.0):**
+  - *Matching:* the modifiers held must be exactly the shortcut's (left and right count the same; Ctrl+Alt+Shift+K is not
+    Ctrl+Alt+K). A lone key (F13–F24 / Scroll Lock / Pause) also fires with other modifiers held, unless that exact
+    combination is another shortcut. The extra Scroll Lock comes back when Lock is reset or set to its default again.
+  - *Rules:* a modifier key alone → "Add one more key"; an ordinary key with no modifier → "Add Ctrl, Alt, Shift or Win — or
+    use F13–F24, Scroll Lock or Pause". While Lock is unchanged, lone Scroll Lock is "Already used for Lock". Esc alone cancels
+    recording; Ctrl+Esc (etc.) can be a shortcut. A refused shortcut shows why under the action and recording goes on.
+  - *Recording:* the H.I.B window reads the keys; the hotkey hook fires nothing and eats nothing meanwhile (a key it already
+    ate still has its release eaten). Leaving the page, the window losing focus or "Cancel" keeps the old shortcut. While
+    the modifiers are held the row shows them ("Ctrl" "Alt" "…").
+  - *Win / Alt:* when a shortcut with Win or Alt fires, the hook taps an unassigned key (VK 0xE8, marked as ours) so letting go
+    of Win/Alt doesn't open Start or the menu bar.
+  - *roam.json:* `"Shortcuts": {"lock": "Ctrl+Alt+K"}` — only the changed ones, as key-cap text; a key with no name is
+    `Key 0xNN`. Read as a whole (a swap survives); an unreadable, invalid or clashing entry keeps its default.
+  - *Texts:* the game-mode / lock pills and statuses say the Lock shortcut ("Scroll Lock or Ctrl+Alt+Shift+L" by default),
+    the Devices monitor row and the "monitor shows this PC" status say Switch the monitor's, and Settings sums all of them
+    up under the rows ("… arrows" while the four jumps share their modifiers on the arrows, else each one).
 
 ## 13. ADB that stays connected (Mac and Windows)
 Whenever the phone link is up and this computer has ever had ADB working with this phone (or the phone's

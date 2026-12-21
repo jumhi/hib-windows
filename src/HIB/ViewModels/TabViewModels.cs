@@ -303,6 +303,8 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     public bool MonitorShowsHere => SharedMonitor is { Shows: { } s } m && m.Copy(s) is { IsSelf: true };
     public bool MonitorShowsThere => SharedMonitor is { Shows: { } s } && HIB.Core.Space.SpaceIds.Same(s, Id);
     public string MonitorShowThereText => $"Show {Name}";
+    /// <summary>"Ctrl+Alt+Shift+M switches it" — the user's own shortcut (§12.8).</summary>
+    public string MonitorKeysText => $"{RoamEngine.Shortcuts.MonitorText} switches it";
     /// <summary>"Showing PC-INTERN · VGA 1".</summary>
     public string MonitorStatus => SharedMonitor?.Status ?? "";
     /// <summary>"Choose which input … uses" / "Turn on DDC/CI in the monitor's menu to switch it from here".</summary>

@@ -47,9 +47,9 @@ public sealed record RoamPill(RoamPillKind Kind, string Text, RoamEdgeHint? At =
 {
     public const string GateText = "Game running — push again here to leave";
     public const string UnlockedText = "Unlocked · the mouse moves between computers again";
-    /// <summary>The hotkeys as a PC keyboard says them.</summary>
+    /// <summary>The default Lock hotkeys as a PC keyboard says them (§12.8: the user's own replace them).</summary>
     public const string LeaveKeys = "Scroll Lock or Ctrl+Alt+Shift+L";
-    public static string GameModeText(string name) => $"Game mode · the mouse stays on {name} · {LeaveKeys} to leave";
+    public static string GameModeText(string name, string leaveKeys = LeaveKeys) => $"Game mode · the mouse stays on {name} · {leaveKeys} to leave";
     public static string LockedText(string name) => $"Locked to {name}";
 }
 
@@ -148,6 +148,8 @@ public sealed class RoamController
 
     /// <summary>This computer's platform ("windows"): the controller maps modifiers for the target.</summary>
     public string LocalPlatform { get; set; } = "windows";
+    /// <summary>SPACE.md §12.8: how the Lock shortcut reads in pills ("Scroll Lock or Ctrl+Alt+Shift+L").</summary>
+    public string LeaveKeys { get; set; } = RoamPill.LeaveKeys;
 
     public RoamMode Mode => _target is null ? RoamMode.Home : RoamMode.Away;
     public RoamNeighbor? Target => _target;
@@ -871,7 +873,7 @@ public sealed class RoamController
     RoamEdgeHint ExitHint(RoamNeighbor n)
         => new(_exitSide, n.PeerId, n.Name, ExitScreen(), RoamSides.IsHorizontal(_exitSide) ? _exit.Y : _exit.X);
 
-    RoamPill GamePill(RoamNeighbor n) => new(RoamPillKind.GameMode, RoamPill.GameModeText(n.Name), ExitHint(n));
+    RoamPill GamePill(RoamNeighbor n) => new(RoamPillKind.GameMode, RoamPill.GameModeText(n.Name, LeaveKeys), ExitHint(n));
 
     /// <summary>The target's app in front changed state while we are on it.</summary>
     void GameChanged(RoamGameMode before, RoamNeighbor now)

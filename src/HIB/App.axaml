@@ -278,6 +278,28 @@
       <Setter Property="FontSize" Value="11.5"/>
       <Setter Property="FontWeight" Value="Medium"/>
     </Style>
+    <!-- a key cap (Settings › Shortcuts, SPACE.md §12.8) -->
+    <Style Selector="Border.keycap">
+      <Setter Property="Background" Value="{StaticResource HibGlassFill}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource HibGlassStroke}"/>
+      <Setter Property="BorderThickness" Value="0.8,0.8,0.8,1.8"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="7,2"/>
+      <Setter Property="MinWidth" Value="24"/>
+    </Style>
+    <Style Selector="Border.keycap > TextBlock">
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+    <!-- the shortcut being recorded -->
+    <Style Selector="Border.recording">
+      <Setter Property="Background" Value="{StaticResource HibCyanSoft}"/>
+      <Setter Property="BorderBrush" Value="#6620D9FF"/>
+      <Setter Property="BorderThickness" Value="0.8"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="8,3"/>
+    </Style>
     <!-- cyan icon tile, e.g. the Flick header tile -->
     <Style Selector="Border.tile">
       <Setter Property="Background" Value="{StaticResource HibCyanSoft}"/>

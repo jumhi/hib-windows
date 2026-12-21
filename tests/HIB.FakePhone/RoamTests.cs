@@ -44,6 +44,30 @@ sealed class FakeRoamPlatform : IRoamPlatform
     public void Dispose() { }
 
     public void Raise(RoamInput e) => Input?.Invoke(e);
+
+    // §12.8: the hotkey reader as the Windows hook runs it (Watch / Capture) — the user's shortcuts, paused while recording.
+    public RoamHotkeyDetector Hotkeys { get; } = new();
+    public RoamShortcuts? Shortcuts { get; private set; }
+    public bool HotkeysPaused => Hotkeys.Paused;
+    public void SetShortcuts(RoamShortcuts shortcuts) { Shortcuts = shortcuts; Hotkeys.Shortcuts = shortcuts; }
+    public void PauseHotkeys(bool paused) => Hotkeys.Paused = paused;
+    /// <summary>A physical key on this computer's keyboard: a shortcut fires its hotkey; true when the key is eaten.</summary>
+    public bool Press(int usage, bool down)
+    {
+        var r = Hotkeys.Feed(usage, down);
+        if (r.Fire != RoamHotkey.None) Raise(RoamInput.Hot(r.Fire));
+        return r.Swallow;
+    }
+    /// <summary>Holds the modifiers, taps the key, lets go: true when the key was eaten.</summary>
+    public bool Tap(int usage, params int[] modifiers)
+    {
+        foreach (var m in modifiers) Press(m, true);
+        var eaten = Press(usage, true);
+        Press(usage, false);
+        foreach (var m in modifiers.Reverse()) Press(m, false);
+        return eaten;
+    }
+
     public List<(double X, double Y)> Moves { get { lock (_gate) return _moves.ToList(); } }
     public List<(RoamButton B, bool Down)> Buttons { get { lock (_gate) return _buttons.ToList(); } }
     public List<(int Dx, int Dy)> Wheels { get { lock (_gate) return _wheels.ToList(); } }
