@@ -806,6 +806,21 @@ own cursor sitting on its screen.
   with `SetsCursorInBackground`, shown again by the mouse watcher. Never hidden while that computer's mouse watcher
   is off.
 
+### 12.8 Your own shortcuts (2026-12-21)
+Every H.I.B shortcut can be changed, on each computer for its own keyboard (not synced; each keyboard is different).
+- **Which:** Lock to this computer (§12.5), Jump left / right / up / down (§12.5), Switch the monitor (§18.3).
+  Defaults stay as today (Mac ⌃⌥⌘L, ⌃⌥⌘←→↑↓, ⌃⌥⌘M; PC Ctrl+Alt+Shift+L or Scroll Lock, Ctrl+Alt+Shift+arrows,
+  Ctrl+Alt+Shift+M). On the PC, Scroll Lock stays an extra way to lock unless the Lock shortcut is changed.
+- **Where:** Settings ▸ Mouse & keyboard ▸ "Shortcuts": one row per action with the current shortcut as key caps,
+  "Change" (record: "Press the new shortcut… Esc to cancel"), and "Reset". "Reset all" at the bottom.
+- **Rules:** a shortcut needs at least one modifier (⌃ ⌥ ⌘ ⇧ / Ctrl Alt Shift Win) plus one ordinary key, or a lone
+  F13–F24 / Scroll Lock / Pause. Two H.I.B actions can't share one ("Already used for Lock"). The Mac says "Another
+  app already uses this" when the system refuses to register it, and keeps the old one.
+- **Everywhere it works today:** the same shortcut is read while the cursor is here and, on the controller's keyboard,
+  while it is on the other computer (the key that fires it never reaches the other computer).
+- Stored per computer: Mac `UserDefaults` (`hib.shortcuts`), Windows `roam.json`. Logged once when changed
+  (`[roam] shortcut <action>: <keys>` / `Roam: shortcut …`).
+
 ## 13. ADB that stays connected (Mac and Windows)
 Whenever the phone link is up and this computer has ever had ADB working with this phone (or the phone's
 `adbSetupState` says Wireless debugging is on), keep ADB connected without any button:
