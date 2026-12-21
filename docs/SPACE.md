@@ -1124,3 +1124,39 @@ computer that shares that monitor).
 - A computer with **every** screen dark that sees its own mouse or keyboard used (not injected) crosses the same way
   to the computer shown (its centre point if the cursor's point maps nowhere).
 - Phone: nothing new this round.
+
+### 18.5 Settled (Windows, 1.10.0)
+- **Fields:** `monitor`, `input`, `shown` go only on screen items that have an EDID key (none of the three otherwise).
+  `input` is this computer's input as it stands (the user's choice, else what a read taught, else the connector guess;
+  `0` = unknown); a monitor that isn't shared is never read, so it says `shown:null`. Receivers treat a missing or `0`
+  `input` as unknown and keep only its low byte.
+- **Reads:** a value that is neither another computer's known input nor this computer's chosen input (when the user chose
+  one) means a third source → `shown:false`, input unchanged. A failed read keeps the `shown` the latest switch set (only
+  a good read replaces it); with no switch since the last good read it gives `shown:null`.
+- **Two say `shown:true`:** the newest switch's target when it is one of them (no 10-minute limit there), else the lower id.
+- **Next:** with the computer shown unknown, the hotkey / tray go to the first computer (id order) that isn't this one.
+- **Another computer's input** chosen in the Room is used here only while that computer reports `input:0` (its own report
+  wins), so two computers never write different values.
+- **Writes:** a write asked for within 500 ms of the last one waits; a newer value asked for meanwhile replaces it (never
+  dropped). A `monitorSwitch` whose `at` isn't newer than the one known is ignored.
+- **Glue** puts the higher ids' copy's top-left on the lowest id's copy's top-left (room mm, offsets whole mm). It applies
+  whenever two computers report the same monitor — also while the computer shown is unknown; only the dark screens (and
+  so the portals) wait for it to be known. §10.2 learning never moves a group glued to this computer.
+- **Dark crossing** maps the point proportionally across the monitor (the same physical point; with the copies glued that is
+  the same Room point). The way home stays on the dark screen: after `ctlRelease` the cursor waits there and crosses again
+  only when this computer's own mouse moves. A dark screen is never an edge to leave by; it still counts in this computer's
+  §9.2 bounding box.
+- **Keyboard while every screen is dark:** the key that wakes it reaches the app in front here; the keys after it go to the
+  computer shown.
+- **Follows the cursor** is done only by the computer whose cursor arrived (the controller), after a crossing or a jump
+  (a jump home included), never after `ctlRelease` or the watchdog. Edges and portals never lead onto a computer whose
+  screens are all dark, so in practice this is the jump hotkeys.
+- **The cursor goes with it** is done only by the computer where the user started the switch; when that computer is home and
+  the monitor now shows it, the cursor stays where it is.
+- **Room chip:** known → "Shows: <computer>" and ⇄ (to the next computer); the chip opens a menu with "Show <computer>" for
+  each and "<computer> uses: <input>" pickers. Unknown → "It shows: <A> | <B>"; picking one is an ordinary switch (writing
+  the input the monitor already shows, or not writing at all without DDC, is harmless).
+- **Devices row** (in the other computer's card): "<monitor> · shared with <computer>", "Show this PC | Show <computer>",
+  status "Showing <computer> · <input>" / "Can't tell which computer it shows", and in amber "Choose which input <name>
+  uses" (with Choose → Arrange) or "Turn on DDC/CI in the monitor's menu to switch it from here" (no read or write ever
+  worked here). Settings ▸ Mouse & keyboard has the follow switch. Windows log lines start `Roam: monitor`.

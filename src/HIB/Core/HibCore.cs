@@ -83,6 +83,9 @@ public sealed class HibCore : IDisposable
         FlickPicker = new FlickScreenPicker(Path.Combine(Options.DataDir, "flick-screens.json"));
         Aim = new PointAim(Link);
         Aim.Log += AddLog;
+        // §18.1: screensInfo carries this computer's input and shown on each shared-capable monitor, and goes again when they change.
+        Aim.MonitorState = Roam.MonitorState;
+        Roam.MonitorStateChanged += Aim.MonitorStateChanged;
         Deck = new HIB.Core.Act.DeskDeck(Link, Options.Desktop(), Options.Stats(), Options.DeckInterval) { Audio = () => space.Audio };
         Deck.Log += AddLog;
         // Phone Remote (SPACE.md §15): /screen, remoteHello, lock state, focus; input stays remoteControl → Deck.

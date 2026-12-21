@@ -13,7 +13,13 @@ using System.Text;
 namespace HIB.Core.Platform;
 
 /// <summary>One active monitor as Windows describes it. Millimetres are 0 when unknown.</summary>
-public sealed record MonitorDetails(string GdiName, string FriendlyName, double MmW, double MmH, bool BuiltIn);
+public sealed record MonitorDetails(string GdiName, string FriendlyName, double MmW, double MmH, bool BuiltIn)
+{
+    /// <summary>SPACE.md §18.1: the EDID key "&lt;PNP&gt;-&lt;PPPP&gt;-&lt;SSSSSSSS&gt;" of an external monitor, null when built in or unknown.</summary>
+    public string? Monitor { get; init; }
+    /// <summary>SPACE.md §18.2: the DDC/CI input (VCP 0x60) guessed from the connector (QueryDisplayConfig's output technology); 0 = unknown.</summary>
+    public int InputGuess { get; init; }
+}
 
 /// <summary>The parts of an EDID block (VESA E-EDID 1.3/1.4) the room needs.</summary>
 public static class Edid
@@ -49,6 +55,38 @@ public static class Edid
         if (hasDtd && (!hasCm || Math.Abs(dtdW - cmW) <= Math.Max(20, cmW * 0.1))) return (dtdW, dtdH);
         if (hasCm) return (cmW, cmH);
         return hasDtd ? (dtdW, dtdH) : (0, 0);
+    }
+
+    /// <summary>
+    /// SPACE.md §18.1: which monitor this is, the same on every computer it is plugged into — "&lt;PNP&gt;-&lt;PPPP&gt;-&lt;SSSSSSSS&gt;":
+    /// the manufacturer id (bytes 8–9, big-endian, three 5-bit letters), the product code (bytes 10–11, little-endian, 4 upper-case hex
+    /// digits) and the serial (bytes 12–15, little-endian, 8 upper-case hex digits). Null when it isn't an EDID.
+    /// </summary>
+    public static string? MonitorKey(byte[]? edid)
+    {
+        if (!IsValid(edid)) return null;
+        var e = edid!;
+        return Key((ushort)(e[8] << 8 | e[9]), (ushort)(e[10] | e[11] << 8), (uint)(e[12] | e[13] << 8 | e[14] << 16 | e[15] << 24));
+    }
+
+    /// <summary>The §18.1 key from the parts (vendor = EDID bytes 8–9 read big-endian, as the Mac's CGDisplayVendorNumber gives it).</summary>
+    public static string? Key(ushort vendor, ushort product, uint serial)
+    {
+        var pnp = Pnp(vendor);
+        return pnp is null ? null : $"{pnp}-{product:X4}-{serial:X8}";
+    }
+
+    /// <summary>The three-letter PNP id ("SAM", "DEL") from EDID bytes 8–9 (big-endian), or null when it isn't letters.</summary>
+    public static string? Pnp(ushort vendor)
+    {
+        Span<char> c = stackalloc char[3];
+        for (var i = 0; i < 3; i++)
+        {
+            var v = (vendor >> (10 - 5 * i)) & 0x1F;
+            if (v is < 1 or > 26) return null;
+            c[i] = (char)('A' + v - 1);
+        }
+        return new string(c);
     }
 
     /// <summary>The monitor name descriptor (tag 0xFC), e.g. "Odyssey G95SC", or null.</summary>
@@ -205,7 +243,12 @@ public static partial class MonitorDetailsProvider
             var (mmW, mmH) = Edid.PhysicalSizeMm(edid);
             var name = gotTarget && !string.IsNullOrWhiteSpace(target.monitorFriendlyDeviceName) ? target.monitorFriendlyDeviceName.Trim()
                 : Edid.MonitorName(edid) ?? (builtIn ? "Built-in display" : "");
-            result.Add(new MonitorDetails(source.viewGdiDeviceName, name, mmW, mmH, builtIn));
+            result.Add(new MonitorDetails(source.viewGdiDeviceName, name, mmW, mmH, builtIn)
+            {
+                // §18.1: built-in panels and monitors without an EDID have no key.
+                Monitor = builtIn ? null : Edid.MonitorKey(edid),
+                InputGuess = HIB.Core.Roam.MonitorInputs.FromOutputTechnology(tech),
+            });
         }
         return result;
     }

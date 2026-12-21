@@ -76,6 +76,8 @@ public sealed partial class RoamHost : IDisposable
                 MmW = x.Info.MmW,
                 MmH = x.Info.MmH,
                 BuiltIn = x.Info.BuiltIn,
+                Monitor = x.Info.Monitor,
+                InputGuess = x.Info.InputGuess,
             })
             .ToList();
         if (list.Count > 0) _app.Core.Roam.SetDisplays(list);

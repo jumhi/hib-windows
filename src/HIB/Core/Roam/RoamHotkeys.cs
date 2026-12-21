@@ -1,12 +1,12 @@
 // H.I.B Roam (docs/SPACE.md §12.5): hotkeys read on the controller's own keyboard. On a PC keyboard: Scroll Lock or
 // Ctrl+Alt+Shift+L locks the mouse to the computer it is on (toggles); Ctrl+Alt+Shift+arrows jump to the computer on
-// that side. The key that fires a hotkey (L, an arrow, Scroll Lock) is eaten with its repeats and its release, so the
+// that side; Ctrl+Alt+Shift+M switches the shared monitor (§18.3). The key that fires a hotkey (L, an arrow, Scroll Lock) is eaten with its repeats and its release, so the
 // app in front never sees it; the modifiers pass as usual.
 using System.Collections.Generic;
 
 namespace HIB.Core.Roam;
 
-public enum RoamHotkey { None, Lock, JumpLeft, JumpRight, JumpUp, JumpDown }
+public enum RoamHotkey { None, Lock, JumpLeft, JumpRight, JumpUp, JumpDown, MonitorSwitch }
 
 public readonly record struct RoamHotkeyResult(RoamHotkey Fire, bool Swallow)
 {
@@ -15,7 +15,7 @@ public readonly record struct RoamHotkeyResult(RoamHotkey Fire, bool Swallow)
 
 public sealed class RoamHotkeyDetector
 {
-    public const int L = 0x0F, ScrollLock = 0x47, Right = 0x4F, Left = 0x50, Down = 0x51, Up = 0x52;
+    public const int L = 0x0F, M = 0x10, ScrollLock = 0x47, Right = 0x4F, Left = 0x50, Down = 0x51, Up = 0x52;
 
     readonly HashSet<int> _down = new();
     readonly HashSet<int> _eaten = new();
@@ -50,6 +50,7 @@ public sealed class RoamHotkeyDetector
         {
             ScrollLock => RoamHotkey.Lock,
             L when Chord => RoamHotkey.Lock,
+            M when Chord => RoamHotkey.MonitorSwitch, // §18.3: switch the shared monitor to the next computer
             Left when Chord => RoamHotkey.JumpLeft,
             Right when Chord => RoamHotkey.JumpRight,
             Up when Chord => RoamHotkey.JumpUp,

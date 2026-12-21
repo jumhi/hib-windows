@@ -292,6 +292,37 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     [RelayCommand] void RoamLeft() => RoamEngine.SetSide(Id, HIB.Core.Roam.RoamSide.Left);
     [RelayCommand] void RoamRight() => RoamEngine.SetSide(Id, HIB.Core.Roam.RoamSide.Right);
 
+    // ---------------- One monitor, two computers (SPACE.md §18.3) ----------------
+
+    /// <summary>A monitor this PC shares with that computer (cabled to both), or null.</summary>
+    HIB.Core.Roam.SharedMonitorState? SharedMonitor => IsComputer ? RoamEngine.SharedMonitors.FirstOrDefault(m => m.Copy(Id) is not null) : null;
+
+    public bool HasSharedMonitor => Device.Online && SharedMonitor is not null;
+    /// <summary>"DELL P2419H · shared with PC-INTERN".</summary>
+    public string MonitorTitle => SharedMonitor is { } m ? $"{m.Name} · shared with {Name}" : "";
+    public bool MonitorShowsHere => SharedMonitor is { Shows: { } s } m && m.Copy(s) is { IsSelf: true };
+    public bool MonitorShowsThere => SharedMonitor is { Shows: { } s } && HIB.Core.Space.SpaceIds.Same(s, Id);
+    public string MonitorShowThereText => $"Show {Name}";
+    /// <summary>"Showing PC-INTERN · VGA 1".</summary>
+    public string MonitorStatus => SharedMonitor?.Status ?? "";
+    /// <summary>"Choose which input … uses" / "Turn on DDC/CI in the monitor's menu to switch it from here".</summary>
+    public string MonitorHint => SharedMonitor?.Hint ?? "";
+    public bool HasMonitorHint => MonitorHint.Length > 0;
+    /// <summary>The hint opens the Room's input picker when an input is missing.</summary>
+    public bool MonitorHintOpensRoom => SharedMonitor?.NeedsInput is not null;
+
+    [RelayCommand]
+    void MonitorShowHere()
+    {
+        if (SharedMonitor is { Self: { } me } m) RoamEngine.SwitchMonitor(m.Key, me.Computer);
+    }
+
+    [RelayCommand]
+    void MonitorShowThere()
+    {
+        if (SharedMonitor is { } m) RoamEngine.SwitchMonitor(m.Key, Id);
+    }
+
     // ---------------- Roam round 2 (SPACE.md §12.2–§12.5) ----------------
 
     /// <summary>"Latency 3 ms" (the link's ping round trip, median of the last 20), or empty before the first.</summary>

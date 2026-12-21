@@ -259,6 +259,62 @@ public static class RoomGeometry
 
     public static RoomMap Build(IEnumerable<RoomComputer> computers, RoomLayout? layout) => Build(computers, layout?.Groups);
 
+    // ---------------- one monitor, two computers (§18.4) ----------------
+
+    /// <summary>
+    /// §18.4 glue: the copies of a shared monitor (each set: (computer, screen id), one per computer) are one physical screen. The groups of
+    /// the computers with higher ids (UTF-8 bytes) are offset so their copy's top-left lands exactly on the lowest id's copy (whole mm);
+    /// every other group stays. Applied to the auto layout and to every stored or received one, without a new rev.
+    /// </summary>
+    public static IReadOnlyList<RoomGroup> Glue(IReadOnlyList<RoomComputer> computers, IReadOnlyList<RoomGroup> groups,
+        IEnumerable<IReadOnlyList<(string Computer, string Screen)>> monitors)
+    {
+        var offsets = new Dictionary<string, (double X, double Y)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in groups) offsets[g.Computer] = (g.X, g.Y);
+        var changed = false;
+        foreach (var set in monitors)
+        {
+            var copies = new List<(string Id, RoamRect Local)>();
+            foreach (var (computer, screen) in set.OrderBy(x => x.Computer, IdOrder))
+            {
+                var c = computers.FirstOrDefault(x => SpaceIds.Same(x.Id, computer));
+                if (c is null || !offsets.ContainsKey(c.Id)) continue;
+                var i = c.Screens.ToList().FindIndex(x => x.Id == screen);
+                if (i < 0 || copies.Any(x => SpaceIds.Same(x.Id, c.Id))) continue;
+                copies.Add((c.Id, LocalMm(c.Screens)[i]));
+            }
+            if (copies.Count < 2) continue;
+            var (ax, ay) = offsets[copies[0].Id];
+            var px = ax + copies[0].Local.X;
+            var py = ay + copies[0].Local.Y;
+            foreach (var (id, local) in copies.Skip(1))
+            {
+                var o = (Round(px - local.X), Round(py - local.Y));
+                if (offsets[id] != o) changed = true;
+                offsets[id] = o;
+            }
+        }
+        if (!changed) return groups;
+        return groups.Select(g => offsets.TryGetValue(g.Computer, out var o) ? new RoomGroup(g.Computer, o.X, o.Y) : g).ToList();
+    }
+
+    /// <summary>The computers glued to <paramref name="computer"/> through shared monitors (directly or through others), itself excluded.</summary>
+    public static IReadOnlyList<string> GluedTo(string computer, IEnumerable<IReadOnlyList<string>> monitors)
+    {
+        var sets = monitors.ToList();
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { computer };
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var set in sets)
+                if (set.Any(found.Contains))
+                    foreach (var c in set)
+                        grew |= found.Add(c);
+        }
+        found.Remove(computer);
+        return found.ToList();
+    }
+
     // ---------------- portals (§10.3) ----------------
 
     /// <summary>Every portal between screens of different computers (right↔left, left↔right, bottom↔top, top↔bottom).</summary>

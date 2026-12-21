@@ -58,9 +58,12 @@ public sealed class RoomPresenter
         }
         var roam = _app.Core.Roam;
         var snap = roam.Room;
-        _editor = new RoomEditor(snap.Self, snap.Computers, snap.Groups, Phones(), Speaking(snap), joined)
+        _editor = new RoomEditor(snap.Self, snap.Computers, snap.Groups, Phones(), Speaking(snap), joined, snap.Monitors)
         {
             OnApply = groups => roam.SetRoomGroups(groups),
+            // §18.3–§18.4: the shared monitor's chip — switch it, and say which input a computer uses.
+            OnSwitch = (monitor, to) => roam.SwitchMonitor(monitor, to),
+            OnSetInput = (monitor, computer, value) => roam.SetMonitorInput(monitor, computer, value),
         };
         _window = new RoomWindow { Editor = _editor };
         _editor.OnClose = () => _window?.Close();
@@ -90,7 +93,7 @@ public sealed class RoomPresenter
     {
         if (_editor is not { } ed) return;
         var snap = _app.Core.Roam.Room;
-        ed.Refresh(snap.Computers, snap.Groups, Speaking(snap), Phones());
+        ed.Refresh(snap.Computers, snap.Groups, Speaking(snap), Phones(), snap.Monitors);
     }
 
     IReadOnlyCollection<string> Speaking(RoomSnapshot snap)

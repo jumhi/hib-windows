@@ -24,7 +24,21 @@ namespace HIB.Core.Roam;
 /// room's portals (§10.3), and <see cref="Side"/> is only where its group sits (for words and learning).
 /// </summary>
 public sealed record RoamNeighbor(string PeerId, string Name, RoamSide Side, IReadOnlyList<RoamRect> Screens, string Platform, bool CmdAsCtrl,
-    bool InRoom = false, RoamGameMode Game = RoamGameMode.Normal, double PointerSpeed = 1, double ScrollSpeed = 1, bool NaturalScroll = false);
+    bool InRoom = false, RoamGameMode Game = RoamGameMode.Normal, double PointerSpeed = 1, double ScrollSpeed = 1, bool NaturalScroll = false,
+    IReadOnlyList<RoamRect>? AllScreens = null)
+{
+    /// <summary>
+    /// Every screen of it, dark ones too (§18.4: <see cref="Screens"/> leaves out the screens of a shared monitor that shows another
+    /// computer — they are no place to arrive at by an edge — but a jump may still land there).
+    /// </summary>
+    public IReadOnlyList<RoamRect> Full => AllScreens is { Count: > 0 } a ? a : Screens;
+}
+
+/// <summary>
+/// §18.4: one of this computer's screens is dark — a shared monitor that shows another computer — and where that monitor is on the
+/// computer it shows (<see cref="PeerScreen"/>, its DIPs). The cursor that lands on it crosses there.
+/// </summary>
+public sealed record RoamDarkScreen(string LocalScreen, string PeerId, RoamRect PeerScreen);
 
 public enum RoamPillKind { Gate, GameMode, Locked, Unlocked, AdminApp }
 
@@ -76,6 +90,8 @@ public interface IRoamControllerHost
     void Rel(string peerId, int dx, int dy) { }
     /// <summary>§12.4–§12.5: show a pill (null hides the one showing).</summary>
     void Pill(RoamPill? pill) { }
+    /// <summary>§18.3: the cursor arrived on <paramref name="peerId"/> (null = this computer) by a crossing or a jump.</summary>
+    void Arrived(string? peerId, bool buttonHeld) { }
 }
 
 public sealed class RoamController
@@ -107,7 +123,10 @@ public sealed class RoamController
     RoamEdgeHint? _probe;
     // room (§10.3)
     RoomMap _room = RoomMap.Empty;
+    RoomMap? _roomFull;
     string _own = "";
+    // one monitor, two computers (§18.4)
+    IReadOnlyList<RoamDarkScreen> _dark = Array.Empty<RoamDarkScreen>();
     // round 2 (§12.4–§12.5)
     readonly DoublePushGate _push = new();
     (RoamSide Side, RoamRect Edge)? _pushEdge;
@@ -134,6 +153,8 @@ public sealed class RoamController
     public RoamNeighbor? Target => _target;
     public (double X, double Y) Virtual => (_vx, _vy);
     public (double X, double Y) ExitPoint => _exit;
+    /// <summary>Where this computer's own pointer was last seen (pixels).</summary>
+    public (double X, double Y) LastPointer => _lastPointer;
     public IReadOnlyCollection<int> HeldKeys => _heldKeys;
     public bool DraggingFiles => _dragAway;
     public IReadOnlyList<string>? DragFiles => _dragFiles;
@@ -177,14 +198,28 @@ public sealed class RoamController
         _bounds = RoamGeometry.Bounds(_pixels);
     }
 
-    /// <summary>The room (this computer and the computers placed with it) and this computer's id in it.</summary>
-    public void SetRoom(RoomMap room, string own)
+    /// <summary>
+    /// The room (this computer and the computers placed with it; §18.4 dark screens left out) and this computer's id in it.
+    /// <paramref name="full"/>: the same room with the dark screens, for jumps (null = the same).
+    /// </summary>
+    public void SetRoom(RoomMap room, string own, RoomMap? full = null)
     {
         _room = room;
         _own = own;
+        _roomFull = full;
     }
 
     public RoomMap Room => _room;
+
+    RoomMap RoomFull => _roomFull ?? _room;
+
+    /// <summary>§18.4: this computer's dark screens (a shared monitor showing another computer).</summary>
+    public void SetDark(IReadOnlyList<RoamDarkScreen> dark) => _dark = dark.ToList();
+
+    public IReadOnlyList<RoamDarkScreen> Dark => _dark;
+
+    /// <summary>Every screen of this computer is dark (§18.4).</summary>
+    public bool AllDark => _displays.Count > 0 && _displays.All(d => _dark.Any(x => x.LocalScreen == d.Id));
 
     bool IsOwn(string id) => SpaceIds.Same(id, _own);
 
@@ -250,6 +285,13 @@ public sealed class RoamController
             SetHint(null);
             return;
         }
+        // §18.4: the cursor goes where the eyes are — on a dark screen it crosses at once into the computer the monitor shows.
+        if (RoamGeometry.ScreenAt(cx, cy, _pixels) is var di and >= 0 && _dark.FirstOrDefault(x => x.LocalScreen == _displays[di].Id) is { } dark)
+        {
+            SetHint(null);
+            if (!anyButton) CrossDark(dark, _displays[di], cx, cy);
+            return; // never by an edge from a dark screen
+        }
         if (_pushEdge is { } pe && Gated(null))
             _push.Feed(pe, false, DistanceToScreenEdge(pe.Side, cx, cy, pe.Edge) / scale, now);
         var screenIndex = RoamGeometry.ScreenAt(cx, cy, _pixels);
@@ -279,7 +321,7 @@ public sealed class RoamController
         var best = double.MaxValue;
         foreach (var n in _neighbors)
         {
-            if (n.InRoom || !ReachesEdge(n.Side, screen)) continue;
+            if (n.InRoom || n.Screens.Count == 0 || !ReachesEdge(n.Side, screen)) continue; // §18.4: all of it dark — no edge
             var d = RoamGeometry.DistanceToEdge(n.Side, cx, cy, _bounds) / scale;
             if (d > RoamGeometry.GlowDistance || d >= best) continue;
             best = d;
@@ -292,7 +334,7 @@ public sealed class RoamController
         if (display is not null && TryRoomCross(display, screen, cx, cy, scale, anyButton, now)) return;
         foreach (var n in _neighbors)
         {
-            if (n.InRoom || !RoamGeometry.AtEdge(n.Side, cx, cy, _bounds)) continue;
+            if (n.InRoom || n.Screens.Count == 0 || !RoamGeometry.AtEdge(n.Side, cx, cy, _bounds)) continue;
             if (RoamGeometry.InCorner(n.Side, cx, cy, _pixels, RoamGeometry.CornerSize * scale)) continue;
             if (anyButton && _dragFiles is null)
             {
@@ -307,6 +349,67 @@ public sealed class RoamController
         // Not at a shared edge: no probing (a found drag stays known until the button comes up).
         _buttonAtEdgeSince = null;
         if (_dragFiles is null) SetProbe(null);
+    }
+
+    /// <summary>§18.4: enters the computer a dark screen's monitor shows, at the same point of that monitor there.</summary>
+    bool CrossDark(RoamDarkScreen dark, RoamDisplay display, double cx, double cy)
+    {
+        if (_neighbors.FirstOrDefault(n => SpaceIds.Same(n.PeerId, dark.PeerId)) is not { } n) return false;
+        var px = display.Pixels;
+        var fx = px.W > 0 ? Math.Clamp((cx - px.X) / px.W, 0, 1) : 0.5;
+        var fy = px.H > 0 ? Math.Clamp((cy - px.Y) / px.H, 0, 1) : 0.5;
+        var to = dark.PeerScreen;
+        var (vx, vy) = to.Clamp(to.X + fx * to.W, to.Y + fy * to.H);
+        Enter(n, vx, vy, RoamSide.Right, cx, cy, RoamGeometry.ScaleAt(cx, cy, _displays), inset: 0);
+        return true;
+    }
+
+    /// <summary>
+    /// §18.4: this computer's own keyboard was used while every screen of it is dark: cross to the computer shown, at the cursor's point
+    /// mapped onto that monitor (its centre when the cursor is somewhere that maps nowhere). False when there is nowhere to go.
+    /// </summary>
+    public bool CrossFromDark()
+    {
+        if (_target is not null || _userLock || !AllDark || _dark.Count == 0) return false;
+        var (cx, cy) = _lastPointer == default ? ParkPoint() : _lastPointer;
+        var i = RoamGeometry.ScreenAt(cx, cy, _pixels);
+        if (i >= 0 && _dark.FirstOrDefault(x => x.LocalScreen == _displays[i].Id) is { } d && CrossDark(d, _displays[i], cx, cy)) return true;
+        foreach (var dk in _dark)
+        {
+            if (_neighbors.FirstOrDefault(n => SpaceIds.Same(n.PeerId, dk.PeerId)) is not { } n) continue;
+            var to = dk.PeerScreen;
+            Enter(n, Math.Round(to.X + to.W / 2), Math.Round(to.Y + to.H / 2), RoamSide.Right, cx, cy, RoamGeometry.ScaleAt(cx, cy, _displays), inset: 0);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// §18.3 "the cursor goes with it": a jump to (<paramref name="x"/>, <paramref name="y"/>) — that computer's DIPs, or this computer's
+    /// pixels when <paramref name="peerId"/> is null (home). Nothing when that computer isn't a ready neighbour.
+    /// </summary>
+    public void JumpTo(string? peerId, double x, double y)
+    {
+        if (peerId is null || IsOwn(peerId))
+        {
+            if (_target is not null) ComeHome(RoamGeometry.ClampIntoScreens(x, y, _pixels), sendLeave: true);
+            return;
+        }
+        if (_neighbors.FirstOrDefault(n => SpaceIds.Same(n.PeerId, peerId)) is not { } n || n.Full.Count == 0) return;
+        _userLock = false;
+        if (_target is null)
+        {
+            if (_pixels.Count == 0) return;
+            var here = _lastPointer == default ? ParkPoint() : _lastPointer;
+            Enter(n, x, y, RoamSide.Right, here.X, here.Y, RoamGeometry.ScaleAt(here.X, here.Y, _displays), inset: 0);
+        }
+        else if (SpaceIds.Same(_target.PeerId, n.PeerId))
+        {
+            _vx = x;
+            _vy = y;
+            _host.Move(n.PeerId, x, y);
+        }
+        else SwitchTarget(n, x, y);
     }
 
     /// <summary>A button is held at a shared edge: only a file drag may cross. Ask the drop catcher whether this is one.</summary>
@@ -428,12 +531,12 @@ public sealed class RoamController
     }
 
     /// <summary>Goes to <paramref name="n"/> at (<paramref name="vx"/>, <paramref name="vy"/>) (its DIPs), leaving this PC over <paramref name="side"/> at (cx, cy).</summary>
-    void Enter(RoamNeighbor n, double vx, double vy, RoamSide side, double cx, double cy, double scale)
+    void Enter(RoamNeighbor n, double vx, double vy, RoamSide side, double cx, double cy, double scale, double? inset = null)
     {
         _target = n;
         _vx = vx;
         _vy = vy;
-        _exit = Inside(side, cx, cy, RoamGeometry.ReturnInset * scale);
+        _exit = Inside(side, cx, cy, inset ?? RoamGeometry.ReturnInset * scale);
         _exitSide = side;
         _heldKeys.Clear();
         _heldButtons.Clear();
@@ -463,6 +566,7 @@ public sealed class RoamController
         else SetProbe(null);
         _watchdog.Arm(_clock());
         _host.StateChanged();
+        _host.Arrived(n.PeerId, _anyButton || _dragAway);
     }
 
     /// <summary>The primary monitor's centre (Deskflow parks the hidden cursor at the centre).</summary>
@@ -509,6 +613,11 @@ public sealed class RoamController
             RoomMotion(t, nx, ny);
             return;
         }
+        if (t.InRoom || t.Screens.Count == 0)
+        {
+            Stay(t, nx, ny); // §18.4: all of it dark (no room screens, no edges) — it moves there and leaves by a hotkey
+            return;
+        }
         var home = RoamSides.Mirror(t.Side);
         var tb = RoamGeometry.Bounds(t.Screens);
         if (_pushEdge is { } pe && Gated(t))
@@ -541,6 +650,7 @@ public sealed class RoamController
     void Stay(RoamNeighbor t, double nx, double ny)
     {
         var rects = t.InRoom && _room.Has(t.PeerId) ? _room.Of(t.PeerId).Select(s => s.Dips).ToList() : t.Screens;
+        if (rects.Count == 0) rects = t.Full; // §18.4: every screen of it is dark — it still moves there
         var (x, y) = RoamGeometry.ClampIntoScreens(nx, ny, rects);
         if (x == _vx && y == _vy) return;
         _vx = x;
@@ -633,6 +743,7 @@ public sealed class RoamController
         _host.Enter(next, x, y);
         _watchdog.Arm(_clock());
         _host.StateChanged();
+        _host.Arrived(next.PeerId, _heldButtons.Count > 0 || _dragAway);
     }
 
     void OnButton(RoamButton b, bool down)
@@ -843,8 +954,9 @@ public sealed class RoamController
     /// <summary>The centre of a computer's main screen (the one at its origin 0,0, else the first listed), its points.</summary>
     static (double X, double Y) MainCentre(RoamNeighbor n)
     {
-        var main = n.Screens.FirstOrDefault(r => r.X == 0 && r.Y == 0);
-        if (main.IsEmpty) main = n.Screens[0];
+        var screens = n.Full;
+        var main = screens.FirstOrDefault(r => r.X == 0 && r.Y == 0);
+        if (main.IsEmpty) main = screens[0];
         return (Math.Round(main.X + main.W / 2), Math.Round(main.Y + main.H / 2));
     }
 
@@ -858,21 +970,22 @@ public sealed class RoamController
         _userLock = false;
         if (_pixels.Count == 0) return;
         var fromId = _target?.PeerId ?? _own;
-        var room = _room.Screens.Count > 0 && _room.Has(fromId) && (_target is null || _target.InRoom);
+        var full = RoomFull;
+        var room = full.Screens.Count > 0 && full.Has(fromId) && (_target is null || _target.InRoom);
         (double X, double Y)? Place(RoamNeighbor? c)
         {
             if (room)
             {
                 var id = c?.PeerId ?? _own;
-                if (c is { InRoom: false } || !_room.Has(id)) return null;
-                var b = _room.BoundsOf(id);
+                if (c is { InRoom: false } || !full.Has(id)) return null;
+                var b = full.BoundsOf(id);
                 return b.IsEmpty ? null : (b.X + b.W / 2, b.Y + b.H / 2);
             }
             return c is null ? (0, 0) : c.InRoom ? null : Unit(c.Side);
         }
         if (Place(_target) is not { } from) return;
         (RoamNeighbor? To, double Distance)? best = null;
-        var candidates = _neighbors.Where(x => x.Screens.Count > 0 && (_target is null || !SpaceIds.Same(x.PeerId, _target.PeerId))).Cast<RoamNeighbor?>();
+        var candidates = _neighbors.Where(x => x.Full.Count > 0 && (_target is null || !SpaceIds.Same(x.PeerId, _target.PeerId))).Cast<RoamNeighbor?>();
         if (_target is not null) candidates = candidates.Append(null); // this PC
         foreach (var c in candidates)
         {
@@ -885,7 +998,9 @@ public sealed class RoamController
         if (best is not { } pick) return;
         if (pick.To is null)
         {
+            var held = _heldButtons.Count > 0;
             ComeHome(ParkPoint(), sendLeave: true);
+            _host.Arrived(null, held); // §18.3: a jump home may switch the monitor here
             return;
         }
         var (vx, vy) = MainCentre(pick.To);

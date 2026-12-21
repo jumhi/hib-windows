@@ -41,7 +41,8 @@ public sealed record CtlHello(bool Enabled, string Platform, IReadOnlyList<RoamS
     {
         var screens = new JsonArray();
         foreach (var s in Screens)
-            screens.Add(new JsonObject
+        {
+            var item = new JsonObject
             {
                 ["id"] = s.Id,
                 ["x"] = Round(s.X),
@@ -56,7 +57,16 @@ public sealed record CtlHello(bool Enabled, string Platform, IReadOnlyList<RoamS
                 ["pxW"] = s.PxW > 0 ? s.PxW : (int)Math.Round(s.W * s.Scale),
                 ["pxH"] = s.PxH > 0 ? s.PxH : (int)Math.Round(s.H * s.Scale),
                 ["scale"] = Math.Round(s.Scale > 0 ? s.Scale : 1, 2),
-            });
+            };
+            // §18.1: only screens with an EDID key say which monitor they are, the input and whether it shows this computer.
+            if (!string.IsNullOrEmpty(s.Monitor))
+            {
+                item["monitor"] = s.Monitor;
+                item["input"] = s.Input;
+                item["shown"] = s.Shown;
+            }
+            screens.Add(item);
+        }
         return new JsonObject
         {
             ["v"] = V,
@@ -90,6 +100,10 @@ public sealed record CtlHello(bool Enabled, string Platform, IReadOnlyList<RoamS
                     PxW = s.Int("pxW") is int pw && pw > 0 ? pw : (int)Math.Round(w * scale),
                     PxH = s.Int("pxH") is int ph && ph > 0 ? ph : (int)Math.Round(h * scale),
                     Scale = scale,
+                    // §18.1 (missing = unknown: older computers keep working)
+                    Monitor = s.Str("monitor") is { Length: > 0 } mon ? mon : null,
+                    Input = s.Int("input") is int input and > 0 ? MonitorInputs.Low(input) : 0,
+                    Shown = s.TryGetProperty("shown", out var shown) && shown.ValueKind is JsonValueKind.True or JsonValueKind.False ? shown.GetBoolean() : null,
                 });
             }
         }

@@ -23,6 +23,10 @@ public sealed record DisplayScreen(string Id, string Name, bool Primary, double 
     public int PxW { get; init; }
     public int PxH { get; init; }
     public double Scale { get; init; } = 1;
+    /// <summary>§18.1: the monitor's EDID key (external screens with an EDID), else null.</summary>
+    public string? Monitor { get; init; }
+    /// <summary>§18.2: the DDC/CI input guessed from the connector (0 = unknown).</summary>
+    public int InputGuess { get; init; }
 }
 
 /// <summary>The screen being learned in Point setup (§7.5).</summary>
@@ -252,12 +256,29 @@ public sealed class PointAim : IDisposable
     {
         IReadOnlyList<DisplayScreen> screens;
         lock (_gate) screens = _tracker.Screens;
-        return BuildScreensInfo(screens);
+        return BuildScreensInfo(screens, MonitorState);
     }
 
-    public static object BuildScreensInfo(IReadOnlyList<DisplayScreen> screens) => new Dictionary<string, object?>
+    /// <summary>§18.1: this computer's <c>input</c> and <c>shown</c> on a monitor (by its EDID key); the Roam engine answers.</summary>
+    public Func<string, (int Input, bool? Shown)>? MonitorState { get; set; }
+
+    public static object BuildScreensInfo(IReadOnlyList<DisplayScreen> screens, Func<string, (int Input, bool? Shown)>? monitorState = null) => new Dictionary<string, object?>
     {
-        ["screens"] = screens.Select(s => new Dictionary<string, object?>
+        ["screens"] = screens.Select(s =>
+        {
+            var item = Item(s);
+            if (!string.IsNullOrEmpty(s.Monitor))
+            {
+                var (input, shown) = monitorState?.Invoke(s.Monitor) ?? (s.InputGuess, null);
+                item["monitor"] = s.Monitor;
+                item["input"] = input;
+                item["shown"] = shown;
+            }
+            return item;
+        }).ToArray(),
+    };
+
+    static Dictionary<string, object?> Item(DisplayScreen s) => new()
         {
             ["id"] = s.Id,
             ["name"] = s.Name,
@@ -273,8 +294,7 @@ public sealed class PointAim : IDisposable
             ["pxW"] = s.PxW > 0 ? s.PxW : (int)Math.Round(s.W * s.Scale),
             ["pxH"] = s.PxH > 0 ? s.PxH : (int)Math.Round(s.H * s.Scale),
             ["scale"] = Math.Round(s.Scale > 0 ? s.Scale : 1, 2),
-        }).ToArray(),
-    };
+        };
 
     public async System.Threading.Tasks.Task<bool> SendScreensInfoAsync()
     {
@@ -285,7 +305,15 @@ public sealed class PointAim : IDisposable
             if (screens.Count == 0) return false;
             _lastSentSignature = Signature(screens);
         }
-        return await _link.SendAsync("screensInfo", BuildScreensInfo(screens)).ConfigureAwait(false);
+        return await _link.SendAsync("screensInfo", BuildScreensInfo(screens, MonitorState)).ConfigureAwait(false);
+    }
+
+    /// <summary>§18.1: this computer's input or shown changed on a monitor — the phone hears screensInfo again.</summary>
+    public void MonitorStateChanged()
+    {
+        bool send;
+        lock (_gate) send = _tracker.Screens.Any(s => !string.IsNullOrEmpty(s.Monitor)) && _link.IsConnected;
+        if (send) _ = SendScreensInfoAsync();
     }
 
     (string Type, object Data)? HandshakeScreensInfo()
@@ -295,7 +323,7 @@ public sealed class PointAim : IDisposable
             var screens = _tracker.Screens;
             if (screens.Count == 0) return null; // the app hasn't told us yet: SetScreens sends it then
             _lastSentSignature = Signature(screens);
-            return ("screensInfo", BuildScreensInfo(screens));
+            return ("screensInfo", BuildScreensInfo(screens, MonitorState));
         }
     }
 
@@ -363,7 +391,7 @@ public sealed class PointAim : IDisposable
     }
 
     static string Signature(IReadOnlyList<DisplayScreen> screens)
-        => string.Join("|", screens.Select(s => $"{s.Id}/{s.Name}/{s.Primary}/{s.X:0.##},{s.Y:0.##},{s.W:0.##}x{s.H:0.##}/{s.MmW:0.#}x{s.MmH:0.#}/{s.BuiltIn}/{s.PxW}x{s.PxH}@{s.Scale:0.###}"));
+        => string.Join("|", screens.Select(s => $"{s.Id}/{s.Name}/{s.Primary}/{s.X:0.##},{s.Y:0.##},{s.W:0.##}x{s.H:0.##}/{s.MmW:0.#}x{s.MmH:0.#}/{s.BuiltIn}/{s.PxW}x{s.PxH}@{s.Scale:0.###}/{s.Monitor}/{s.InputGuess}"));
 
     public void Dispose() => _timer.Dispose();
 }

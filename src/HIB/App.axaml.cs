@@ -171,6 +171,37 @@ public partial class App : Application
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(quit);
 
+        // SPACE.md §18.3: "Monitor: show <computer>" for each monitor this PC shares with another computer.
+        var monitorItems = new System.Collections.Generic.List<NativeMenuItem>();
+        var monitorKeys = new System.Collections.Generic.List<string>();
+        void RefreshMonitors()
+        {
+            var shared = controller.Core.Roam.SharedMonitors.Where(m => m.Next is not null).ToList();
+            var headers = shared.Select(m =>
+            {
+                var next = m.Copy(m.Next!)!;
+                var who = next.IsSelf ? "this PC" : next.Name;
+                return shared.Count > 1 ? $"{m.Name}: show {who}" : $"Monitor: show {who}";
+            }).ToList();
+            if (monitorItems.Select(i => i.Header).SequenceEqual(headers) && monitorKeys.SequenceEqual(shared.Select(m => m.Key))) return;
+            foreach (var old in monitorItems) menu.Items.Remove(old);
+            monitorItems.Clear();
+            monitorKeys.Clear();
+            var at = menu.Items.IndexOf(_ringItem) + 1;
+            for (var i = 0; i < shared.Count; i++)
+            {
+                var key = shared[i].Key;
+                var to = shared[i].Next!;
+                var item = new NativeMenuItem(headers[i]);
+                item.Click += (_, _) => controller.Core.Roam.SwitchMonitor(key, to);
+                monitorItems.Add(item);
+                monitorKeys.Add(key);
+                menu.Items.Insert(at + i, item);
+            }
+        }
+        controller.Core.Roam.Changed += () => Ui.Post(RefreshMonitors);
+        RefreshMonitors();
+
         _tray = new TrayIcon
         {
             Icon = ImageUtil.WindowIcon(),

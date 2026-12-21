@@ -19,10 +19,11 @@ public sealed class RoomEditor
     readonly Dictionary<string, (double X, double Y)> _original = new(StringComparer.OrdinalIgnoreCase);
 
     public RoomEditor(string me, IReadOnlyList<RoomComputer> computers, IReadOnlyList<RoomGroup> groups, IReadOnlyList<RoomPhone>? phones = null,
-        IReadOnlyCollection<string>? speaking = null, string? joined = null)
+        IReadOnlyCollection<string>? speaking = null, string? joined = null, IReadOnlyList<SharedMonitorState>? monitors = null)
     {
         Me = me;
         Computers = computers;
+        Monitors = monitors ?? Array.Empty<SharedMonitorState>();
         foreach (var g in groups) _offsets[g.Computer] = (g.X, g.Y);
         foreach (var (k, v) in _offsets) _original[k] = v;
         Phones = phones ?? Array.Empty<RoomPhone>();
@@ -50,6 +51,33 @@ public sealed class RoomEditor
 
     public RoomMap World => RoomGeometry.Build(Computers, Groups);
 
+    // ---------------- one monitor, two computers (SPACE.md §18.4) ----------------
+
+    /// <summary>The monitors cabled to two computers: drawn once, glued, with the "Shows: …" chip.</summary>
+    public IReadOnlyList<SharedMonitorState> Monitors { get; private set; }
+
+    /// <summary>The copy of a shared monitor the Room doesn't draw (it draws the copy of the computer it shows).</summary>
+    public bool IsHidden(string computer, string screen)
+        => Monitors.Any(m => m.Copy(computer) is { } c && c.Screen == screen && !SpaceIds.Same(m.Drawn.Computer, computer));
+
+    /// <summary>A copy on a computer the monitor doesn't show: no portal leads there or away (§18.4).</summary>
+    public bool IsDark(string computer, string screen)
+        => Monitors.Any(m => m.Copy(computer) is { } c && c.Screen == screen && m.IsDark(c));
+
+    /// <summary>The room without its dark copies: where the mouse really crosses (the glowing lines).</summary>
+    public RoomMap LiveWorld => new(World.Screens.Where(x => !IsDark(x.Computer, x.Id)));
+
+    /// <summary>The computers that move with <paramref name="id"/> (glued by a shared monitor).</summary>
+    public IReadOnlyList<string> GluedTo(string id) => RoomGeometry.GluedTo(id, Monitors.Select(m => (IReadOnlyList<string>)m.Copies.Select(c => c.Computer).ToList()));
+
+    /// <summary>The chip's switch (⇄) and "Show …": the monitor shows that computer.</summary>
+    public Action<string, string> OnSwitch { get; set; } = (_, _) => { };
+    /// <summary>The chip's input picker: on this monitor, that computer uses this input.</summary>
+    public Action<string, string, int> OnSetInput { get; set; } = (_, _, _) => { };
+
+    public void Switch(string monitor, string to) => OnSwitch(monitor, to);
+    public void SetInput(string monitor, string computer, int value) => OnSetInput(monitor, computer, value);
+
     public RoomComputer? Computer(string id) => Computers.FirstOrDefault(c => SpaceIds.Same(c.Id, id));
 
     /// <summary>Something changed (redraw).</summary>
@@ -59,13 +87,15 @@ public sealed class RoomEditor
     public Action OnClose { get; set; } = () => { };
 
     /// <summary>The room changed elsewhere (the other computer moved something, a computer joined or left).</summary>
-    public void Refresh(IReadOnlyList<RoomComputer> computers, IReadOnlyList<RoomGroup> groups, IReadOnlyCollection<string> speaking, IReadOnlyList<RoomPhone>? phones = null)
+    public void Refresh(IReadOnlyList<RoomComputer> computers, IReadOnlyList<RoomGroup> groups, IReadOnlyCollection<string> speaking, IReadOnlyList<RoomPhone>? phones = null,
+        IReadOnlyList<SharedMonitorState>? monitors = null)
     {
         Computers = computers;
-        var held = Dragging is { } d && _offsets.TryGetValue(d, out var hand) ? (d, hand) : default;
+        if (monitors is not null) Monitors = monitors;
+        var held = Dragging is { } d ? new[] { d }.Concat(GluedTo(d)).Where(_offsets.ContainsKey).Select(x => (Id: x, At: _offsets[x])).ToList() : null;
         _offsets.Clear();
         foreach (var g in groups) _offsets[g.Computer] = (g.X, g.Y);
-        if (held.d is not null) _offsets[held.d] = held.hand; // the group in the hand stays put
+        foreach (var (id, at) in held ?? new()) _offsets[id] = at; // the groups in the hand stay put
         foreach (var (k, v) in _offsets) _original.TryAdd(k, v); // newcomers: Cancel leaves them where they came
         Speaking = new HashSet<string>(speaking, StringComparer.OrdinalIgnoreCase);
         if (phones is not null) Phones = phones;
@@ -81,11 +111,20 @@ public sealed class RoomEditor
     /// <summary>Moves a group to <paramref name="x"/>, <paramref name="y"/> (mm), snapped to the other groups' edges.</summary>
     public void Drag(string id, double x, double y)
     {
-        if (Computer(id) is not { } c) return;
-        var moving = RoomGeometry.LocalMm(c.Screens).Select(r => new RoamRect(r.X + x, r.Y + y, r.W, r.H)).ToList();
-        var others = World.Screens.Where(s => !SpaceIds.Same(s.Computer, id)).Select(s => s.Mm).ToList();
+        if (Computer(id) is not { } c || OffsetOf(c.Id) is not { } from) return;
+        // §18.4: the groups glued to it by a shared monitor move with it.
+        var glued = GluedTo(c.Id).Where(_offsets.ContainsKey).ToList();
+        bool Moving(string computer) => SpaceIds.Same(computer, c.Id) || glued.Any(g => SpaceIds.Same(g, computer));
+        var (mx, my) = (x - from.X, y - from.Y);
+        var moving = World.Screens.Where(s => Moving(s.Computer)).Select(s => new RoamRect(s.Mm.X + mx, s.Mm.Y + my, s.Mm.W, s.Mm.H)).ToList();
+        var others = World.Screens.Where(s => !Moving(s.Computer)).Select(s => s.Mm).ToList();
         var (dx, dy) = RoomGeometry.Snap(moving, others);
         _offsets[c.Id] = (x + dx, y + dy);
+        foreach (var g in glued)
+        {
+            var o = _offsets[g];
+            _offsets[g] = (o.X + mx + dx, o.Y + my + dy);
+        }
         Changed?.Invoke();
     }
 
@@ -94,7 +133,8 @@ public sealed class RoomEditor
     {
         if (Dragging is not { } id) return;
         Dragging = null;
-        if (_offsets.TryGetValue(id, out var o)) _offsets[id] = (RoomGeometry.Round(o.X), RoomGeometry.Round(o.Y));
+        foreach (var g in GluedTo(id).Append(id))
+            if (_offsets.TryGetValue(g, out var o)) _offsets[g] = (RoomGeometry.Round(o.X), RoomGeometry.Round(o.Y));
         Edited = true;
         OnApply(Groups);
         Changed?.Invoke();

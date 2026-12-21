@@ -99,6 +99,15 @@
             </StackPanel>
             <ToggleSwitch Grid.Column="2" IsChecked="{Binding S.RoamLockTogether}"/>
           </Grid>
+          <!-- §18.3 one monitor, two computers -->
+          <Grid Classes="row" ColumnDefinitions="Auto,*,Auto">
+            <c:Icon Data="{x:Static vm:Icons.Monitor}" Classes="muted" Margin="0,0,10,0"/>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="Switch the monitor when I move to a computer with no screen"/>
+              <TextBlock Text="A monitor cabled to two computers shows the one the cursor goes to." Classes="faint" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="2" IsChecked="{Binding S.RoamMonitorFollows}"/>
+          </Grid>
           <Grid ColumnDefinitions="Auto,*" Margin="0,8,0,0">
             <c:Icon Data="{x:Static vm:Icons.Keyboard}" Classes="muted" Margin="0,0,10,0" VerticalAlignment="Top"/>
             <TextBlock Grid.Column="1" Text="{x:Static vm:SettingsViewModel.RoamHotkeysText}" Classes="caption" TextWrapping="Wrap"/>

@@ -1,0 +1,476 @@
+using System.Text.Json;
+using HIB.Core.Phone;
+using HIB.Core.Platform;
+using HIB.Core.Roam;
+using HIB.Core.Space;
+
+namespace HIB.FakePhone;
+
+/// <summary>One physical monitor cabled to two computers: its input (VCP 0x60) and every write any computer made to it.</summary>
+sealed class FakeMonitorWire
+{
+    readonly object _gate = new();
+    readonly List<(string Who, int Value, DateTime At)> _writes = new();
+    int _input;
+
+    public FakeMonitorWire(int input) => _input = input;
+
+    public int Input { get { lock (_gate) return _input; } set { lock (_gate) _input = value; } }
+    public List<(string Who, int Value, DateTime At)> Writes { get { lock (_gate) return _writes.ToList(); } }
+
+    public void Write(string who, int value)
+    {
+        lock (_gate)
+        {
+            _writes.Add((who, value, DateTime.UtcNow));
+            _input = value;
+        }
+    }
+}
+
+/// <summary>Stands in for Dxva2: one computer's DDC/CI to the shared monitor (reads may fail, like a monitor showing another input).</summary>
+sealed class FakeMonitorControl : IMonitorControl
+{
+    readonly FakeMonitorWire _wire;
+    readonly string _who, _key;
+    public FakeMonitorControl(FakeMonitorWire wire, string who, string key) { _wire = wire; _who = who; _key = key; }
+    public bool CanRead { get; set; } = true;
+    public int Reads;
+    public bool IsAvailable => true;
+    public int? ReadInput(string monitor)
+    {
+        Interlocked.Increment(ref Reads);
+        return CanRead && monitor == _key ? _wire.Input : null;
+    }
+    public bool WriteInput(string monitor, int value)
+    {
+        if (monitor != _key) return false;
+        _wire.Write(_who, value);
+        return true;
+    }
+    public void Dispose() { }
+}
+
+/// <summary>
+/// One monitor, two computers (docs/SPACE.md §18): the EDID key, inputs learned and guessed, which computer the monitor shows, the
+/// monitorSwitch message between two computers (each writing VCP 0x60), the glued room, dark screens left out of portals and the cursor
+/// that crosses from a dark screen into the computer the monitor shows.
+/// </summary>
+public class MonitorTests
+{
+    const string Pc = RoomTests.Pc;
+    const string Mac = RoomTests.Mac;
+    const string Key = "DEL-A0B1-0000C0DE";
+
+    /// <summary>The shared Dell on this PC: its only screen, 1920×1080 at 100 %, 527×296 mm, cabled on VGA.</summary>
+    static readonly RoamDisplay PcDell = new(@"\\.\DISPLAY1", new RoamRect(0, 0, 1920, 1080), 1, true)
+    {
+        Name = "DELL P2419H", MmW = 527, MmH = 296, Monitor = Key, InputGuess = MonitorInputs.Vga1,
+    };
+
+    /// <summary>The MacBook's panel at 2× and the same Dell to its right (1920×1080 points at 2×).</summary>
+    static readonly RoamDisplay MacPanel = new(RoomTests.MacBookScreen.Id, new RoamRect(0, 0, 3024, 1964), 2, true)
+    {
+        Name = "Built-in Retina Display", MmW = 302, MmH = 196, BuiltIn = true,
+    };
+
+    static readonly RoamDisplay MacDell = new("5A1F-DELL", new RoamRect(3024, 0, 3840, 2160), 2)
+    {
+        Name = "DELL P2419H", MmW = 527, MmH = 296, Monitor = Key,
+    };
+
+    // ---------------- §18.1 which monitor is which ----------------
+
+    /// <summary>An EDID with a manufacturer id, product code and serial (bytes 8–15).</summary>
+    static byte[] EdidWith(string pnp, ushort product, uint serial)
+    {
+        var e = RoomTests.MakeEdid(53, 30, 527, 296, "DELL P2419H");
+        var v = (ushort)(((pnp[0] - 'A' + 1) << 10) | ((pnp[1] - 'A' + 1) << 5) | (pnp[2] - 'A' + 1));
+        e[8] = (byte)(v >> 8);
+        e[9] = (byte)v;
+        e[10] = (byte)product;
+        e[11] = (byte)(product >> 8);
+        e[12] = (byte)serial;
+        e[13] = (byte)(serial >> 8);
+        e[14] = (byte)(serial >> 16);
+        e[15] = (byte)(serial >> 24);
+        return e;
+    }
+
+    [Fact]
+    public void The_edid_key_is_the_manufacturer_product_and_serial()
+    {
+        Assert.Equal("DEL-A0B1-0000C0DE", Edid.MonitorKey(EdidWith("DEL", 0xA0B1, 0xC0DE)));
+        Assert.Equal("SAM-7179-4A355A43", Edid.MonitorKey(EdidWith("SAM", 0x7179, 0x4A355A43)));
+        // Bytes 8–9 big-endian (the Mac's CGDisplayVendorNumber), product and serial little-endian, upper-case hex, zero-padded.
+        Assert.Equal("GSM-0001-00000000", Edid.Key(0x1E6D, 1, 0));
+        Assert.Null(Edid.MonitorKey(new byte[128]));
+        Assert.Null(Edid.Key(0, 1, 2)); // not letters
+        // Two identical monitors with serial 0: the friendly name has to match too.
+        Assert.True(MonitorLogic.SameMonitor("DEL-A0B1-0000C0DE", "A", "DEL-A0B1-0000C0DE", "B"));
+        Assert.True(MonitorLogic.SameMonitor("GSM-0001-00000000", "LG HDR 4K", "GSM-0001-00000000", "lg hdr 4k"));
+        Assert.False(MonitorLogic.SameMonitor("GSM-0001-00000000", "LG HDR 4K", "GSM-0001-00000000", "LG ULTRAFINE"));
+        Assert.False(MonitorLogic.SameMonitor(null, "", null, ""));
+    }
+
+    [Fact]
+    public void Screens_carry_monitor_input_and_shown_and_older_computers_still_parse()
+    {
+        var hello = new CtlHello(true, "windows", new[]
+        {
+            new RoamScreen("a", 0, 0, 1920, 1080) { Name = "DELL P2419H", Monitor = Key, Input = 0x01, Shown = true },
+            new RoamScreen("b", 1920, 0, 1920, 1080) { Name = "Display 2" },
+            new RoamScreen("c", 3840, 0, 1920, 1080) { Name = "LG", Monitor = "GSM-0001-00000000", Input = 0, Shown = null },
+        }, null, true);
+        var wire = hello.ToWire().ToJsonString();
+        using var doc = JsonDocument.Parse(wire);
+        var screens = doc.RootElement.GetProperty("screens");
+        Assert.Equal(Key, screens[0].GetProperty("monitor").GetString());
+        Assert.Equal(1, screens[0].GetProperty("input").GetInt32());
+        Assert.True(screens[0].GetProperty("shown").GetBoolean());
+        Assert.False(screens[1].TryGetProperty("monitor", out _)); // no EDID key: no §18 fields
+        Assert.Equal(JsonValueKind.Null, screens[2].GetProperty("shown").ValueKind);
+        var back = CtlHello.Parse(doc.RootElement).Screens;
+        Assert.Equal((Key, 1, (bool?)true), (back[0].Monitor, back[0].Input, back[0].Shown));
+        Assert.Equal((null, 0, (bool?)null), (back[1].Monitor, back[1].Input, back[1].Shown));
+        Assert.Equal(("GSM-0001-00000000", 0, (bool?)null), (back[2].Monitor, back[2].Input, back[2].Shown));
+        // The Mac sends input with a high byte: only the low byte counts.
+        using var mac = JsonDocument.Parse($$"""{"screens":[{"id":"m","x":0,"y":0,"w":1920,"h":1080,"monitor":"{{Key}}","input":4369,"shown":false}]}""");
+        Assert.Equal((0x11, (bool?)false), (CtlHello.Parse(mac.RootElement).Screens[0].Input, CtlHello.Parse(mac.RootElement).Screens[0].Shown));
+
+        // screensInfo: the same three fields on screens with a key.
+        var info = new DisplayScreen(@"\\.\DISPLAY1", "DELL P2419H", true, 0, 0, 1920, 1080) { Monitor = Key, InputGuess = 1 };
+        var plain = new DisplayScreen(@"\\.\DISPLAY2", "Display 2", false, 1920, 0, 1920, 1080);
+        var json = JsonSerializer.SerializeToElement(PointAim.BuildScreensInfo(new[] { info, plain }, k => k == Key ? (0x11, false) : (0, null))).GetProperty("screens");
+        Assert.Equal(Key, json[0].GetProperty("monitor").GetString());
+        Assert.Equal(0x11, json[0].GetProperty("input").GetInt32());
+        Assert.False(json[0].GetProperty("shown").GetBoolean());
+        Assert.False(json[1].TryGetProperty("monitor", out _));
+        // Without the engine: the connector's guess, shown unknown.
+        var guess = JsonSerializer.SerializeToElement(PointAim.BuildScreensInfo(new[] { info })).GetProperty("screens")[0];
+        Assert.Equal((1, JsonValueKind.Null), (guess.GetProperty("input").GetInt32(), guess.GetProperty("shown").ValueKind));
+    }
+
+    // ---------------- §18.2 learning the inputs and what is shown ----------------
+
+    [Fact]
+    public void Inputs_are_guessed_from_the_connector_and_learned_from_reads()
+    {
+        Assert.Equal(MonitorInputs.Vga1, MonitorInputs.FromOutputTechnology(0));        // HD15
+        Assert.Equal(MonitorInputs.Dvi1, MonitorInputs.FromOutputTechnology(4));
+        Assert.Equal(MonitorInputs.Hdmi1, MonitorInputs.FromOutputTechnology(5));
+        Assert.Equal(MonitorInputs.DisplayPort1, MonitorInputs.FromOutputTechnology(10));
+        Assert.Equal(0, MonitorInputs.FromOutputTechnology(0x80000000));                // the laptop's own panel
+        Assert.Equal(0, MonitorInputs.FromOutputTechnology(11));                        // embedded DisplayPort
+        Assert.Equal(("VGA 1", "HDMI 2", "USB-C", "DisplayPort 1", "Input 21"),
+            (MonitorInputs.Name(1), MonitorInputs.Name(0x12), MonitorInputs.Name(0x1B), MonitorInputs.Name(0x010F), MonitorInputs.Name(0x21)));
+
+        // The value is ours (nobody else uses it): learned, shown.
+        Assert.Equal((0x01, (bool?)true), MonitorLogic.Learn(0x01, 0, 0, new[] { 0x11 }));
+        // Only the low byte counts.
+        Assert.Equal((0x0F, (bool?)true), MonitorLogic.Learn(0x010F, 0x01, 0, Array.Empty<int>()));
+        // Another sharing computer's input: not shown, what we knew stays.
+        Assert.Equal((0x01, (bool?)false), MonitorLogic.Learn(0x11, 0x01, 0, new[] { 0x11 }));
+        // A failed read (or 0): shown unknown, the input kept.
+        Assert.Equal((0x01, (bool?)null), MonitorLogic.Learn(null, 0x01, 0, new[] { 0x11 }));
+        Assert.Equal((0x01, (bool?)null), MonitorLogic.Learn(0, 0x01, 0, new[] { 0x11 }));
+        // The user's choice wins: another value means something else is shown.
+        Assert.Equal((0, (bool?)false), MonitorLogic.Learn(0x12, 0, 0x01, Array.Empty<int>()));
+        Assert.Equal((0x01, (bool?)true), MonitorLogic.Learn(0x01, 0, 0x01, Array.Empty<int>()));
+        // This computer's input: the choice, else what a read taught, else the guess.
+        Assert.Equal(0x12, MonitorLogic.Effective(0x12, 0x11, 0x01));
+        Assert.Equal(0x11, MonitorLogic.Effective(0, 0x11, 0x01));
+        Assert.Equal(0x01, MonitorLogic.Effective(0, 0, 0x01));
+    }
+
+    [Fact]
+    public void Every_computer_computes_the_same_computer_shown()
+    {
+        const long now = 1_800_000_000_000;
+        MonitorReport R(string c, bool? shown) => new(c, 1, shown);
+        // The one that says shown:true (a computer that can't read, whose peer reads true, isn't shown).
+        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, true) }, null, now));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, false) }, null, now));
+        // Two say true: the newest switch's target, else the lower id (UTF-8 bytes: "H…" < "O…").
+        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, new MonitorSwitch(Key, Pc, now - 5_000), now));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, now));
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, new MonitorSwitch(Key, "Elsewhere", now), now));
+        // Nobody: the newest switch within 10 minutes, else unknown.
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, new MonitorSwitch(Key, Mac, now - 9 * 60_000), now));
+        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, new MonitorSwitch(Key, Mac, now - 11 * 60_000), now));
+        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, null) }, null, now));
+        // Order of the reports doesn't matter.
+        Assert.Equal(MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, now), MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, null, now));
+
+        // The next computer a switch goes to: after the one shown in id order; unknown → the first that isn't me.
+        Assert.Equal(Pc, MonitorLogic.Next(new[] { Pc, Mac }, Mac, Pc));
+        Assert.Equal(Mac, MonitorLogic.Next(new[] { Pc, Mac }, Pc, Pc));
+        Assert.Equal(Mac, MonitorLogic.Next(new[] { Pc, Mac }, null, Pc));
+        Assert.Equal(Pc, MonitorLogic.Next(new[] { Pc, Mac }, null, Mac));
+        Assert.Null(MonitorLogic.Next(new[] { Pc }, null, Pc));
+    }
+
+    [Fact]
+    public void MonitorSwitch_wire_and_the_write_limit()
+    {
+        var sw = new MonitorSwitch(Key, Mac, 1_800_000_000_123);
+        using var doc = JsonDocument.Parse(sw.ToWire().ToJsonString());
+        Assert.Equal(Key, doc.RootElement.GetProperty("monitor").GetString());
+        Assert.Equal(Mac, doc.RootElement.GetProperty("to").GetString());
+        Assert.Equal(1_800_000_000_123, doc.RootElement.GetProperty("at").GetInt64());
+        Assert.Equal(sw, MonitorSwitch.Parse(doc.RootElement));
+        using var bad = JsonDocument.Parse("""{"monitor":"","to":"x","at":1}""");
+        Assert.Null(MonitorSwitch.Parse(bad.RootElement));
+        Assert.True(sw.IsNewerThan(null));
+        Assert.False(sw.IsNewerThan(sw with { At = sw.At + 1 }));
+
+        var limit = new MonitorWriteLimiter();
+        var t = new DateTime(2026, 12, 21, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(TimeSpan.Zero, limit.Wait(Key, t));
+        limit.Wrote(Key, t);
+        Assert.Equal(TimeSpan.FromMilliseconds(400), limit.Wait(Key, t.AddMilliseconds(100)));
+        Assert.Equal(TimeSpan.Zero, limit.Wait("other", t.AddMilliseconds(100)));
+        Assert.Equal(TimeSpan.Zero, limit.Wait(Key, t.AddMilliseconds(500)));
+    }
+
+    [Fact]
+    public void Ctrl_Alt_Shift_M_on_this_pc_s_keyboard_switches_the_monitor_and_the_m_is_eaten()
+    {
+        var hot = new RoamHotkeyDetector();
+        Assert.Equal(RoamHotkeyResult.Pass, hot.Feed(RoamHotkeyDetector.M, true)); // a plain M types
+        hot.Feed(RoamHotkeyDetector.M, false);
+        hot.Feed(RoamKeys.LeftCtrl, true);
+        hot.Feed(RoamKeys.LeftAlt, true);
+        hot.Feed(RoamKeys.RightShift, true);
+        Assert.Equal(new RoamHotkeyResult(RoamHotkey.MonitorSwitch, true), hot.Feed(RoamHotkeyDetector.M, true));
+        Assert.Equal(new RoamHotkeyResult(RoamHotkey.None, true), hot.Feed(RoamHotkeyDetector.M, true)); // its repeat
+        Assert.Equal(new RoamHotkeyResult(RoamHotkey.None, true), hot.Feed(RoamHotkeyDetector.M, false)); // its release
+        Assert.Equal(RoamHotkeyResult.Pass, hot.Feed(RoamKeys.LeftCtrl, false));
+    }
+
+    // ---------------- §18.4 glue ----------------
+
+    [Fact]
+    public void The_two_copies_are_glued_the_higher_id_moves()
+    {
+        var pc = new RoomComputer(Pc, Pc, "windows", new[] { RoomScreenSpec.From(PcDell) }, IsSelf: true);
+        var mac = new RoomComputer(Mac, Mac, "mac", new[] { RoomScreenSpec.From(MacPanel), RoomScreenSpec.From(MacDell) });
+        var groups = new[] { new RoomGroup(Mac, 0, -196), new RoomGroup(Pc, 900, -500) };
+        var glued = RoomGeometry.Glue(new[] { pc, mac }, groups, new[] { new[] { (Pc, PcDell.Id), (Mac, MacDell.Id) } });
+        Assert.Equal(new RoomGroup(Mac, 0, -196), glued.First(g => g.Computer == Mac)); // the lower id stays
+        var map = RoomGeometry.Build(new[] { pc, mac }, glued);
+        var a = map.Find(Pc, PcDell.Id)!.Mm;
+        var b = map.Find(Mac, MacDell.Id)!.Mm;
+        Assert.Equal(Mm(b), Mm(a));
+        Assert.Equal(302, a.X, 6); // right of the MacBook (1512 points × 302/1512 mm)
+        // Nothing to glue: the same list comes back.
+        Assert.Same(groups, RoomGeometry.Glue(new[] { pc, mac }, groups, Array.Empty<IReadOnlyList<(string, string)>>()));
+        Assert.Equal(new[] { "B", "C" }, RoomGeometry.GluedTo("A", new[] { new[] { "A", "B" }, new[] { "B", "C" }, new[] { "D", "E" } }).OrderBy(x => x));
+    }
+
+    // ---------------- the cursor on a dark screen (controller) ----------------
+
+    [Fact]
+    public void A_cursor_on_a_dark_screen_crosses_into_the_computer_the_monitor_shows()
+    {
+        var h = new RecordingHost();
+        var c = new RoamController(h);
+        c.SetDisplays(new[] { PcDell });
+        var macDellDips = new RoamRect(1512, 0, 1920, 1080);
+        c.SetNeighbors(new[] { new RoamNeighbor(Mac, Mac, RoamSide.Left, new[] { new RoamRect(0, 0, 1512, 982), macDellDips }, "mac", true) });
+        // Not dark: nothing happens mid-screen.
+        c.Handle(RoamInput.Pointer(480, 270, false));
+        Assert.Equal(RoamMode.Home, c.Mode);
+        // Dark (the monitor shows the Mac): the same point of the monitor, on the Mac.
+        c.SetDark(new[] { new RoamDarkScreen(PcDell.Id, Mac, macDellDips) });
+        Assert.True(c.AllDark);
+        c.Handle(RoamInput.Pointer(480, 270, true)); // never while a button is held
+        Assert.Equal(RoamMode.Home, c.Mode);
+        c.Handle(RoamInput.Pointer(480, 270, false));
+        Assert.Equal(RoamMode.Away, c.Mode);
+        Assert.Equal((1512 + 480.0, 270.0), (h.Entered!.Value.X, h.Entered.Value.Y));
+        // Released (the Mac's own mouse moved): home where it was; it crosses again only when this PC's mouse moves.
+        c.Released(Mac);
+        Assert.Equal(RoamMode.Home, c.Mode);
+        Assert.Equal((480.0, 270.0), h.Uncaptured);
+        // The keyboard while every screen is dark: across at the cursor's point.
+        Assert.True(c.CrossFromDark());
+        Assert.Equal(RoamMode.Away, c.Mode);
+        Assert.False(c.CrossFromDark()); // already there
+        // "The cursor goes with it": a jump home to the centre of the monitor.
+        c.JumpTo(null, 960, 540);
+        Assert.Equal(RoamMode.Home, c.Mode);
+        Assert.Equal((960.0, 540.0), h.Uncaptured);
+    }
+
+    // ---------------- over the peer link ----------------
+
+    sealed class SharedDesk : IAsyncDisposable
+    {
+        public required TestHost Pc, Mac;
+        public required FakeRoamPlatform PcInput, MacInput;
+        public required FakeMonitorControl PcDdc, MacDdc;
+        public required FakeMonitorWire Wire;
+        public async ValueTask DisposeAsync()
+        {
+            await Pc.DisposeAsync();
+            await Mac.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// "Office PC" whose only screen is the Dell (on VGA), and "Haitham’s MacBook" (a second core playing the Mac) with its panel and the
+    /// same Dell; the monitor shows the PC. The Mac can't read the monitor while it shows the PC (like many monitors).
+    /// </summary>
+    static async Task<SharedDesk> SharedDeskAsync(int input = MonitorInputs.Vga1, bool macReads = false)
+    {
+        var wire = new FakeMonitorWire(input);
+        var pcDdc = new FakeMonitorControl(wire, "pc", Key);
+        var macDdc = new FakeMonitorControl(wire, "mac", Key) { CanRead = macReads };
+        var pcIn = new FakeRoamPlatform();
+        var macIn = new FakeRoamPlatform { Platform = "mac" };
+        var pc = new TestHost(name: Pc, space: RoamTests.FastSpace(), roam: new RoamOptions { Platform = () => pcIn, Monitors = () => pcDdc });
+        var mac = new TestHost(name: Mac, space: RoamTests.FastSpace(), roam: new RoamOptions { Platform = () => macIn, Monitors = () => macDdc });
+        pc.Core.SpaceEngine.SetSpaceKey(RoamTests.SpaceKey);
+        mac.Core.SpaceEngine.SetSpaceKey(RoamTests.SpaceKey);
+        pc.Core.SpaceEngine.RememberPeer(Mac, Mac, "mac", new[] { "127.0.0.1" }, mac.Core.Link.Port);
+        mac.Core.SpaceEngine.RememberPeer(Pc, Pc, "windows", new[] { "127.0.0.1" }, pc.Core.Link.Port);
+        pc.Core.Roam.SetDisplays(new[] { PcDell });
+        mac.Core.Roam.SetDisplays(new[] { MacPanel, MacDell });
+        Assert.True(await Eventually.TrueAsync(() => pc.Core.Roam.InRoom(Mac) && mac.Core.Roam.InRoom(Pc), TimeSpan.FromSeconds(10)));
+        return new SharedDesk { Pc = pc, Mac = mac, PcInput = pcIn, MacInput = macIn, PcDdc = pcDdc, MacDdc = macDdc, Wire = wire };
+    }
+
+    static (double, double, double, double) Mm(RoamRect r) => (Math.Round(r.X, 6), Math.Round(r.Y, 6), Math.Round(r.W, 6), Math.Round(r.H, 6));
+
+    static SharedMonitorState? Shared(TestHost h) => h.Core.Roam.SharedMonitors.FirstOrDefault();
+
+    [Fact]
+    public async Task Both_computers_find_the_shared_monitor_learn_what_it_shows_and_glue_the_room()
+    {
+        await using var d = await SharedDeskAsync();
+        // The PC reads VGA 1 (its own input): shown. The Mac can't read: it says null, so the PC is shown — on both.
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        var s = Shared(d.Pc)!;
+        Assert.Equal(("DELL P2419H", Key), (s.Name, s.Key));
+        Assert.Equal(Mac, s.Next);
+        Assert.Equal("Showing this PC · VGA 1", s.Status);
+        Assert.Equal($"Choose which input {Mac} uses", s.Hint); // the Mac reports no input yet
+        Assert.Equal((MonitorInputs.Vga1, (bool?)true), d.Pc.Core.Roam.MonitorState(Key));
+        Assert.Equal($"Showing {Pc} · VGA 1", Shared(d.Mac)!.Status);
+
+        // Glued: the PC's copy sits exactly on the Mac's copy (the higher id, "Office PC", moved).
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.RoomLayout is { } a && d.Mac.Core.Roam.RoomLayout is { } b && a.SamePlaces(b)));
+        var map = d.Pc.Core.Roam.Room.Map;
+        Assert.Equal(Mm(map.Find(Mac, MacDell.Id)!.Mm), Mm(map.Find(Pc, PcDell.Id)!.Mm));
+
+        // The Mac's copy is dark: left out of the PC's portals; the MacBook's right edge leads straight onto the PC's Dell.
+        var live = d.Pc.Core.Roam.ActiveRoom;
+        Assert.Null(live.Find(Mac, MacDell.Id));
+        Assert.NotNull(live.Find(Pc, PcDell.Id));
+        Assert.Contains(live.Portals, p => p.FromComputer == Pc && p.Side == RoamSide.Left && p.ToScreen == MacPanel.Id);
+        Assert.True(await Eventually.TrueAsync(() => d.Mac.Core.Roam.ActiveRoom.Find(Mac, MacDell.Id) is null));
+        // On the PC its own screen isn't dark: moving mid-screen stays here.
+        d.PcInput.Raise(RoamInput.Pointer(960, 540, false));
+        Assert.Equal(RoamMode.Home, d.Pc.Core.Roam.Mode);
+    }
+
+    [Fact]
+    public async Task Unknown_behaves_as_before_nothing_is_dark()
+    {
+        // Nobody can read and nobody switched: unknown.
+        await using var d = await SharedDeskAsync();
+        d.PcDdc.CanRead = false;
+        d.Pc.Core.Roam.RefreshMonitors();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows is null && Shared(d.Mac)?.Shows is null));
+        Assert.Equal("Can't tell which computer it shows", Shared(d.Pc)!.Status);
+        var live = d.Pc.Core.Roam.ActiveRoom;
+        Assert.NotNull(live.Find(Mac, MacDell.Id));
+        Assert.NotNull(live.Find(Pc, PcDell.Id));
+        d.PcInput.Raise(RoamInput.Pointer(960, 540, false));
+        Assert.Equal(RoamMode.Home, d.Pc.Core.Roam.Mode);
+    }
+
+    [Fact]
+    public async Task A_switch_writes_the_input_on_every_computer_and_the_cursor_goes_with_it()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        // The Mac's input isn't known: the user picks it in the Room ("Haitham’s MacBook uses: HDMI 1").
+        d.Pc.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        Assert.Null(Shared(d.Pc)!.Hint);
+        var changed = 0;
+        d.Pc.Core.Roam.MonitorStateChanged += () => Interlocked.Increment(ref changed);
+
+        // "Show Haitham’s MacBook" on the PC: it writes HDMI 1 itself and tells the Mac (which can't, not knowing its own input).
+        d.Pc.Core.Roam.SwitchMonitor(Key, Mac);
+        Assert.Equal(Mac, Shared(d.Pc)!.Shows); // at once, no waiting for a read
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 1));
+        Assert.Equal(("pc", MonitorInputs.Hdmi1), (d.Wire.Writes[0].Who, d.Wire.Writes[0].Value));
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Mac)?.Shows == Mac));
+        Assert.Equal((MonitorInputs.Vga1, (bool?)false), d.Pc.Core.Roam.MonitorState(Key));
+        Assert.True(changed > 0);
+        // The cursor went with it: to the centre of the Dell on the Mac (1512 + 960, 540 points × 2).
+        Assert.Equal(RoamMode.Away, d.Pc.Core.Roam.Mode);
+        Assert.True(await Eventually.TrueAsync(() => d.Mac.Core.Roam.ControlledById == Pc && d.MacInput.Moves.Count > 0));
+        Assert.Equal((2 * 2472.0, 2 * 540.0), d.MacInput.Moves[0]);
+        // The confirming read 2 s later: HDMI 1 is the Mac's, so this PC still isn't shown.
+        await Task.Delay(2300);
+        Assert.True(d.PcDdc.Reads >= 2);
+        Assert.Equal(Mac, Shared(d.Pc)!.Shows);
+
+        // The Mac learns its own input (its picker), then Ctrl+Alt+Shift+M on the PC's keyboard switches back: both write VGA 1
+        // (at most once per 500 ms each) and the cursor comes home to the centre of the monitor.
+        d.Mac.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)!.Copy(Mac)!.Input == MonitorInputs.Hdmi1));
+        d.PcInput.Raise(RoamInput.Hot(RoamHotkey.MonitorSwitch));
+        Assert.Equal(Pc, Shared(d.Pc)!.Shows);
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.Mode == RoamMode.Home && d.Mac.Core.Roam.ControlledById is null));
+        Assert.Equal((960.0, 540.0), d.PcInput.Unparked);
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 3));
+        var writes = d.Wire.Writes;
+        Assert.Contains(writes.Skip(1), w => w.Who == "pc" && w.Value == MonitorInputs.Vga1);
+        Assert.Contains(writes.Skip(1), w => w.Who == "mac" && w.Value == MonitorInputs.Vga1);
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Mac)?.Shows == Pc));
+        Assert.Equal(MonitorInputs.Vga1, d.Wire.Input);
+    }
+
+    [Fact]
+    public async Task The_pc_s_mouse_and_keyboard_go_where_the_monitor_shows_and_a_jump_home_switches_it_back()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        // The user switches it on the Mac (its own input chosen there): both write HDMI 1; the PC's only screen is dark now.
+        d.Mac.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        d.Mac.Core.Roam.SwitchMonitor(Key, Mac);
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Mac));
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 2));
+        Assert.All(d.Wire.Writes, w => Assert.Equal(MonitorInputs.Hdmi1, w.Value));
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.StatusFor(Mac)!.Status.StartsWith("The monitor shows")));
+        Assert.Null(d.Pc.Core.Roam.ActiveRoom.Find(Pc, PcDell.Id)); // left out of the portals
+        Assert.Equal(RoamMode.Home, d.Pc.Core.Roam.Mode);
+
+        // This PC's own mouse moves: it crosses at once onto the Mac, at the same point of the Dell (1512 + 480, 270 points × 2).
+        d.PcInput.Raise(RoamInput.Pointer(480, 270, false));
+        Assert.Equal(RoamMode.Away, d.Pc.Core.Roam.Mode);
+        Assert.True(await Eventually.TrueAsync(() => d.Mac.Core.Roam.ControlledById == Pc && d.MacInput.Moves.Count > 0));
+        Assert.Equal((2 * 1992.0, 2 * 270.0), d.MacInput.Moves[0]);
+        // The Mac's own mouse takes it back; then this PC's keyboard is used — it crosses again (every screen here is dark).
+        d.MacInput.Raise(RoamInput.Physical());
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.Mode == RoamMode.Home));
+        d.PcInput.Raise(RoamInput.Physical());
+        Assert.Equal(RoamMode.Away, d.Pc.Core.Roam.Mode);
+
+        // A jump home (Ctrl+Alt+Shift+→ towards the PC's group) arrives on a computer with no screen shown: the monitor follows.
+        Assert.True(await Eventually.TrueAsync(() => d.Mac.Core.Roam.ControlledById == Pc));
+        d.PcInput.Raise(RoamInput.Hot(RoamHotkey.JumpRight));
+        Assert.Equal(RoamMode.Home, d.Pc.Core.Roam.Mode);
+        Assert.Equal(Pc, Shared(d.Pc)!.Shows);
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Any(w => w.Value == MonitorInputs.Vga1)));
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Mac)?.Shows == Pc));
+
+        // Off: a jump to the dark computer no longer switches it.
+        d.Pc.Core.Roam.SetMonitorFollows(false);
+        Assert.False(d.Pc.Core.Roam.Options.MonitorFollows);
+    }
+}

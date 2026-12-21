@@ -117,6 +117,10 @@ public sealed record RoamDisplay(string Id, RoamRect Pixels, double Scale, bool 
     public double MmW { get; init; }
     public double MmH { get; init; }
     public bool BuiltIn { get; init; }
+    /// <summary>§18.1: the monitor's EDID key (external screens with an EDID), else null.</summary>
+    public string? Monitor { get; init; }
+    /// <summary>§18.2: the DDC/CI input guessed from the connector (0 = unknown).</summary>
+    public int InputGuess { get; init; }
     public double SafeScale => Scale > 0 ? Scale : 1;
     public RoamRect Dips => new(Pixels.X / SafeScale, Pixels.Y / SafeScale, Pixels.W / SafeScale, Pixels.H / SafeScale);
 }
@@ -131,6 +135,10 @@ public sealed record RoamScreen(string Id, double X, double Y, double W, double 
     public int PxW { get; init; }
     public int PxH { get; init; }
     public double Scale { get; init; } = 1;
+    /// <summary>§18.1: the monitor's EDID key, <c>input</c> (DDC/CI VCP 0x60 value, 0 = unknown) and <c>shown</c> (null = can't tell).</summary>
+    public string? Monitor { get; init; }
+    public int Input { get; init; }
+    public bool? Shown { get; init; }
 
     public RoamRect Rect => new(X, Y, W, H);
 }

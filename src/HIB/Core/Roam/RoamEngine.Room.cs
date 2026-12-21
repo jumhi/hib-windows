@@ -11,16 +11,22 @@ using HIB.Core.Space;
 
 namespace HIB.Core.Roam;
 
-/// <summary>What the Room view draws: every computer with screens (this one first), where each group is, and this computer's id.</summary>
+/// <summary>
+/// What the Room view draws: every computer with screens (this one first), where each group is, and this computer's id. §18.4: the
+/// shared monitors (drawn once, glued, the dark copies left out of portals).
+/// </summary>
 public sealed record RoomSnapshot(IReadOnlyList<RoomComputer> Computers, IReadOnlyList<RoomGroup> Groups, RoomLayout? Layout, string Self)
 {
     public RoomMap Map => RoomGeometry.Build(Computers, Groups);
+    public IReadOnlyList<SharedMonitorState> Monitors { get; init; } = Array.Empty<SharedMonitorState>();
 }
 
 public sealed partial class RoamEngine
 {
     readonly RoomStore _roomStore;
     RoomMap _roomMap = RoomMap.Empty;
+    /// <summary>The room without its dark screens (§18.4): what portals and "is it next to this PC" use.</summary>
+    RoomMap _roomLive = RoomMap.Empty;
     IReadOnlyList<RoomGroup> _roomGroups = Array.Empty<RoomGroup>();
     IReadOnlyList<RoomGroup>? _roomUndo;
 
@@ -34,7 +40,7 @@ public sealed partial class RoamEngine
     public RoomLayout? RoomLayout { get { lock (_gate) return OutgoingRoom(); } }
 
     /// <summary>Every computer with screens and where the room places them.</summary>
-    public RoomSnapshot Room { get { lock (_gate) return new RoomSnapshot(Computers(), _roomGroups, OutgoingRoom(), Own); } }
+    public RoomSnapshot Room { get { lock (_gate) return new RoomSnapshot(Computers(), _roomGroups, OutgoingRoom(), Own) { Monitors = _monitorGroups }; } }
 
     /// <summary>True when Roam reaches this computer through the room's portals.</summary>
     public bool InRoom(string peerId) { lock (_gate) return PeerFor(peerId) is { } p && UsesRoom(p); }
@@ -99,9 +105,12 @@ public sealed partial class RoamEngine
         var computers = Computers();
         var stored = _roomStore.Layout;
         var groups = RoomGeometry.AutoPlace(computers, Own, stored?.Groups ?? (IReadOnlyList<RoomGroup>)Array.Empty<RoomGroup>(), RoomSideOf);
+        // §18.4: the copies of a shared monitor are one physical screen — the higher id's group sits so its copy is on the other's.
+        groups = RoomGeometry.Glue(computers, groups, GlueSets());
         var changed = !SameGroups(groups, _roomGroups);
         _roomGroups = groups;
         _roomMap = RoomGeometry.Build(computers, groups);
+        _roomLive = new RoomMap(_roomMap.Screens.Where(x => !IsDarkScreen(x.Computer, x.Id)));
         foreach (var p in _peers.Values) SendRoom(p);
         if (changed) After(() => RoomChanged?.Invoke());
         // The first time a computer that speaks the room joins it, "Arrange your desk" opens by itself.
@@ -167,6 +176,8 @@ public sealed partial class RoamEngine
     /// <summary>§10.2 learning: the other computer's group moves so it touches this PC's group on the pushed side, centred on it.</summary>
     bool LearnInRoom(RoamSide side, RoamNeighbor peer)
     {
+        // §18.4: a computer glued to this PC by a shared monitor stays where the monitor is.
+        if (_monitorGroups.Any(g => g.HasSelf && g.Copy(peer.PeerId) is not null)) return true;
         var c = Computers().FirstOrDefault(x => SpaceIds.Same(x.Id, peer.PeerId));
         var mine = _roomMap.BoundsOf(Own);
         if (c is null || mine.IsEmpty) return false;

@@ -445,7 +445,8 @@ public sealed unsafe partial class WindowsRoamPlatform : IRoamPlatform
         }
         if (down) _keysDown.Add(vk);
         else _keysDown.Remove(vk);
-        if (mode == RoamInputMode.Controlled) Emit(RoamInput.Physical());
+        // §9.1 someone typed here while driven; §18.4 someone typed here while every screen of this PC is dark.
+        if (mode == RoamInputMode.Controlled || (mode == RoamInputMode.Watch && down)) Emit(RoamInput.Physical());
         return false;
     }
 

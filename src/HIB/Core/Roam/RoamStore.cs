@@ -31,6 +31,8 @@ public sealed record RoamOptionsSettings
     public bool GameMode { get; init; } = true;
     /// <summary>SPACE.md §12.5 lock together (default on).</summary>
     public bool LockTogether { get; init; } = true;
+    /// <summary>SPACE.md §18.3 "Switch the monitor when I move to a computer with no screen" (default on).</summary>
+    public bool MonitorFollows { get; init; } = true;
 }
 
 public sealed class RoamStore
@@ -40,6 +42,8 @@ public sealed class RoamStore
         public Dictionary<string, RoamPairSettings> Peers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<ScreenAim> Layout { get; set; } = new();
         public RoamOptionsSettings Options { get; set; } = new();
+        /// <summary>SPACE.md §18.2: the user's input choice per computer + monitor ("&lt;computer&gt;|&lt;monitor key&gt;" → VCP 0x60 value).</summary>
+        public Dictionary<string, int> MonitorInputs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     static readonly JsonSerializerOptions Json = new()
@@ -53,6 +57,7 @@ public sealed class RoamStore
     readonly Dictionary<string, RoamPairSettings> _peers = new(StringComparer.OrdinalIgnoreCase);
     List<ScreenAim> _layout = new();
     RoamOptionsSettings _options = new();
+    readonly Dictionary<string, int> _monitorInputs = new(StringComparer.OrdinalIgnoreCase);
 
     public RoamStore(string dataDir)
     {
@@ -64,6 +69,7 @@ public sealed class RoamStore
                 foreach (var (k, v) in model.Peers) _peers[k] = v;
                 _layout = model.Layout.Where(a => !string.IsNullOrWhiteSpace(a.Computer)).ToList();
                 _options = model.Options ?? new RoamOptionsSettings();
+                foreach (var (k, v) in model.MonitorInputs ?? new()) if (v > 0) _monitorInputs[k] = v;
             }
         }
         catch { /* start fresh */ }
@@ -98,6 +104,29 @@ public sealed class RoamStore
         Save();
     }
 
+    static string MonitorKey(string computer, string monitor) => computer + "|" + monitor;
+
+    /// <summary>SPACE.md §18.2: the input the user chose for <paramref name="computer"/> on <paramref name="monitor"/> (0 = none).</summary>
+    public int MonitorInput(string computer, string monitor)
+    {
+        lock (_gate) return _monitorInputs.TryGetValue(MonitorKey(computer, monitor), out var v) ? v : 0;
+    }
+
+    /// <summary>Stores (or clears, 0) the user's input choice; true when it changed.</summary>
+    public bool SetMonitorInput(string computer, string monitor, int value)
+    {
+        lock (_gate)
+        {
+            var k = MonitorKey(computer, monitor);
+            var had = _monitorInputs.TryGetValue(k, out var old) ? old : 0;
+            if (had == value) return false;
+            if (value > 0) _monitorInputs[k] = value;
+            else _monitorInputs.Remove(k);
+        }
+        Save();
+        return true;
+    }
+
     /// <summary>Stores a new screenLayout; true when it differs from the saved one (a new Point setup).</summary>
     public bool SetLayout(IReadOnlyList<ScreenAim> layout)
     {
@@ -123,7 +152,8 @@ public sealed class RoamStore
     void Save()
     {
         FileModel model;
-        lock (_gate) model = new FileModel { Peers = new Dictionary<string, RoamPairSettings>(_peers, StringComparer.OrdinalIgnoreCase), Layout = _layout.ToList(), Options = _options };
+        lock (_gate) model = new FileModel { Peers = new Dictionary<string, RoamPairSettings>(_peers, StringComparer.OrdinalIgnoreCase), Layout = _layout.ToList(), Options = _options,
+            MonitorInputs = new Dictionary<string, int>(_monitorInputs, StringComparer.OrdinalIgnoreCase) };
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

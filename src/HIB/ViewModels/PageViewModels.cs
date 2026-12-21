@@ -533,7 +533,19 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    public const string RoamHotkeysText = "Scroll Lock or Ctrl+Alt+Shift+L keeps the mouse on the computer it's on. Ctrl+Alt+Shift+arrows jump to the computer on that side.";
+    /// <summary>SPACE.md §18.3 "Switch the monitor when I move to a computer with no screen" (default on).</summary>
+    public bool RoamMonitorFollows
+    {
+        get => _app.Core.Roam.Options.MonitorFollows;
+        set
+        {
+            if (value == RoamMonitorFollows) return;
+            _app.Core.Roam.SetMonitorFollows(value);
+            OnPropertyChanged();
+        }
+    }
+
+    public const string RoamHotkeysText = "Scroll Lock or Ctrl+Alt+Shift+L keeps the mouse on the computer it's on. Ctrl+Alt+Shift+arrows jump to the computer on that side. Ctrl+Alt+Shift+M switches a shared monitor.";
 
     // ---- install (Windows): an unzipped copy offers to install itself; the installed copy can uninstall ----
     public bool OfferInstall { get; }

@@ -4,6 +4,8 @@
 // desk line, glowing cyan segments where two computers touch (where the mouse crosses) and a label under
 // each group ("This PC" badge; amber "Not connected to anything"). Drag a display or a label to move
 // that computer's group; it snaps within 40 mm; the scale holds still while dragging and refits after.
+// One monitor, two computers (SPACE.md §18.4): a shared monitor is drawn once (the copy of the computer it shows), with a chip
+// under it — "Shows: <computer>" and ⇄ to switch it, the menu with "Show …" and the input picker; "It shows: A | B" when unknown.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -61,6 +63,7 @@ public sealed class RoomCanvas : Control
     Fit _fit = new(1, 0, 0);
     readonly List<(string Key, string Computer, Rect Rect)> _screenHits = new();
     readonly List<Label> _labels = new();
+    readonly List<(Rect Rect, string Monitor, string? To, bool Menu)> _chipHits = new();
     string? _pressId;
     Point _pressAt;
     (double X, double Y) _dragStart;
@@ -90,6 +93,8 @@ public sealed class RoomCanvas : Control
     public IReadOnlyList<Label> Labels => _labels;
     /// <summary>Where each display was drawn in the last frame (tests).</summary>
     public IReadOnlyList<(string Key, string Computer, Rect Rect)> ScreenRects => _screenHits;
+    /// <summary>The shared monitors' chips of the last frame: each part (a computer to switch to, or the menu) (tests).</summary>
+    public IReadOnlyList<(Rect Rect, string Monitor, string? To, bool Menu)> Chips => _chipHits;
 
     public static double DeskY(RoomMap world)
         => world.Screens.Count == 0 ? 0 : world.Screens.Max(s => s.Mm.Bottom + (s.Spec.BuiltIn ? LaptopBase : StandMin));
@@ -112,10 +117,12 @@ public sealed class RoomCanvas : Control
         if (size.Width <= 0 || size.Height <= 0) return;
         _screenHits.Clear();
         _labels.Clear();
+        _chipHits.Clear();
         var editor = _editor;
         if (editor is null) return;
         var world = editor.World;
-        var lonely = world.Lonely();
+        var live = editor.LiveWorld; // §18.4 without the dark copies: where the mouse really crosses
+        var lonely = live.Lonely().Where(id => editor.GluedTo(id).Count == 0).ToList();
         var side = editor.Phones.Count > 0 ? PhonesWidth : 0;
         var area = new Rect(44, 58, Math.Max(10, size.Width - 88 - side), Math.Max(10, size.Height - 58 - 92));
         var fit = _frozen ?? Fit.Make(ContentBounds(world), area);
@@ -123,16 +130,20 @@ public sealed class RoomCanvas : Control
         var deskY = world.Screens.Count == 0 ? size.Height * 0.7 : fit.P(0, DeskY(world)).Y;
 
         DrawDesk(ctx, size, deskY, world.Computers.Select(c => fit.R(world.BoundsOf(c))).ToList());
-        foreach (var s in world.Screens) DrawSupport(ctx, s, fit, deskY);
+        foreach (var s in world.Screens)
+            if (!editor.IsHidden(s.Computer, s.Id)) DrawSupport(ctx, s, fit, deskY);
         foreach (var s in world.Screens)
         {
+            if (editor.IsHidden(s.Computer, s.Id)) continue; // §18.4: a shared monitor is drawn once
             var r = fit.R(s.Mm);
             var lifted = editor.Dragging is { } d && SpaceIds.Same(d, s.Computer);
             var hovered = editor.Hovered == Key(s);
             DrawDisplay(ctx, s, r, hovered || lifted, lifted);
             _screenHits.Add((Key(s), s.Computer, r));
         }
-        foreach (var p in world.Segments()) DrawPortal(ctx, p, fit);
+        foreach (var p in live.Segments()) DrawPortal(ctx, p, fit);
+        foreach (var m in editor.Monitors)
+            if (world.Find(m.Drawn.Computer, m.Drawn.Screen) is { } drawn) DrawChip(ctx, editor, m, fit.R(drawn.Mm));
         foreach (var l in LayOut(editor, world, fit, deskY, lonely, size))
         {
             _labels.Add(l);
@@ -347,6 +358,96 @@ public sealed class RoomCanvas : Control
             new RoundedRect(Bar(3.5, 0), 1.75), new BoxShadows(new BoxShadow { Blur = 12, Color = FlickTheme.A(FlickTheme.Cyan, 0.95) }));
     }
 
+    // ---------------- the shared monitor's chip (§18.4) ----------------
+
+    static string Who(RoomEditor editor, SharedCopy c) => c.Name.Length > 0 ? c.Name : c.Computer;
+
+    /// <summary>
+    /// Under the shared monitor: "Shows: &lt;computer&gt;" (its menu: Show …, the input picker) and ⇄ to switch it to the next computer; with
+    /// the computer shown unknown, "It shows:" and one button per computer to say (or make) it so.
+    /// </summary>
+    void DrawChip(DrawingContext ctx, RoomEditor editor, SharedMonitorState m, Rect screen)
+    {
+        const double h = 24, pad = 10;
+        var white = FlickTheme.Solid(Colors.White, 0.92);
+        var cyan = FlickTheme.Solid(FlickTheme.Cyan);
+        var parts = new List<(FormattedText Text, string? To, bool Menu, bool On)>();
+        if (m.Shows is { } shows && m.Copy(shows) is { } shown)
+        {
+            parts.Add((Text($"Shows: {Who(editor, shown)}", 11.5, Semi, white), null, true, false));
+            if (m.Next is { } next) parts.Add((Text("⇄", 13, Bold, cyan), next, false, false));
+        }
+        else
+        {
+            parts.Add((Text("It shows:", 11.5, Semi, FlickTheme.Solid(Colors.White, 0.6)), null, true, false));
+            foreach (var c in m.Copies) parts.Add((Text(Who(editor, c), 11.5, Semi, cyan), c.Computer, false, false));
+        }
+        var width = parts.Sum(p => p.Text.Width + pad * 2);
+        var top = screen.Bottom + 8;
+        var chip = new Rect(screen.Center.X - width / 2, top, width, h);
+        ctx.DrawRectangle(FlickTheme.Solid(FlickTheme.Midnight, 0.92), new Pen(FlickTheme.Solid(FlickTheme.Cyan, 0.45), 0.8),
+            new RoundedRect(chip, h / 2), new BoxShadows(new BoxShadow { Blur = 12, Color = FlickTheme.A(FlickTheme.Cyan, 0.25) }));
+        var x = chip.X;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var (text, to, menu, _) = parts[i];
+            var part = new Rect(x, top, text.Width + pad * 2, h);
+            if (i > 0) ctx.FillRectangle(FlickTheme.Solid(Colors.White, 0.14), new Rect(x, top + 5, 0.8, h - 10));
+            ctx.DrawText(text, new Point(x + pad, top + (h - text.Height) / 2));
+            _chipHits.Add((part, m.Key, to, menu));
+            x += part.Width;
+        }
+    }
+
+    /// <summary>The chip's menu: show each computer, and which input each computer uses on this monitor.</summary>
+    ContextMenu ChipMenu(RoomEditor editor, SharedMonitorState m)
+    {
+        var items = new List<object>();
+        foreach (var c in m.Copies)
+        {
+            var show = new MenuItem { Header = $"Show {Who(editor, c)}", IsEnabled = !(m.Shows is { } s && SpaceIds.Same(s, c.Computer)) };
+            var to = c.Computer;
+            show.Click += (_, _) => editor.Switch(m.Key, to);
+            items.Add(show);
+        }
+        items.Add(new Separator());
+        foreach (var c in m.Copies)
+        {
+            var who = c.IsSelf ? "This PC" : Who(editor, c);
+            var picker = new MenuItem { Header = $"{who} uses: {(c.Input > 0 ? MonitorInputs.Name(c.Input) : "?")}" };
+            var sub = new List<object>();
+            foreach (var v in MonitorInputs.Common)
+            {
+                var value = v;
+                var computer = c.Computer;
+                var item = new MenuItem { Header = (c.Input == v ? "✓ " : "    ") + MonitorInputs.Name(v) };
+                item.Click += (_, _) => editor.SetInput(m.Key, computer, value);
+                sub.Add(item);
+            }
+            picker.ItemsSource = sub;
+            items.Add(picker);
+        }
+        return new ContextMenu { ItemsSource = items };
+    }
+
+    /// <summary>A press on a chip part: switch, or open its menu (tests call it with the part's centre).</summary>
+    public bool PressChip(Point p)
+    {
+        if (_editor is not { } editor) return false;
+        foreach (var (rect, monitor, to, menu) in _chipHits)
+        {
+            if (!rect.Contains(p)) continue;
+            if (to is not null) editor.Switch(monitor, to);
+            else if (menu && editor.Monitors.FirstOrDefault(x => x.Key == monitor) is { } m)
+            {
+                try { ChipMenu(editor, m).Open(this); }
+                catch { /* no window to open it in (tests) */ }
+            }
+            return true;
+        }
+        return false;
+    }
+
     // ---------------- labels ----------------
 
     /// <summary>
@@ -475,6 +576,11 @@ public sealed class RoomCanvas : Control
         base.OnPointerPressed(e);
         if (_editor is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var p = e.GetPosition(this);
+        if (PressChip(p))
+        {
+            e.Handled = true;
+            return;
+        }
         if (HitTest(p) is not { } hit) return;
         BeginPress(hit.Computer, p);
         e.Pointer.Capture(this);
@@ -493,7 +599,8 @@ public sealed class RoomCanvas : Control
         if (_editor is null) return;
         var hit = HitTest(p);
         var key = hit?.Key;
-        Cursor = hit is not null ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
+        Cursor = _chipHits.Any(c => c.Rect.Contains(p)) ? new Cursor(StandardCursorType.Hand)
+            : hit is not null ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
         if (_editor.Hovered != key)
         {
             _editor.Hovered = key;

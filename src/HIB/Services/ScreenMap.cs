@@ -111,6 +111,8 @@ public sealed partial class ScreenMap
                 PxW = b.Width,
                 PxH = b.Height,
                 Scale = scale,
+                Monitor = d?.Monitor,
+                InputGuess = d?.InputGuess ?? 0,
             }, s));
         }
         return result;

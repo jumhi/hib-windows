@@ -35,6 +35,8 @@ public sealed class RoamOptions
     public TimeSpan Housekeeping { get; set; } = TimeSpan.FromMilliseconds(250);
     /// <summary>How often a ready computer is pinged for the latency readout (§12.3) while not away.</summary>
     public TimeSpan LatencyPing { get; set; } = TimeSpan.FromSeconds(2);
+    /// <summary>SPACE.md §18: DDC/CI to shared monitors (Windows: Dxva2; nothing elsewhere).</summary>
+    public Func<IMonitorControl> Monitors { get; set; } = MonitorControls.CreateDefault;
 }
 
 public static class RoamPlatforms
@@ -148,6 +150,7 @@ public sealed partial class RoamEngine : IDisposable
         _system = _options.System();
         _injector = new RoamInjector(_platform, _stats, () => _system.Foreground());
         _mouseKeys = new MouseKeysKeeper(_system, dataDir, WriteLog);
+        _monitorsField = CreateMonitorControl();
         StartRound2();
         space.Network.LinkUp += OnLinkUp;
         space.Network.LinkDown += OnLinkDown;
@@ -226,6 +229,8 @@ public sealed partial class RoamEngine : IDisposable
             _platform.SetDisplays(list);
             foreach (var p in _peers.Values) SendHello(p);
             Recompute();
+            MonitorStateMaybeChanged();
+            ReadAllShared(TimeSpan.Zero); // §18.2: on display changes
         });
     }
 
@@ -313,7 +318,11 @@ public sealed partial class RoamEngine : IDisposable
         else if (role == RoamRole.Controlling) text = $"Using {p.Name} · come back across its {RoamSides.EdgeWord(RoamSides.Mirror(side))} edge";
         else if (role == RoamRole.Controlled) text = $"{p.Name} is using this PC";
         else if (_displays.Count == 0 || p.Remote.Screens.Count == 0) text = "Getting the screens ready…";
-        else if (room && !_roomMap.Touches(Own, p.Id)) text = $"{p.Name} isn't next to this PC on your desk · Arrange to connect them";
+        else if (_controller.AllDark && _controller.Dark.Any(d => SpaceIds.Same(d.PeerId, p.Id)))
+            text = $"The monitor shows {p.Name} · this PC's mouse and keyboard work there";
+        else if (p.Remote.Screens.All(x => IsDarkScreen(p.Id, x.Id)))
+            text = $"The monitor shows this PC · Ctrl+Alt+Shift+M shows {p.Name}";
+        else if (room && !_roomLive.Touches(Own, p.Id)) text = $"{p.Name} isn't next to this PC on your desk · Arrange to connect them";
         else text = $"Move the cursor off the {RoamSides.EdgeWord(side)} edge to go to {p.Name}";
         if (role == RoamRole.Controlling && _controller.RelativeMode) text = $"Game mode on {p.Name} · the mouse stays there · {RoamPill.LeaveKeys} to leave";
         else if (role == RoamRole.Controlling && _controller.UserLock) text = $"Locked to {p.Name} · {RoamPill.LeaveKeys} to unlock";
@@ -345,6 +354,7 @@ public sealed partial class RoamEngine : IDisposable
     void Recompute()
     {
         _controller.LocalName = Own;
+        RecomputeMonitors();
         RebuildRoom();
         var neighbors = new List<RoamNeighbor>();
         var inRoom = new List<string>();
@@ -352,23 +362,29 @@ public sealed partial class RoamEngine : IDisposable
         {
             var s = _store.Get(p.Id);
             if (!IsReady(p, s)) continue;
-            var screens = p.Remote!.Screens.Select(x => x.Rect).ToList();
+            // §18.4: its dark screens (a shared monitor showing another computer) are no place to arrive at by an edge.
+            var all = p.Remote!.Screens.Select(x => x.Rect).ToList();
+            var screens = p.Remote.Screens.Where(x => !IsDarkScreen(p.Id, x.Id)).Select(x => x.Rect).ToList();
             if (UsesRoom(p))
             {
                 // §10.3: reached through the room's portals; the side is only where its group sits.
                 neighbors.Add(new RoamNeighbor(p.Id, p.Name, RoomSide(p.Id), screens, p.Platform, s.CmdAsCtrl, InRoom: true,
-                    Game: GameOf(p), PointerSpeed: RoamSpeed.Clamp(s.PointerSpeed), ScrollSpeed: RoamSpeed.Clamp(s.ScrollSpeed), NaturalScroll: s.NaturalScroll));
+                    Game: GameOf(p), PointerSpeed: RoamSpeed.Clamp(s.PointerSpeed), ScrollSpeed: RoamSpeed.Clamp(s.ScrollSpeed), NaturalScroll: s.NaturalScroll,
+                    AllScreens: all));
                 inRoom.Add(p.Id);
                 continue;
             }
             var (side, _) = SideOf(p, s);
             if (neighbors.Any(n => !n.InRoom && n.Side == side)) continue;
             neighbors.Add(new RoamNeighbor(p.Id, p.Name, side, screens, p.Platform, s.CmdAsCtrl,
-                Game: GameOf(p), PointerSpeed: RoamSpeed.Clamp(s.PointerSpeed), ScrollSpeed: RoamSpeed.Clamp(s.ScrollSpeed), NaturalScroll: s.NaturalScroll));
+                Game: GameOf(p), PointerSpeed: RoamSpeed.Clamp(s.PointerSpeed), ScrollSpeed: RoamSpeed.Clamp(s.ScrollSpeed), NaturalScroll: s.NaturalScroll,
+                AllScreens: all));
         }
-        // The controller's room: this PC and the ready computers placed with it.
-        _controller.SetRoom(inRoom.Count == 0 ? RoomMap.Empty
-            : new RoomMap(_roomMap.Screens.Where(x => IsSelf(x.Computer) || inRoom.Any(id => SpaceIds.Same(id, x.Computer)))), Own);
+        // The controller's room: this PC and the ready computers placed with it — §18.4 without the dark screens (the full room for jumps).
+        bool Placed(RoomScreen x) => IsSelf(x.Computer) || inRoom.Any(id => SpaceIds.Same(id, x.Computer));
+        _controller.SetRoom(inRoom.Count == 0 ? RoomMap.Empty : new RoomMap(_roomLive.Screens.Where(Placed)), Own,
+            inRoom.Count == 0 ? RoomMap.Empty : new RoomMap(_roomMap.Screens.Where(Placed)));
+        _controller.SetDark(LocalDark());
         _controller.SetNeighbors(neighbors);
         UpdateMode();
         After(() => Changed?.Invoke());
@@ -493,6 +509,10 @@ public sealed partial class RoamEngine : IDisposable
                 PxW = (int)Math.Round(d.Pixels.W),
                 PxH = (int)Math.Round(d.Pixels.H),
                 Scale = d.SafeScale,
+                // §18.1
+                Monitor = d.Monitor,
+                Input = string.IsNullOrEmpty(d.Monitor) ? 0 : OwnInput(d.Monitor),
+                Shown = string.IsNullOrEmpty(d.Monitor) ? null : OwnShown(d.Monitor),
             };
         }).ToList();
         var hello = new CtlHello(s.Enabled && _platform.IsAvailable, _platform.Platform, screens, RoamSides.Parse(s.ManualSide), s.CmdAsCtrl);
@@ -542,6 +562,15 @@ public sealed partial class RoamEngine : IDisposable
         if (sender is PeerLink roomLink && e.Type == RoomLayout.Type)
         {
             OnRoomLayout(roomLink, e.Data);
+            return;
+        }
+        if (sender is PeerLink monitorLink && e.Type == MonitorSwitch.Type)
+        {
+            if (MonitorSwitch.Parse(e.Data) is not { } sw) return;
+            Locked(() =>
+            {
+                if (_peers.TryGetValue(monitorLink.PeerId, out var mp) && ReferenceEquals(mp.Link, monitorLink)) OnMonitorSwitch(mp, sw);
+            });
             return;
         }
         if (sender is not PeerLink link || !e.Type.StartsWith("ctl", StringComparison.Ordinal)) return;
@@ -734,6 +763,14 @@ public sealed partial class RoamEngine : IDisposable
                     Enqueue(p, RoamWire.Release, RoamWire.ReleaseData());
                     StopControlled();
                 }
+                // §18.4: typed here while every screen of this PC is dark — the keyboard goes where the eyes are.
+                else if (_controlledBy is null && _controller.Mode == RoamMode.Home && _controller.AllDark && _controller.CrossFromDark())
+                    WriteLog("Roam: monitor shows another computer — this PC's keyboard went there");
+                return;
+            }
+            if (input.Kind == RoamInputKind.Hotkey && input.Hotkey == RoamHotkey.MonitorSwitch)
+            {
+                SwitchNext(null, "Ctrl+Alt+Shift+M"); // §18.3
                 return;
             }
             switch (input.Kind)
@@ -926,6 +963,8 @@ public sealed partial class RoamEngine : IDisposable
             _e.UpdateMode();
             _e.After(() => _e.Changed?.Invoke());
         }
+
+        public void Arrived(string? peerId, bool buttonHeld) => _e.FollowCursor(peerId, buttonHeld);
     }
 
     void WriteLog(string line)
@@ -944,6 +983,8 @@ public sealed partial class RoamEngine : IDisposable
             _disposed = true;
         });
         try { _timer.Dispose(); } catch { }
+        try { WaitMonitors(TimeSpan.FromSeconds(1)); } catch { }
+        try { _monitorsField?.Dispose(); } catch { }
         StopRound2();
         try { _platform.SetMode(RoamInputMode.Off); } catch { }
         try { _platform.Dispose(); } catch { }
