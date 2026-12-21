@@ -1055,7 +1055,17 @@ Room and Roam around that — so the cursor always goes where the eyes are.
   (bytes 10–11, little-endian, 4 upper-case hex digits), serial (bytes 12–15, little-endian, 8 upper-case hex
   digits). Mac: `CGDisplayVendorNumber` / `CGDisplayModelNumber` / `CGDisplaySerialNumber` (the vendor number is
   bytes 8–9 big-endian). Built-in screens and screens with no EDID: no `monitor`.
-- A screen is **shared** when another linked computer reports a screen with the same `monitor`. (Two identical
+- A screen is **shared** when another linked computer reports a screen that **matches** it (2026-12-21, real use: a
+  monitor gives each input its own EDID — the VGA copy can carry another product code than the HDMI copy). Two keys
+  match when the manufacturer (first three letters) is the same **and** either both serials are non-zero and equal,
+  or the friendly `name`s are equal (trimmed, case ignored, not empty). Each computer pairs at most one of its screens
+  with one of the other's (first match in screen order).
+- The shared monitor's **id** on the wire (`monitorSwitch.monitor`, the Room's chip, settings) is the key reported by
+  the lowest computer id (UTF-8 bytes) among its copies; every computer computes the same id and maps it back to its
+  own screen for DDC.
+- Computers log each linked computer's external screens' keys when they change (`[room] monitor <computer>: <name>
+  <key>`; "no monitor ids — update H.I.B there" when it sends none), so a mismatch is visible in the log.
+- (Before 2026-12-21: same `monitor` key only.) (Two identical
   monitors with serial 0 would collide; then the friendly `name` must match too and the first pair wins.)
 - They also gain `"input":<n>` — this computer's input on that monitor as a DDC/CI VCP 0x60 value (0 = unknown) —
   and `"shown":true|false|null` — whether the monitor shows this computer now (null = can't tell).
