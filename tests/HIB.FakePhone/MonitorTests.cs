@@ -568,4 +568,16 @@ public class MonitorTests
         d.Pc.Core.Roam.SetMonitorFollows(false);
         Assert.False(d.Pc.Core.Roam.Options.MonitorFollows);
     }
+
+    [Fact]
+    public void A_flagged_input_reads_as_the_standard_one()
+    {
+        // A Lenovo L24e on the user's desk reads 0x41 while it shows VGA 1 (real hardware, 2026-12-21).
+        Assert.Equal(0x01, MonitorInputs.Low(0x41));
+        Assert.Equal(0x11, MonitorInputs.Low(0x51));
+        Assert.Equal(0x11, MonitorInputs.Low(0x11));
+        Assert.Equal(0x11, MonitorInputs.Low(0x0111));
+        Assert.Equal(0x90, MonitorInputs.Low(0x90));
+        Assert.Equal(0x60, MonitorInputs.Low(0x60));
+    }
 }

@@ -20,8 +20,13 @@ public static class MonitorInputs
     /// <summary>What the Room's input picker offers.</summary>
     public static readonly IReadOnlyList<int> Common = new[] { Hdmi1, Hdmi2, DisplayPort1, DisplayPort2, UsbC, Vga1, Dvi1 };
 
-    /// <summary>Only the low byte of a VCP 0x60 value counts.</summary>
-    public static int Low(int value) => value & 0xFF;
+    /// <summary>Only the low byte of a VCP 0x60 value counts; some monitors (a Lenovo L24e reads 0x41 on VGA 1) set bit 6
+    /// on what they report, so a value 0x40–0x7F whose low 6 bits are a standard input is that input (§18.2).</summary>
+    public static int Low(int value)
+    {
+        var b = value & 0xFF;
+        return (b & 0xC0) == 0x40 && (b & 0x3F) is >= 0x01 and <= 0x1B ? b & 0x3F : b;
+    }
 
     public static string Name(int value) => Low(value) switch
     {

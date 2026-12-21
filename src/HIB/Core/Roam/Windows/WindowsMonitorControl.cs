@@ -30,7 +30,7 @@ public sealed unsafe partial class WindowsMonitorControl : IMonitorControl
         WithPhysical(monitor, h =>
         {
             if (!GetVCPFeatureAndVCPFeatureReply(h, VcpInputSource, out _, out var current, out _)) return false;
-            var v = (int)(current & 0xFF);
+            var v = MonitorInputs.Low((int)current);
             if (v == 0) return false;
             result = v;
             return true;

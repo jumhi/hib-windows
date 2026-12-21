@@ -1073,7 +1073,8 @@ Room and Roam around that — so the cursor always goes where the eyes are.
 
 ### 18.2 Learning the inputs and what is shown
 - Common VCP 0x60 values: VGA 1 = `0x01`, DVI 1 = `0x03`, DisplayPort 1 = `0x0F`, DisplayPort 2 = `0x10`,
-  HDMI 1 = `0x11`, HDMI 2 = `0x12`, USB-C = `0x1B`. Only the low byte counts.
+  HDMI 1 = `0x11`, HDMI 2 = `0x12`, USB-C = `0x1B`. Only the low byte counts. Some monitors set bit 6 on what they **report** (a Lenovo
+  L24e reads `0x41` while on VGA 1): a value `0x40`–`0x7F` whose low 6 bits are `0x01`–`0x1B` is that standard input.
 - **Read:** each computer reads VCP 0x60 of each shared monitor at start, on display changes, 2 s after any switch,
   and every 60 s. If the value equals another sharing computer's known `input` → `shown:false`. Otherwise this
   computer's `input` = that value and `shown:true`. A failed read → `shown:null` (many monitors answer only on the
