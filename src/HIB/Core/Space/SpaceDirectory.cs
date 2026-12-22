@@ -44,6 +44,9 @@ public sealed record SpaceDevice(
 
     /// <summary>When this device was last connected (now while online); null when never seen.</summary>
     public DateTimeOffset? LastSeen { get; init; }
+
+    /// <summary>What it physically looks like, as it last said (SPACE.md §21); null when it never did.</summary>
+    public DeviceLook? Look { get; init; }
     public bool CanReceive => Route != SpaceRoute.Unavailable;
 
     /// <summary>"Connected", "In use", "Offline".</summary>

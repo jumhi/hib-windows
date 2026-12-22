@@ -13,7 +13,7 @@ namespace HIB.FakePhone;
 /// </summary>
 public class PeerDiagTests
 {
-    static readonly byte[] SpaceKey = Enumerable.Range(1, 32).Select(i => (byte)(i * 11)).ToArray();
+    internal static readonly byte[] SpaceKey = Enumerable.Range(1, 32).Select(i => (byte)(i * 11)).ToArray();
 
     static SpaceOptions Options(Func<string> log) => new()
     {

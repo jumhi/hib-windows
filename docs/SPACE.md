@@ -142,6 +142,7 @@ Every field from §6.22 stays the same. The new fields are:
 - **Messages on the link:**
   - `peerHello`, `ping`, `pong`, `peerDiag` / `peerDiagLog` (below)
   - `peerActivity` (same data as `desktopActivity`, §3.1): send it on link-up, on change and every 30 s
+  - `peerLook` (§21): what this computer looks like, on link-up and on change
   - **Files**, using the §6.9 sender and receiver exactly, with the peer link as the socket:
     1. The sender first sends `flickStart`:
        `{id, kind: image|video|file (from the mime type), name, mime, size, thumbnail?, from: <sender name>,
@@ -1358,3 +1359,51 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 - The pill isn't in the assistant's own pictures.
 - §19: `failed` with `sendFailed` is about one picture and leaves the camera open; every other `failed` ends the request. A picture
   whose camera has closed already still goes on the clipboard.
+
+## 21. What a device looks like (2026-12-22)
+So that an app can draw the exact device (its shape, its screen, its wallpaper), each device tells the user's own other devices
+what it physically is.
+
+### 21.1 The `look` object
+Every field is optional. A reader ignores what it doesn't know or can't use, and never fails because of it.
+```json
+{
+  "kind": "phone|foldable|flip|tablet|laptop|desktop|allinone|mini",
+  "maker": "samsung", "model": "SM-S948B", "name": "Galaxy S26 Ultra",
+  "color": "#RRGGBB",
+  "screen": {"w":1440,"h":3120,"mmW":73.0,"mmH":159.0,"corner":105,"cut":[[680,0,760,139]]},
+  "pen": true,
+  "monitors": [{"name":"L24-4e","w":1920,"h":1080,"mmW":527,"mmH":296,"builtin":false,"primary":true}],
+  "wall": "<base64 JPEG>"
+}
+```
+- `name`: the market name, only when the device itself knows it (never the user's own name for the device).
+- `color`: the body's colour, only when the device truly knows it. Never guessed.
+- `screen`: the device's own main screen, in px of its natural orientation, which is portrait on a phone (`w` > `h`: naturally landscape,
+  like some tablets). `corner` = radius of the rounded corners in px. `cut` = the camera cutouts, `[left, top, right, bottom]` in px.
+  - A foldable or flip that is closed leaves `screen` out rather than describe its cover screen.
+- `pen`: true when it has a built-in pen; otherwise left out.
+- `monitors` and `wall` are for computers only. A monitor's `w`, `h`, `mmW` and `mmH` are as it stands (turned: swapped); a size in mm that isn't
+  known is left out. `builtin` = the laptop's own panel.
+- `wall`: the wallpaper, a JPEG at most 1280 px wide and 160 KB before base64.
+
+### 21.2 Messages
+- **Phone → computer:** `look` (without `monitors` and `wall`) inside `data` of the `device` message the phone already sends to every computer:
+  ```json
+  {"type":"device","data":{"id":"…","name":"…", …, "look":{"kind":"phone", …}}}
+  ```
+- **Computer ↔ computer**, on the peer link (§3.3) only, both ways:
+  ```json
+  {"type":"peerLook","data":{"look":{…}}}
+  ```
+  Sent once right after `peerHello` was exchanged, and again when the wallpaper or the monitors change, at most once per 10 s per link.
+  It replaces the earlier look as a whole.
+- An app **must** ignore a message type it doesn't know on the peer link, and a `look` it doesn't know in `device` (the Mac and the Windows
+  app have done so since the peer link exists).
+
+### 21.3 Limits for readers
+- A `peerLook` whose `data` is larger than 400 KB (as JSON text) is dropped.
+- `wall` must decode as a JPEG of at most 4096 px a side, else it is left out.
+- A reader keeps the last look it got, so a device that is away can still be drawn. A `device` message without a `look` keeps the known one
+  only when it is the same phone (`id`).
+- Never log a look.

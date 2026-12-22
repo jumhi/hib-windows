@@ -226,7 +226,8 @@ Built in `and:utils/JsonUtil.kt:50-75`. The JSON is hand-built, so strings are n
   "adbPorts":["37145","40211"],        // ports seen via mDNS _adb-tls-connect._tcp on the phone
   "wallpaper":"<base64 JPEG q85>",     // full variant only
   "bleAuthToken":"<base64 16 bytes>",  // see §2.4
-  "targetIpAddress":"192.168.1.20"     // the desktop IP the phone actually reached
+  "targetIpAddress":"192.168.1.20",    // the desktop IP the phone actually reached
+  "look":{"kind":"phone"}              // what the phone looks like (SPACE.md §21), H.I.B phones only
 }}
 ```
 What the Mac does (`mac:Handlers.swift:122-277`):

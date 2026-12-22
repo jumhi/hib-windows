@@ -89,6 +89,7 @@ public sealed class HibCore : IDisposable
         FlickPicker = new FlickScreenPicker(Path.Combine(Options.DataDir, "flick-screens.json"));
         Aim = new PointAim(Link);
         Aim.Log += AddLog;
+        space.Screens = () => Aim.Screens; // §21: this computer's look names its monitors
         // §18.1: screensInfo carries this computer's input and shown on each shared-capable monitor, and goes again when they change.
         Aim.MonitorState = Roam.MonitorState;
         Roam.MonitorStateChanged += Aim.MonitorStateChanged;

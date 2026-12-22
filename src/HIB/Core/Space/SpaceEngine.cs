@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,6 +36,10 @@ public sealed class SpaceOptions
     public Func<ActivitySample> ActivitySampler { get; set; } = DesktopActivity.Sample;
     public TimeSpan ActivityCheck { get; set; } = TimeSpan.FromSeconds(2);
     public TimeSpan ActivityHeartbeat { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>What this computer looks like (SPACE.md §21): Windows by default, nothing elsewhere.</summary>
+    public Func<HIB.Core.Platform.ILookSource> Look { get; set; } = HIB.Core.Platform.ComputerLook.CreateDefault;
+    /// <summary>How often a changed wallpaper or monitor is looked for, and the least time between two looks to one computer.</summary>
+    public TimeSpan LookGap { get; set; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>One computer as the phone's <c>desktopsList</c> describes it (§3.2).</summary>
@@ -101,6 +106,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     readonly SpaceOptions _options;
     readonly SpaceKeyStore _keys;
     readonly SpacePeerStore _peers;
+    readonly SpaceLookStore _looks;
     readonly PeerNetwork _net;
     readonly PeerBeacon _beacon = new();
     readonly object _gate = new();
@@ -126,6 +132,8 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         _options = options ?? new SpaceOptions();
         _keys = new SpaceKeyStore(dataDir);
         _peers = new SpacePeerStore(dataDir);
+        _looks = new SpaceLookStore(dataDir);
+        _lookSource = _options.Look();
         _own = new ActivitySample(false, -1);
         _net = new PeerNetwork(_keys.Load, OwnHello, () => _peers.All, _options.Peer);
         _net.Log += WriteLog;
@@ -160,6 +168,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         _cts = new CancellationTokenSource();
         if (_options.PeerLinks) _net.Start();
         _ = ActivityLoopAsync(_cts.Token);
+        _ = LookLoopAsync(_cts.Token);
     }
 
     public void Dispose()
@@ -270,6 +279,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
                     phoneUp ? SpaceRoute.PhoneLink : SpaceRoute.Unavailable, battery, false)
                 {
                     LastSeen = phoneUp ? DateTimeOffset.Now : _lastSeen.TryGetValue(SpaceIds.Phone, out var ps) ? ps : null,
+                    Look = _looks.Get(SpaceIds.Phone),
                 });
             }
 
@@ -307,7 +317,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
                     : _lastSeen.TryGetValue(id, out var ls) ? ls
                     : known is { LastSeen: var kls } && kls != default ? kls : null;
                 computers.Add(new SpaceDevice(id, name, kind, type, online, inUse is not null && SpaceIds.Same(inUse, id),
-                    route, null, playing is not null && SpaceIds.Same(playing, id)) { LastSeen = seen });
+                    route, null, playing is not null && SpaceIds.Same(playing, id)) { LastSeen = seen, Look = _looks.Get(id) });
             }
             result.AddRange(computers.OrderByDescending(c => c.Online));
             return result;
@@ -341,6 +351,9 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
                 OnDesktopsList(e.Data);
                 break;
             case "device":
+                // §21: monitors and a wallpaper are for computers only.
+                var look = DeviceLook.Parse(e.Data.Obj("look")) is { } l ? l with { Monitors = Array.Empty<LookMonitor>(), Wall = null } : null;
+                if (_looks.Set(SpaceIds.Phone, look, e.Data.Str("id"))) RaiseChanged();
                 // Right after the handshake (macInfo is already queued ahead of this).
                 _ = Task.Delay(250).ContinueWith(_ => SendActivityToPhone(OwnActivity), TaskScheduler.Default);
                 break;
@@ -453,6 +466,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         _files.Attach(link);
         link.MessageReceived += OnPeerMessage;
         _ = link.SendAsync("peerActivity", ActivityData(OwnActivity));
+        _ = Task.Run(SendLooksAsync);
         RaiseChanged();
     }
 
@@ -503,6 +517,10 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
                 };
                 RaiseFlickArrived(info);
                 if (info.IsTransferless) _ = link.SendAsync("flickLanded", new { id });
+                break;
+            case "peerLook":
+                if (Encoding.UTF8.GetByteCount(e.Data.GetRawText()) > DeviceLook.MaxMessageBytes) return;
+                if (DeviceLook.Parse(e.Data.Obj("look")) is { } look && _looks.Set(link.PeerId, look)) RaiseChanged();
                 break;
             case "clipboardUpdate":
             case "clipboardImageUpdate":
@@ -565,6 +583,55 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         SendActivityToPhone(s);
         foreach (var l in _net.Links) _ = l.SendAsync("peerActivity", ActivityData(s));
         if (flipped) RaiseChanged();
+    }
+
+    // ---------------- this computer's look (§21) ----------------
+
+    readonly HIB.Core.Platform.ILookSource _lookSource;
+    readonly SemaphoreSlim _lookLock = new(1, 1);
+    readonly Dictionary<PeerLink, (string Stamp, DateTime At)> _lookSent = new();
+    string? _lookStamp;
+    object? _lookData;
+
+    /// <summary>This computer's monitors (Point &amp; Flick knows them).</summary>
+    public Func<IReadOnlyList<DisplayScreen>>? Screens { get; set; }
+
+    async Task LookLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(_options.LookGap, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            await SendLooksAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Sends <c>peerLook</c> to every linked computer that doesn't have the current one, at most once per gap to each.</summary>
+    async Task SendLooksAsync()
+    {
+        await _lookLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            foreach (var gone in _lookSent.Keys.Where(l => !l.IsOpen).ToList()) _lookSent.Remove(gone);
+            var links = _net.Links;
+            if (links.Count == 0) return;
+            var monitors = (Screens?.Invoke() ?? Array.Empty<DisplayScreen>())
+                .Select(s => new LookMonitor(s.Name, s.PxW, s.PxH, s.MmW, s.MmH, s.BuiltIn, s.Primary)).ToList();
+            var stamp = _lookSource.Stamp() + "|" + string.Join("|", monitors);
+            if (stamp != _lookStamp)
+            {
+                _lookData = _lookSource.Read() is { } own ? new { look = (own with { Monitors = monitors }).ToWire() } : null;
+                _lookStamp = stamp;
+            }
+            if (_lookData is null) return;
+            foreach (var link in links)
+            {
+                if (_lookSent.TryGetValue(link, out var last) && (last.Stamp == stamp || DateTime.UtcNow - last.At < _options.LookGap)) continue;
+                if (await link.SendAsync("peerLook", _lookData).ConfigureAwait(false)) _lookSent[link] = (stamp, DateTime.UtcNow);
+            }
+        }
+        catch (Exception ex) { WriteLog("Look: " + ex.GetType().Name); }
+        finally { _lookLock.Release(); }
     }
 
     // ---------------- sending (§3.3, §3.4) ----------------
