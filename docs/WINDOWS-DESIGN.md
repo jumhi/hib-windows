@@ -1,0 +1,74 @@
+# The desk on Windows: the plan
+
+**The same desk as on the Mac, with this PC in the middle of it.** What it is and its rules: `docs/hib/DESK.md` in the Mac app. Where each
+feature goes: [WINDOWS-FEATURES.md](WINDOWS-FEATURES.md). Building starts when the phone app is finished and rated good.
+
+## Pages
+- **Desk.** The phone nearest, This PC as the hub with its own monitors and its case or laptop, the other computers where Arrange screens has
+  them. Names above, the ask bar and Add a device below.
+- **A device.** It stands on the left (36 % of the width), its page is on the right: *Controls | Settings*. The phone is seen straight on, so its clock, apps
+  and music lie on its glass. One main button; tiles; then a list of switches.
+- **Notifications** beside the phone. **Apps, Files, Assistant, Settings** wide over the dimmed desk.
+- **Settings**: nine pages always in sight, search on top. All rows come from one list (`Catalog.cs`), as on the Mac; search reads the same list.
+- Narrow windows (under 1000): the device moves behind its page and only its name stays. Smallest window 900 × 620.
+- Colours, sizes and words are the Mac's. "This PC", Ctrl and Win instead of "This Mac", ⌃ and ⌘. The parts are Avalonia's, restyled in `App.axaml`; no new
+  packages.
+- The old page names (`devices`, `alerts`, `agent`, `pair` …) used by the tray and pop-ups keep working and lead to the new places.
+
+## The devices in 3D
+One format and one look for the phone app and Windows. The Mac makes the bodies (`airsync-android/tools/bodies`), 3 MB in all.
+
+| From airsync-android (`desk/`) | Here (`Views/Desk/`) |
+|---|---|
+| `assets/bodies/*.hib`, `*.png` | `Assets/bodies/`, copied by `tools/bodies.sh`, which writes down the commit it took them from |
+| the four shaders in `DeskRenderer.kt` | the same text, taken over by that script. Better: the phone app keeps them as files, so there's nothing to extract |
+| `BodyModel.kt`, `BodySpec.kt`, `DeskMath.kt` | `BodyModel.cs`, `BodySpec.cs`, `DeskMath.cs`, one to one |
+| `DeskRenderer.kt` | `DeskRenderer.cs`: takes OpenGL functions, a size and a frame; knows nothing of Avalonia |
+| `DeskEgl.kt` | not needed: `DeskView.cs`, an `OpenGlControlBase` (OpenGL ES 3 through ANGLE on Windows). Ordinary controls can lie over it |
+| `DeskLayout.kt` (rows, for a phone's shape) | our own, from the Mac's `DeskScene.swift` (place, arrange, view), because the window is wide |
+
+Differences from the phone's renderer:
+- Points are handed over as four numbers, not three. They are stored padded to four, and Direct3D has no three-part form of these types.
+- Smooth edges: draw into our own 2× multisampled target, bring it together in our own texture, then draw that. The control's own target
+  has no multisampling, and copying straight into it needs the exact same pixel format.
+- Several monitors for one computer, and a curved one bent by its real radius (`stretch` in the shader does this already).
+- `GlInterface` lacks some calls; those come through `GetProcAddress`.
+
+**When it draws.** Only on request. 30 a second for its own life; every screen refresh while the mouse pulls, the camera moves or something flies. Nothing when the
+window isn't in front, is minimised, a wide page covers it, 45 s without the mouse, or Windows' "Show animations" is off. A hidden window gives
+its graphics memory back.
+
+**Without OpenGL** (old driver, some remote sessions): a still desk. For every body there's a finished picture from the desk's angle; Skia puts the
+wallpaper on its screen and the names above it. Everything can still be pressed and dropped on. The app never fails to open because of the desk.
+
+## Steps
+1. `BodyModel`, `BodySpec`, maths, renderer, and pictures of every body off-screen. 2. The desk: layout, camera, hit test, names, spin, drop, life.
+3. Bar, pages, device pages, the bottom line. 4. Settings from the catalogue, with search and rows 132–134. 5. Tailscale ask, off the desk, phone colour.
+6. The other windows in the new look. 7. Pictures, fix, repeat; then 2.0.0. The live voice assistant (N12) is a separate stage after that.
+
+Each step leaves an app that works, committed locally. Nothing is pushed or released without Haitham's yes.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| The phone's renderer still changes | Copy it only when that branch is done; the script makes taking it again one step; a test fails when the copied files and the noted commit differ |
+| ANGLE on a real graphics card can't be tried on this Mac | Checked: all four shaders compile and link here in an off-screen OpenGL 4.1 context with only the first line changed. Still open: ANGLE itself, on JARVIS. Its log line names the card, and any OpenGL error switches to the still desk |
+| Drawing in software when there is no graphics card eats the processor | If the renderer's name says it is software, or five frames in a row take over 40 ms, use the still desk |
+| The graphics card is reset (sleep, driver update) | `OnOpenGlLost`: build the control again, once; after that the still desk |
+| Heavy on a 5120 × 1440 screen | Draw at most 2.5 million pixels and stretch; measure |
+| Something gets lost in the move | Every numbered row has a test that finds it by its words and presses it |
+| A game or full-screen app suffers | Not in front means nothing is drawn |
+| Settings and pairings | The files don't change: `hib-desktop.json`, `roam.json`, `settings.json`. New choices get their own file, so going back to 1.13.0 works |
+| `look` missing (older H.I.B on the other side) | A plain laptop or monitor in the right proportions from its screens |
+
+## Tests
+- **Before the first line and after each step:** all tests of today (HIB.FakePhone and HIB.Features.Tests).
+- **New, without a window:** reading bodies (also broken files), which body a `look` gets (S26 Ultra, a G9 at 3413 × 960, a laptop, nothing known), layout
+  and hit test, what's drawn when and when not, Tailscale's answer, off the desk and back, catalogue against the feature list, search by everyday words.
+- **Pictures:** the renderer draws off-screen on this Mac through its own OpenGL; the headless window shows that picture under the real controls. Every page at
+  1100 × 720, 1440 × 900 and 2560 × 1080, with made-up devices, next to the Mac's pictures. Fix and repeat until each is clearly good.
+- **Without OpenGL:** the same pages with the still desk.
+- **Build:** a win-x64 publish and the installer; the file starts with the right things inside (bodies, tools). It can't be run here.
+- **Only on a real PC (JARVIS):** ANGLE, smoothness, memory, dragging files in, sleep and wake, two screens with different scaling, the shape and name of the G9.
+- Nothing raises a macOS prompt, takes over the mouse or records the screen.
