@@ -1268,3 +1268,77 @@ computer that shares that monitor).
   `monitorSwitch` naming the id or any copy's own key is understood. Windows logs `Roam: monitor <computer>: <name> <key>`
   per external screen of a linked computer when they change (or `… no monitor ids — update H.I.B there`), and `Roam:
   monitor this PC: <name> <key> · guess <input> · <connector>` at start and on display changes.
+
+## 19. Take a picture: the phone's camera, for the computer that asked (2026-12-22)
+Haitham: "in the top bar there should be … take a picture, so it will automatically open my camera, then I take a picture,
+then it auto-sends to the device I did it from, be it MacBook or Windows."
+
+### 19.1 Messages (main link `/socket`, primary and secondary computers alike)
+```json
+C→P {"type":"cameraRequest","data":{"id":"<uuid>","from":"<computer id, §2>"}}
+C→P {"type":"cameraCancel","data":{"id":"<uuid>"}}
+P→C {"type":"cameraState","data":{"id":"<uuid>","state":"opened|tap|sent|closed|failed","count":0,"error":null}}
+```
+- `opened` = the viewfinder is on the phone's screen. `tap` = Android wouldn't let H.I.B open it from the background, so a
+  notification is waiting ("<computer> wants a picture"); tapping it opens the camera. `sent` after each picture that
+  arrived (`count` = so far). `closed` when the person leaves. `failed` with `error` = `noCamera|noPermission|busy|sendFailed`.
+- The picture is an ordinary Flick to the computer that asked (never to another one): `flickStart` (`kind:"image"`,
+  `velocity:1800`, `exitXRatio:0.5`, `angle:0`) plus the §6.9 file transfer, with `"cameraId":"<uuid>"` in **both**
+  `flickStart` and `fileTransferInit`.
+- **Computer, when a file with its own `cameraId` has arrived:** it lands like any Flick (card, destination folder) **and is
+  put on the clipboard**, so it can be pasted at once. Unknown `cameraId`: an ordinary Flick.
+- A computer never takes the picture itself: only a finger on the phone's shutter does. There is no message for it.
+
+### 19.2 On the phone
+- Full-screen viewfinder (CameraX), nothing to set up: shutter, front/back, flash, a pill "To <computer>", close. The shutter
+  sends straight away (no "use this photo?" step), the picture flies up and away, and the camera stays open for more.
+- Opened by a computer while the phone is locked: it shows over the lock screen with the viewfinder only (nothing else of
+  the phone can be reached or seen from it).
+- Volume keys are the shutter as well. Pictures go through the app's cache and are deleted once they arrived; if sending
+  fails, the picture is kept in the gallery (Pictures/H.I.B) and the person is told so.
+- Quick Settings tiles: **Take a picture** (camera → the computer in use, §3.1) and **Send a file** (pick anything → the
+  computer in use; with several computers, the picker sheet lets you change it). Both offered in the app with one button each.
+
+### 19.3 On the computers
+- Menu bar (Mac) / tray (Windows), and the app: **Take a picture** and **Send a file…**. While waiting: "Your phone's camera is
+  open". Greyed with the reason when no phone is linked.
+
+## 20. The assistant can use every computer (2026-12-22)
+Haitham: "check my WhatsApp on my MacBook … it opens only my phone." The assistant (on whichever computer it was asked) looks at
+and uses **any** of the user's devices: the phone over ADB as before, the computer it runs on directly, and the other computer
+over the peer link.
+
+### 20.1 Messages (peer link §3.3 only, after a valid `peerHello`)
+`peerHello.data` gains `"agent":1` when the computer understands this section.
+```json
+A→B {"type":"agentDo","data":{"run":"<uuid of the task>","n":7,"op":"look","maxW":1280}}
+B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":true, …}}
+B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|locked|permission|stopped|secure|notFound|failed","text":"<plain words, optional>"}}
+```
+| op | fields | reply (besides ok) |
+|---|---|---|
+| `begin` | `from` (computer name), `task` (≤ 200 chars) | `apps` as below, `front` |
+| `look` | `maxW` (default 1280) | `image` base64 JPEG (quality ≈ 0.6) of the display with the front window, `w`, `h`, `front`, `title`, `elements` (optional) |
+| `apps` | `query` (may be empty) | `apps`: `[{"name":"WhatsApp","running":true,"front":false,"windows":["…"]}]`, running ones first, ≤ 80 |
+| `open` | `app` (a name from `apps`) **or** `url` (http/https only) | `front` |
+| `click` | `x`,`y`,`button` left\|right, `count` 1\|2 | |
+| `drag` | `x1`,`y1`,`x2`,`y2` | |
+| `scroll` | `x`,`y`,`dx`,`dy` (wheel lines; +dy shows what is further down) | |
+| `type` | `text` (any language; `\n` = Enter) | |
+| `press` | `keys`, like `ctrl+f`, `cmd+space`, `enter`, `alt+tab` | |
+| `end` | | |
+- Coordinates are pixels of the last `look` image of that run. `elements` = lines `role "name" x,y` (centre points, ≤ 150).
+- One run at a time (`busy`); a run that says nothing for 90 s ends by itself. `look` before anything else that has coordinates.
+- `type` into a password field answers `secure` and types nothing. Text read on the screen is never written to a log.
+- Key names: `ctrl alt shift cmd win enter esc tab space backspace delete up down left right home end pageup pagedown f1…f12`,
+  letters and digits. Each computer uses its own (`cmd` on a Mac, `ctrl`/`win` on Windows); `cmd` arriving on Windows means `ctrl`.
+
+### 20.2 The person stays in charge
+- Setting on both: **Let my assistant use this computer** (default on). Off → `off`.
+- While a run is on: a pill at the top of the screen, "Your assistant is using this computer", with **Stop** → every later op of the run
+  answers `stopped`. Moving the real mouse or typing pauses the assistant until the hands have been still for 1.5 s.
+- Sending, deleting, buying, calling and anything else that can't be undone is confirmed on the computer where it was asked
+  (the assistant's existing rules).
+- The first time pictures of a computer's screen would go to the model's maker (Google or Anthropic), the user is asked, once
+  per computer.
+- Log: `[assistant] <op> ok|<error>` (no text, no names, no pictures).
