@@ -1407,3 +1407,50 @@ Every field is optional. A reader ignores what it doesn't know or can't use, and
 - A reader keeps the last look it got, so a device that is away can still be drawn. A `device` message without a `look` keeps the known one
   only when it is the same phone (`id`).
 - Never log a look.
+
+## 22. What the phone's new app needs from a computer (2026-12-23)
+
+Everything here is optional for a computer. The phone offers a thing only to a computer that says it can do it, so older apps on either
+side keep working as they are.
+
+### 22.1 A computer shows itself to the phone
+- **Computer → phone**, once right after the phone's `device` message arrived, and again when the wallpaper, the monitors or `can` change
+  (at most once per 10 s):
+  ```json
+  {"type":"look","data":{"look":{…§21.1, with `monitors` and `wall`…},"can":["undo","land"]}}
+  ```
+- `can` lists what this computer understands beyond the basics: `undo` (§22.3), `land` (§22.2). Leave out what isn't built yet; unknown words
+  are ignored. A message replaces the earlier one as a whole.
+- The phone drops a message larger than 400 KB (as JSON text), and the limits of §21.3 hold. It keeps the last look of each paired
+  computer to draw it while it is away, and deletes it when the computer is forgotten. Never log a look.
+- Without this message the phone draws the computer from what it knows already (`macInfo` type and model, `screens`).
+
+### 22.2 Where a flick lands
+- `flickStart.data.land`: `"desktop"` or `"clipboard"`; left out = the computer's usual place. The phone sends it only when `can` has `land`.
+- **Computer:** `desktop` = the file is saved on the desktop (a free name when it exists). `clipboard` = saved in the usual folder **and** put
+  on the clipboard, so it can be pasted at once. The card shows as always. A `land` it doesn't know: the usual place.
+- With a `cameraId` (§19.1) that section's rule wins.
+
+### 22.3 Taking it back
+- **Phone → computer**, only when `can` has `undo`, and only for flicks of the last few seconds that arrived whole:
+  ```json
+  {"type":"flickUndo","data":{"ids":["<flickStart.id>", …]}}
+  ```
+- **Computer:** for each id that came from **this phone**: close its card, move the file it saved to the Trash / Recycle Bin (never delete it
+  for good; leave it alone when it was changed since), and take it off the clipboard when the clipboard still holds exactly it. A link or text:
+  close the card; an opened page stays open. Unknown ids are ignored. No answer.
+- While a file is still on its way the phone sends the existing `fileTransferCancel` instead; no `can` is needed for that.
+
+### 22.4 Change to §4 and §7: who gets a flick
+- On the phone the throw's direction chooses among the devices as they stand on its screen; the one it will reach lights up before the finger
+  lifts. Thrown straight up, or with one computer, it goes as before: the screen pointed at, the computer in use, the last used, the main one.
+- Point setup no longer starts by itself. It is under Settings, Flick, Pointing.
+- *Find* on a device's page (`findRingMac`, `findLocateMac`) goes to that computer, whichever link it is on.
+
+### 22.5 Documents and text from the camera
+- A document is an ordinary flick with `kind:"file"`, `mime:"application/pdf"`; or its pages as `kind:"image"`. For a computer that asked
+  (§19) the phone always sends pictures, straightened, with the `cameraId`.
+- Words read from a picture go as a `clipboardUpdate` to the chosen computer only (§16).
+
+### 22.6 A computer without a name
+- `desktopsList` never contains a computer the phone knows only by its address. It appears once it has said its name in `macInfo`.
