@@ -1342,3 +1342,19 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 - The first time pictures of a computer's screen would go to the model's maker (Google or Anthropic), the user is asked, once
   per computer.
 - Log: `[assistant] <op> ok|<error>` (no text, no names, no pictures).
+
+### 20.3 Settled (Windows, 2026-12-22)
+- `elements` is a JSON array of strings, one line each; a disabled one ends in ` (off)`.
+- A run belongs to the link that began it: the same `run` from another computer is `busy`. It ends 10 s after that link is gone.
+  `end` always goes through, also while another op waits; an op without a run on (never begun, ended, or quiet for 90 s) is
+  `failed` without a `text`, and `begin` with the same `run` takes it up again.
+- Coordinates outside the picture are moved to its edge. One before any `look` is `failed` with `text` "Look at the screen first."
+- Waiting for someone's hands happens inside the op, for at most 60 s, then `busy`: an asker waits at least 75 s for `agentDid`.
+- `press` of a key that would write a character into a password field is `secure` too. After every `\n` or tab inside a `type`
+  the field is looked at again. When it can't be told in time whether it is a password field, the text is typed.
+- `permission` on Windows: the app there runs as administrator. A security prompt (UAC) on screen is `locked`.
+- `open` of an app that runs already brings its window forward. A `url` without a scheme gets `https://`; anything but a web page
+  is `notFound`.
+- The pill isn't in the assistant's own pictures.
+- §19: `failed` with `sendFailed` is about one picture and leaves the camera open; every other `failed` ends the request. A picture
+  whose camera has closed already still goes on the clipboard.

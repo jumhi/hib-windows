@@ -428,7 +428,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     {
         var ips = new List<string>();
         try { ips.AddRange(NetworkInfo.GetLocalIPv4().Select(a => a.Address)); } catch { }
-        return new PeerHello(ThisDeviceName, ThisDeviceName, SpaceIds.ThisPlatform, SpaceIds.ThisType, _server.Port, ips, 1);
+        return new PeerHello(ThisDeviceName, ThisDeviceName, SpaceIds.ThisPlatform, SpaceIds.ThisType, _server.Port, ips, 1) { Agent = 1 };
     }
 
     void OnPeerHello(PeerLink link)

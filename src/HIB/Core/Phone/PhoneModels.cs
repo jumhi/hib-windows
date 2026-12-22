@@ -151,6 +151,8 @@ public sealed record FlickInfo(string Id, string Kind, string Name, string? Mime
     public string? FromPeer { get; init; }
     /// <summary>Part of a bundle (SPACE.md §14): every item of one throw shares the bundle id and lands as one stack.</summary>
     public FlickBundleTag? Bundle { get; init; }
+    /// <summary>A picture taken with the phone's camera for a <c>cameraRequest</c> (SPACE.md §19.1): that request's id.</summary>
+    public string? CameraId { get; init; }
 }
 
 /// <summary>
@@ -178,6 +180,8 @@ public sealed record ReceivedFile(string Id, string Name, string Path, long Size
 {
     /// <summary>The computer that sent it through the phone, if any (multi-desktop relay).</summary>
     public string? From { get; init; }
+    /// <summary>A picture taken for a <c>cameraRequest</c> (SPACE.md §19.1): that request's id.</summary>
+    public string? CameraId { get; init; }
 }
 
 public sealed record TransferProgress(string Id, string Name, long Size, long Received, bool Done, bool Failed, string? FlickId);

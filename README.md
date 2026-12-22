@@ -50,7 +50,9 @@ You need: a Windows 10/11 PC and an Android phone (Android 11+), on the same Wi-
 - **Phone Remote:** see this PC's screen live on your phone, use the phone as a touchpad, and the keyboard pops up
   when you tap a text box; works from home over Tailscale
 - Phone screen mirroring, phone apps in their own windows, phone audio on the PC (scrcpy)
-- Find My phone, ring the phone, Phone Agent
+- Find My phone, ring the phone
+- Assistant: tell it what to do and it uses your phone, this PC or your Mac, step by step
+- Take a picture: opens the phone's camera, the picture lands here and on the clipboard
 
 ## Credits and licence
 
@@ -136,7 +138,7 @@ netsh advfirewall firewall add rule name="H.I.B" dir=in action=allow protocol=UD
 
 To remove them: `netsh advfirewall firewall delete rule name="H.I.B"` (elevated). If the Wi-Fi network is marked **Public**, either switch it to Private in Windows settings or add `public` to the profiles.
 
-## adb / scrcpy (Settings › Mirroring & ADB, audio, Phone Agent)
+## adb / scrcpy (Settings › Mirroring & ADB, audio, assistant)
 
 `HIB.Features`' `AdbLocator` looks in `<exe dir>\tools` first, then PATH, the Android SDK, winget/scoop/choco installs.
 The released zip and H.I.B-Setup.exe bundle scrcpy 5.0.1 win64 (SHA-256 b12a2c4e…27a5, checked against the release's SHA256SUMS.txt). To bundle them in a local build, unzip the official scrcpy win64 release (it includes `adb.exe`) into `<repo>/tools/win-x64/`; a

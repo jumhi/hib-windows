@@ -44,6 +44,9 @@ public sealed class RoamInjector : IDisposable
     /// <summary>The app in front runs as administrator: tell the user (once per app). Raised on the input thread.</summary>
     public event Action<string>? AdminAppInFront;
 
+    /// <summary>The user's other mouse or keyboard did something here (SPACE.md §20.2). Any thread; must be quick.</summary>
+    public Action? Used { get; set; }
+
     // ---------------- producers (any thread) ----------------
 
     public void Move(double px, double py) => Enqueue(new Op { Kind = Kind.Move, X = px, Y = py });
@@ -78,6 +81,8 @@ public sealed class RoamInjector : IDisposable
 
     void Enqueue(Op op)
     {
+        // Letting go of a key isn't a hand at work: Roam also does that by itself when it ends.
+        if (op.Kind is Kind.Move or Kind.Rel or Kind.Wheel || op.Kind is Kind.Button or Kind.Key && op.Down) Used?.Invoke();
         lock (_lock)
         {
             if (_stop) return;

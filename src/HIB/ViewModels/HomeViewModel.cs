@@ -43,6 +43,12 @@ public partial class HomeViewModel : ViewModelBase
         core.Link.DeviceUpdated += (_, _) => Ui.Post(RefreshDevice);
         core.Hub.NowPlayingChanged += np => Ui.Post(() => ApplyNowPlaying(np));
         core.Space.Changed += () => Ui.Post(RefreshSpace);
+        core.Camera.Changed += () => Ui.Post(() =>
+        {
+            OnPropertyChanged(nameof(CameraOn));
+            OnPropertyChanged(nameof(CanTakePicture));
+            OnPropertyChanged(nameof(CameraTip));
+        });
         if (app.Features is { } f)
         {
             f.Ring.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(f.Ring.IsRinging)) Ui.Post(() => IsRinging = f.Ring.IsRinging); };
@@ -303,7 +309,7 @@ public partial class HomeViewModel : ViewModelBase
         return _app.Core.Hub.RingAsync(!IsRinging);
     }
 
-    // ---- quick actions (same four as the Mac: send, files, mute, clipboard) ----
+    // ---- quick actions (like the Mac: picture, send, files, mute, clipboard) ----
     [RelayCommand]
     async Task SendFiles()
     {
@@ -311,6 +317,12 @@ public partial class HomeViewModel : ViewModelBase
         var paths = await SpaceActions.PickFilesAsync(_app, "Send to " + phone.Name);
         if (paths.Count > 0) await SpaceActions.SendFilesAsync(_app, phone, paths);
     }
+
+    /// <summary>"Take a picture" (SPACE.md §19): opens the phone's camera; again closes it.</summary>
+    [RelayCommand] Task TakePicture() => CameraActions.ToggleAsync(_app);
+    public bool CameraOn => _app.Core.Camera.IsWaiting;
+    public bool CanTakePicture => _app.Core.Camera.CanTake;
+    public string CameraTip => CameraActions.Tip(_app.Core.Camera);
 
     [RelayCommand] void OpenFiles() => _app.Navigate?.Invoke("files");
 

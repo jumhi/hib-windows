@@ -13,7 +13,11 @@ public sealed record PhoneAgentScreen(
     int Width,         // screenshot size the model sees
     int Height,
     double Scale,      // device pixels per screenshot pixel (>= 1)
-    string UiTree);    // compact UI tree in screenshot coordinates (may be empty)
+    string UiTree)     // compact UI tree in screenshot coordinates (may be empty)
+{
+    /// <summary>A computer's screen: the app in front and its window's title.</summary>
+    public string? InFront { get; init; }
+}
 
 public sealed class PhoneAgentAdbException : Exception
 {
@@ -96,6 +100,20 @@ public sealed class PhoneAgentAdb
         using (var t = Resize(scaled, thumbW, thumbH)) thumb = EncodeJpeg(t, 60) ?? [];
         var scale = deviceW / w;
         return new PhoneAgentScreen(jpeg, thumb, w, h, scale, "");
+    }
+
+    /// <summary>A computer's picture, small, for the step timeline.</summary>
+    internal static byte[] ThumbnailOf(byte[] jpeg)
+    {
+        try
+        {
+            using var image = SKBitmap.Decode(jpeg);
+            if (image is null || image.Width <= 0 || image.Height <= 0) return [];
+            const int thumbH = 220;
+            using var t = Resize(image, Math.Max(1, (int)((double)image.Width * thumbH / image.Height)), thumbH);
+            return EncodeJpeg(t, 60) ?? [];
+        }
+        catch { return []; }
     }
 
     private static SKBitmap Resize(SKBitmap source, int width, int height)

@@ -79,6 +79,21 @@
         </StackPanel>
       </Border>
 
+      <!-- SPACE.md §20.2 -->
+      <Border Classes="card">
+        <StackPanel>
+          <TextBlock Text="ASSISTANT" Classes="label" Margin="0,0,0,6"/>
+          <Grid Classes="row" ColumnDefinitions="Auto,*,Auto">
+            <c:Icon Data="{x:Static vm:Icons.Bot}" Classes="muted" Margin="0,0,10,0"/>
+            <StackPanel Grid.Column="1" Margin="0,0,16,0">
+              <TextBlock Text="Let my assistant use this computer"/>
+              <TextBlock Text="It can look at the screen, open apps, click and type for you, also when you ask it on your other computer. A notice with Stop shows while it does." Classes="faint" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="2" IsChecked="{Binding S.AssistantAllowed}"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Mouse & keyboard (Roam, SPACE.md §12.4–§12.5) -->
       <Border Classes="card">
         <StackPanel>

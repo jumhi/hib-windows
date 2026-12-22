@@ -104,7 +104,7 @@ public partial class MainViewModel : ViewModelBase
             Register(new NavItem("calls", "Calls", Icons.Phone, () => new CallsViewModel(app, f), 170));
             Register(new NavItem("findmy", "Find My", Icons.MapPin, () => new FindMyViewModel(app, f), 180));
             Register(new NavItem("search", "Search phone", Icons.Search, () => new SearchPhoneViewModel(app, f), 190));
-            Register(new NavItem("agent", "Phone Agent", Icons.Bot, () => new PhoneAgentViewModel(app, f), 200));
+            Register(new NavItem("agent", "Assistant", Icons.Bot, () => new PhoneAgentViewModel(app, f), 200));
         }
         Register(new NavItem("pair", "Pair a phone", Icons.QrCode, () => Pair, 900));
         Register(new NavItem("about", "About", Icons.Info, () => new AboutViewModel(), 910));

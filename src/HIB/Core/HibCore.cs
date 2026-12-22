@@ -30,6 +30,8 @@ public sealed class HibCoreOptions
     public Func<HIB.Core.Act.ISystemStats> Stats { get; set; } = HIB.Core.Act.DesktopControls.CreateStats;
     /// <summary>Phone Remote (SPACE.md §15): capture + encode and the system parts (Windows by default, nothing elsewhere).</summary>
     public HIB.Core.Remote.PhoneRemoteOptions Remote { get; set; } = new();
+    /// <summary>The assistant using this computer (SPACE.md §20): Windows by default, nothing elsewhere.</summary>
+    public HIB.Core.Assistant.AssistantOptions Assistant { get; set; } = new();
     /// <summary>How often an open Desk Deck gets deckState (2 s like the Mac).</summary>
     public TimeSpan? DeckInterval { get; set; }
 
@@ -78,6 +80,9 @@ public sealed class HibCore : IDisposable
         };
         space.Log += AddLog;
         Space = space;
+        // §19: "Take a picture" with the phone's camera; the pictures land here and on the clipboard.
+        Camera = new PhoneCamera(Link, Files, Hub, () => space.ThisDeviceName, () => Clipboard);
+        Camera.Log += AddLog;
         Roam = new HIB.Core.Roam.RoamEngine(space, Link, Options.DataDir, Options.Roam) { Clipboard = () => this.Clipboard };
         Roam.Log += AddLog;
         Roam.AttachFiles(Files); // SPACE.md §9.5.1: a dropped file is saved where it was let go
@@ -100,6 +105,13 @@ public sealed class HibCore : IDisposable
             if (phone is null) Deck.ReleaseHeld("remote session ended");
         };
         Roam.System.SessionLockChanged += Remote.ReportLock;
+        // §20: the assistant here and on the user's other computer use this PC through one door. The user's other mouse
+        // (Roam) and phone (Remote) are the user's own hands: the assistant waits for them too.
+        var host = new HIB.Core.Assistant.AssistantHost(Options.Assistant, () => Deck.Control, () => Settings.AssistantAllowed);
+        host.Log += AddLog;
+        Assistant = new HIB.Core.Assistant.AssistantComputers(space, host, Options.Assistant);
+        Roam.HandsUsed += host.NoteHands;
+        Deck.InputUsed += host.NoteHands;
         Link.ConnectionChanged += (_, connected) =>
         {
             if (!connected && Udp is not null) _ = Udp.BurstAsync();
@@ -115,6 +127,8 @@ public sealed class HibCore : IDisposable
     public FileSender Sender { get; }
     /// <summary>The other computers connected to the phone (multi-desktop).</summary>
     public PhoneEcosystem Ecosystem { get; }
+    /// <summary>"Take a picture": the phone's camera, for this computer (SPACE.md §19).</summary>
+    public PhoneCamera Camera { get; }
     public FlickScreenPicker FlickPicker { get; }
     /// <summary>Point &amp; Flick (SPACE.md §7): screensInfo, the aim light and the point target.</summary>
     public PointAim Aim { get; }
@@ -129,6 +143,22 @@ public sealed class HibCore : IDisposable
     public HIB.Core.Act.DeskDeck Deck { get; }
     /// <summary>Phone Remote: the phone sees and drives this PC (SPACE.md §15).</summary>
     public HIB.Core.Remote.PhoneRemote Remote { get; }
+    /// <summary>The computers the assistant can use, this one included (SPACE.md §20).</summary>
+    public HIB.Core.Assistant.AssistantComputers Assistant { get; }
+
+    /// <summary>"Let my assistant use this computer": off also ends what it is doing now.</summary>
+    public bool AssistantAllowed
+    {
+        get => Settings.AssistantAllowed;
+        set
+        {
+            if (Settings.AssistantAllowed == value) return;
+            Settings.AssistantAllowed = value;
+            Settings.Save();
+            if (!value) Assistant.Host.Stop();
+        }
+    }
+
     public UdpPresence? Udp { get; private set; }
     public MdnsAdvertiser? Mdns { get; private set; }
 
@@ -257,6 +287,7 @@ public sealed class HibCore : IDisposable
         Clipboard?.Dispose();
         Udp?.Dispose();
         Mdns?.Dispose();
+        Assistant.Dispose();
         Remote.Dispose();
         Roam.Dispose();
         Deck.Dispose();

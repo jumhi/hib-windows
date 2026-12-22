@@ -118,6 +118,11 @@ public sealed class PhoneAgentSettings
         set => _s.Set(MaxStepsKey, Math.Clamp(value, 5, 150));
     }
 
+    /// <summary>§20.2: the user agreed, once per computer, that its pictures go to this provider's company.</summary>
+    public bool MaySee(PhoneAgentProvider provider, AgentComputer computer) => _s.Get<bool?>(MaySeeKey(provider, computer)) ?? false;
+    public void AllowSeeing(PhoneAgentProvider provider, AgentComputer computer) => _s.Set(MaySeeKey(provider, computer), true);
+    private static string MaySeeKey(PhoneAgentProvider provider, AgentComputer computer) => $"hib.phoneAgent.maySee.{provider.Raw()}.{(computer.IsThis ? "this" : computer.Id)}";
+
     public bool ConfirmSending { get => _s.Get<bool?>(ConfirmSendingKey) ?? true; set => _s.Set(ConfirmSendingKey, value); }
     /// <summary>Purchases and payments always need confirmation; this is not a setting.</summary>
     public const bool ConfirmPurchases = true;
@@ -145,7 +150,7 @@ public sealed class PhoneAgentApiException : Exception
 
     private static string Describe(PhoneAgentApiErrorKind kind, string provider, string detail, int status) => kind switch
     {
-        PhoneAgentApiErrorKind.InvalidKey => $"{provider} API key invalid. Check it in Settings → Phone Agent.",
+        PhoneAgentApiErrorKind.InvalidKey => $"{provider} API key invalid. Check it in Settings → Assistant.",
         PhoneAgentApiErrorKind.BadRequest => $"{provider} API rejected the request: {detail}",
         PhoneAgentApiErrorKind.Http => $"{provider} API error {status}: {detail}",
         PhoneAgentApiErrorKind.Network => $"Network error: {detail}",
@@ -229,8 +234,8 @@ public sealed record PhoneAgentTurn(string Text, IReadOnlyList<PhoneAgentToolCal
 public interface IPhoneAgentModelClient
 {
     string ProviderName { get; }
-    /// <summary>Starts the conversation: system prompt, tool list, first user message with the screen.</summary>
-    void Begin(string system, IReadOnlyList<PhoneAgentToolSpec> tools, string intro, PhoneAgentScreen screen, string tree);
+    /// <summary>Starts the conversation: system prompt, tool list, first user message, with the screen when a device is in use already.</summary>
+    void Begin(string system, IReadOnlyList<PhoneAgentToolSpec> tools, string intro, PhoneAgentScreen? screen, string tree);
     /// <summary>Sends the conversation and records the model's turn exactly as received.</summary>
     Task<PhoneAgentTurn> NextTurnAsync(PhoneAgentEffort effort, CancellationToken ct);
     /// <summary>Sends all tool results for the previous turn (in one user message).</summary>

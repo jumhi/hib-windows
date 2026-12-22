@@ -427,6 +427,19 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial bool CloseToTray { get; set; }
     [ObservableProperty] public partial bool Discovery { get; set; }
     [ObservableProperty] public partial bool StartWithWindows { get; set; }
+
+    /// <summary>"Let my assistant use this computer" (SPACE.md §20.2).</summary>
+    public bool AssistantAllowed
+    {
+        get => _app.Core.AssistantAllowed;
+        set
+        {
+            if (_app.Core.AssistantAllowed == value) return;
+            _app.Core.AssistantAllowed = value;
+            OnPropertyChanged();
+        }
+    }
+
     [ObservableProperty] public partial string NewName { get; set; } = "";
     [ObservableProperty] public partial string NameStatus { get; set; } = "";
     [ObservableProperty] public partial string FlickStatus { get; set; } = "";

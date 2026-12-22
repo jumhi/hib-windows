@@ -169,6 +169,9 @@ public sealed class DeskDeck : IDisposable
     /// </summary>
     public Func<bool> RemoteInputAllowed { get; set; } = () => true;
 
+    /// <summary>The phone moved the mouse or typed here (the assistant waits for the user's hands, SPACE.md §20.2).</summary>
+    public event Action? InputUsed;
+
     public bool IsOpen { get { lock (_gate) return _open; } }
 
     public event Action<string>? Log;
@@ -349,6 +352,7 @@ public sealed class DeskDeck : IDisposable
                 ReleaseHeldLocked("viewing and control turned off");
                 return;
             }
+            if (IsInput(action)) InputUsed?.Invoke();
             switch (action)
             {
                 case "keypress":

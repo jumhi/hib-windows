@@ -158,6 +158,7 @@ public sealed class FeatureHost : IDisposable
         Agent = new PhoneAgentController(Adb, Link, Settings)
         {
             AppNamesProvider = () => core.Hub.Apps.Values.ToDictionary(a => a.Package, a => a.Name),
+            Computers = app.Assistant,
         };
         Search = new PhoneSearchClient(Link, Adb);
         Camera = new PhoneCameraService(Adb, Settings);
@@ -253,7 +254,7 @@ public sealed class FeatureHost : IDisposable
         {
             app.ShowMainWindow("agent");
             if (critical)
-                app.Toasts.Show(new ToastViewModel { Caption = "Phone Agent", Title = "Phone Agent needs you", Body = Agent.PendingConfirmation ?? Agent.PendingQuestion ?? Agent.Status, Icon = ImageUtil.AppIcon(), Seconds = 15, OnClick = () => app.ShowMainWindow("agent") });
+                app.Toasts.Show(new ToastViewModel { Caption = "Assistant", Title = "Your assistant needs you", Body = Agent.PendingConfirmation ?? Agent.PendingQuestion ?? Agent.Status, Icon = ImageUtil.AppIcon(), Seconds = 15, OnClick = () => app.ShowMainWindow("agent") });
         });
         Scenes.RunSceneRequested += id => _ = Scenes.ReportSceneResultAsync(id, false, "Scenes aren't available on Windows yet");
         FindMy.DesktopRingRequested += ring => Ui.Post(() => RingThisPc(ring));

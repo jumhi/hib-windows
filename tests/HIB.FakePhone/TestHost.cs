@@ -77,7 +77,7 @@ public sealed class TestHost : IAsyncDisposable
     public TestHost(TimeSpan? pingInterval = null, TimeSpan? activityTimeout = null, string? name = null,
         HIB.Core.Space.SpaceOptions? space = null, string? root = null, HIB.Core.Roam.RoamOptions? roam = null,
         Func<HIB.Core.Act.IDesktopControl>? desktop = null, Func<HIB.Core.Act.ISystemStats>? stats = null, TimeSpan? deckInterval = null,
-        HIB.Core.Remote.PhoneRemoteOptions? remote = null)
+        HIB.Core.Remote.PhoneRemoteOptions? remote = null, HIB.Core.Assistant.AssistantOptions? assistant = null)
     {
         Root = root ?? Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Downloads = Path.Combine(Root, "Downloads");
@@ -105,6 +105,8 @@ public sealed class TestHost : IAsyncDisposable
                 System = () => new HIB.Core.Remote.NullRemoteSystem(),
                 TailscaleAddrs = () => Array.Empty<string>(),
             },
+            // …nor does an assistant use the real screen, mouse or keys (SPACE.md §20).
+            Assistant = assistant ?? new HIB.Core.Assistant.AssistantOptions { Platform = () => new HIB.Core.Assistant.NullAssistantPlatform() },
         });
         Core.Settings.DesktopName = name ?? "Haitham’s PC & Co?=x+y";
         Core.Settings.Save();

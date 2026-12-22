@@ -116,9 +116,9 @@ public sealed class GeminiClient : IDisposable
             }
             if (_quota.AvailableCount(Model) == 0)
                 throw new PhoneAgentApiException(PhoneAgentApiErrorKind.Http, "Gemini",
-                    "Today's free Gemini requests are used up on every model (Google allows about 20 a day per model; one phone task uses 10–20). They reset overnight. For unlimited use, turn on billing for your key in Google AI Studio, or switch to Claude in Settings → Phone Agent.", 429);
+                    "Today's free Gemini requests are used up on every model (Google allows about 20 a day per model; one task uses 10–20). They reset overnight. For unlimited use, turn on billing for your key in Google AI Studio, or switch to Claude in Settings → Assistant.", 429);
             throw new PhoneAgentApiException(PhoneAgentApiErrorKind.Http, "Gemini",
-                $"Gemini's free models are overloaded right now ({lastProblem}). Try again in a few minutes, or switch to Claude in Settings → Phone Agent.", 503);
+                $"Gemini's free models are overloaded right now ({lastProblem}). Try again in a few minutes, or switch to Claude in Settings → Assistant.", 503);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -416,7 +416,7 @@ public sealed class GeminiConversation : IPhoneAgentModelClient
 
     internal IReadOnlyList<JsonObject> Contents => _contents;
 
-    public void Begin(string system, IReadOnlyList<PhoneAgentToolSpec> tools, string intro, PhoneAgentScreen screen, string tree)
+    public void Begin(string system, IReadOnlyList<PhoneAgentToolSpec> tools, string intro, PhoneAgentScreen? screen, string tree)
     {
         _system = system;
         _declarations = new JsonArray();
@@ -438,14 +438,13 @@ public sealed class GeminiConversation : IPhoneAgentModelClient
             _declarations.Add(declaration);
         }
         _contents.Clear();
-        _contents.Add(new JsonObject
+        var parts = new JsonArray(new JsonObject { ["text"] = intro });
+        if (screen is not null)
         {
-            ["role"] = "user",
-            ["parts"] = new JsonArray(
-                new JsonObject { ["text"] = intro },
-                new JsonObject { ["inlineData"] = new JsonObject { ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(screen.Jpeg) } },
-                new JsonObject { ["text"] = tree }),
-        });
+            parts.Add(new JsonObject { ["inlineData"] = new JsonObject { ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(screen.Jpeg) } });
+            parts.Add(new JsonObject { ["text"] = tree });
+        }
+        _contents.Add(new JsonObject { ["role"] = "user", ["parts"] = parts });
     }
 
     /// <summary>The generateContent body for the next turn.</summary>

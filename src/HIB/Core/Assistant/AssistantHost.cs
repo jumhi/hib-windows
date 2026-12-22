@@ -1,0 +1,474 @@
+// H.I.B "Your assistant is using this computer" (docs/SPACE.md §20): the one door through which an assistant looks at and
+// uses this computer, whether it runs here or on the user's other computer (agentDo over the peer link). One run at a time,
+// one op after the other; the person's own hands always come first, and Stop ends it at once.
+// The log says which op and how it went, never what was on screen, typed or opened.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using HIB.Core.Act;
+using HIB.Core.Link;
+using HIB.Core.Roam;
+
+namespace HIB.Core.Assistant;
+
+public sealed class AssistantHost : IDisposable
+{
+    /// <summary>The owner of runs of the assistant on this computer itself.</summary>
+    public const string Here = "";
+
+    public const string LookFirst = "Look at the screen first.";
+    public const string NoKey = "There is no such key.";
+    public const string AdminApp = "That app runs as administrator, so Windows doesn't let H.I.B use it.";
+    public const string NoSupport = "The assistant can't use this computer.";
+
+    readonly AssistantOptions _options;
+    readonly Lazy<IAssistantPlatform> _platform;
+    readonly Func<IDesktopControl> _control;
+    readonly Func<bool> _allowed;
+    readonly Func<DateTime> _clock;
+    readonly object _gate = new();
+    readonly AssistantRunGate _runs;
+    readonly SemaphoreSlim _one = new(1, 1);
+    readonly Timer _watch;
+    AssistantPicture? _picture;
+    IDisposable? _handsWatch;
+    DateTime _handsAt = DateTime.MinValue;
+    DateTime? _ownerGoneAt;
+    IReadOnlyList<InstalledApp>? _installed;
+    DateTime _installedAt;
+    bool _disposed;
+
+    public AssistantHost(AssistantOptions options, Func<IDesktopControl> control, Func<bool> allowed, Func<DateTime>? clock = null)
+    {
+        _options = options;
+        _platform = new Lazy<IAssistantPlatform>(options.Platform);
+        _control = control;
+        _allowed = allowed;
+        _clock = clock ?? (() => DateTime.UtcNow);
+        _runs = new AssistantRunGate(options.Quiet);
+        _watch = new Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
+    }
+
+    /// <summary>Is that computer still linked? (Its run ends when it stays away.)</summary>
+    public Func<string, bool> OwnerLinked { get; set; } = _ => true;
+
+    /// <summary>A run is on: the pill shows.</summary>
+    public bool IsActive { get { lock (_gate) return _runs.Current is not null; } }
+    /// <summary>True while the run waits for someone's hands to be still.</summary>
+    public bool IsPaused { get; private set; }
+
+    public event Action? Changed;
+    /// <summary>The person pressed Stop on the run with this owner and id.</summary>
+    public event Action<string, string>? Stopped;
+    public event Action<string>? Log;
+
+    // ---------------- the person ----------------
+
+    /// <summary>The Stop button, or the setting turned off: nothing more is done, and every later op says <c>stopped</c>.</summary>
+    public void Stop()
+    {
+        (string Owner, string Run)? run;
+        lock (_gate)
+        {
+            run = _runs.Current;
+            if (!_runs.Stop()) return;
+        }
+        Quieted();
+        Log?.Invoke("[assistant] stopped here");
+        Stopped?.Invoke(run!.Value.Owner, run.Value.Run);
+    }
+
+    /// <summary>Someone's own hand on this computer: its mouse or keyboard, or the user's other mouse or phone driving it.</summary>
+    public void NoteHands()
+    {
+        lock (_gate)
+        {
+            _handsAt = _clock();
+            _pointer = null;
+        }
+    }
+
+    /// <summary>
+    /// Is the pointer at this desktop pixel because the assistant put it there? The pill's Stop button doesn't get in the
+    /// way of the assistant's own clicks (it isn't in the pictures the assistant sees).
+    /// </summary>
+    public bool PutPointerAt(int x, int y)
+    {
+        lock (_gate) return _pointer is { } p && Math.Abs(p.X - x) <= 2 && Math.Abs(p.Y - y) <= 2;
+    }
+
+    (int X, int Y)? _pointer;
+
+    void MoveTo(IDesktopControl c, int x, int y)
+    {
+        lock (_gate) _pointer = (x, y);
+        c.MouseMoveTo(x, y);
+    }
+
+    // ---------------- one op ----------------
+
+    /// <summary>
+    /// Does one op for a run (§20.1) and says how it went: <c>{"ok":true,…}</c> or <c>{"ok":false,"error":…}</c>. Never throws.
+    /// </summary>
+    public async Task<JsonObject> DoAsync(string owner, string run, string op, JsonElement d, CancellationToken ct = default)
+    {
+        JsonObject result;
+        try
+        {
+            if (op == "end")
+            {
+                End(owner, run);
+                result = Ok();
+            }
+            else
+            {
+                await _one.WaitAsync(ct).ConfigureAwait(false);
+                try { result = await PerformAsync(owner, run, op, d).ConfigureAwait(false); }
+                finally { _one.Release(); }
+            }
+        }
+        catch (Exception) { result = No(AssistantError.Failed); }
+        Log?.Invoke($"[assistant] {AssistantOps.ForLog(op)} {(result["ok"]!.GetValue<bool>() ? "ok" : result["error"]!.GetValue<string>())}");
+        return result;
+    }
+
+    static JsonObject Ok() => new() { ["ok"] = true };
+
+    static JsonObject No(string error, string? text = null)
+    {
+        var o = new JsonObject { ["ok"] = false, ["error"] = error };
+        if (text is not null) o["text"] = text;
+        return o;
+    }
+
+    async Task<JsonObject> PerformAsync(string owner, string run, string op, JsonElement d)
+    {
+        if (!_allowed()) return No(AssistantError.Off);
+        if (run.Length is 0 or > 100) return No(AssistantError.Failed);
+        var platform = _platform.Value;
+        if (!platform.IsAvailable || !_control().IsAvailable) return No(AssistantError.Failed, NoSupport);
+        var fresh = false;
+        if (op == "begin")
+        {
+            if (Begin(owner, run, out fresh) is { } e) return No(e);
+        }
+        else if (Use(owner, run) is { } e) return No(e);
+        if (platform.IsLocked())
+        {
+            if (fresh) End(owner, run); // nothing to use: no pill over a lock screen
+            return No(AssistantError.Locked);
+        }
+
+        switch (op)
+        {
+            case "begin":
+            case "apps":
+            {
+                var all = Apps(platform);
+                var o = Ok();
+                o["front"] = Front(all)?.Name ?? "";
+                o["apps"] = new JsonArray(AssistantApps.Find(all, op == "begin" ? "" : d.Str("query")).Select(a => (JsonNode)new JsonObject
+                {
+                    ["name"] = a.Name, ["running"] = a.Running, ["front"] = a.Front,
+                    ["windows"] = new JsonArray(AssistantApps.Titles(a).Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
+                }).ToArray());
+                return o;
+            }
+            case "look": return await LookAsync(platform, d).ConfigureAwait(false);
+            case "open":
+                return await HandsAsync(owner, run).ConfigureAwait(false) is { } busy ? No(busy) : await OpenAsync(platform, owner, run, d).ConfigureAwait(false);
+            case "click":
+            case "drag":
+            case "scroll":
+            case "type":
+            case "press":
+                if (await HandsAsync(owner, run).ConfigureAwait(false) is { } wait) return No(wait);
+                return await InputAsync(platform, owner, run, op, d).ConfigureAwait(false);
+            default: return No(AssistantError.Failed);
+        }
+    }
+
+    // ---------------- looking ----------------
+
+    async Task<JsonObject> LookAsync(IAssistantPlatform platform, JsonElement d)
+    {
+        var all = Apps(platform);
+        var front = Front(all);
+        var window = front?.Windows.FirstOrDefault(w => w.Front);
+        if (AssistantDisplays.Pick(window?.Box, platform.Displays()) is not { } display) return No(AssistantError.Failed);
+        var (w, h) = AssistantDisplays.PictureSize(display.Bounds, d.Int("maxW"));
+        var jpeg = platform.Capture(display, w, h);
+        if (jpeg is not { Length: > 0 }) return No(platform.IsLocked() ? AssistantError.Locked : AssistantError.Failed);
+        var picture = new AssistantPicture(display, w, h);
+        lock (_gate) _picture = picture;
+        var o = Ok();
+        o["image"] = Convert.ToBase64String(jpeg);
+        o["w"] = w;
+        o["h"] = h;
+        o["front"] = front?.Name ?? "";
+        o["title"] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
+        if (window is not null && AssistantElements.Lines(await platform.ElementsAsync(window, _options.ElementsLimit).ConfigureAwait(false), picture) is { } lines)
+            o["elements"] = new JsonArray(lines.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
+        return o;
+    }
+
+    IReadOnlyList<AssistantApp> Apps(IAssistantPlatform platform)
+    {
+        // The Start menu's list takes a moment and hardly ever changes.
+        if (_installed is null || _clock() - _installedAt > TimeSpan.FromMinutes(2))
+        {
+            _installed = platform.Installed();
+            _installedAt = _clock();
+        }
+        return AssistantApps.Merge(_installed, platform.Windows());
+    }
+
+    static AssistantApp? Front(IReadOnlyList<AssistantApp> all) => all.FirstOrDefault(a => a.Front);
+
+    // ---------------- opening ----------------
+
+    async Task<JsonObject> OpenAsync(IAssistantPlatform platform, string owner, string run, JsonElement d)
+    {
+        string? wanted = null;
+        if (d.Str("url") is { Length: > 0 } url)
+        {
+            if (AssistantPages.Parse(url) is not { } page) return No(AssistantError.NotFound, "Only web pages can be opened, starting with http or https.");
+            if (!platform.OpenPage(page)) return No(AssistantError.Failed);
+        }
+        else
+        {
+            if (AssistantApps.Match(d.Str("app"), Apps(platform)) is not { } app) return No(AssistantError.NotFound);
+            wanted = app.Name;
+            // Already open: its window comes to the front instead of a second copy.
+            var done = app.Windows.Count > 0 && platform.Activate(app.Windows.FirstOrDefault(w => w.Front) ?? app.Windows[0])
+                       || app.Installed is { } installed && platform.Launch(installed);
+            if (!done) return No(AssistantError.Failed);
+        }
+        var until = _clock() + _options.OpenWait;
+        await Task.Delay(_options.OpenSettle).ConfigureAwait(false);
+        AssistantApp? front;
+        while (true)
+        {
+            if (Use(owner, run) is { } e) return No(e);
+            front = Front(Apps(platform));
+            if (wanted is null || front?.Name == wanted || _clock() >= until) break;
+            await Task.Delay(200).ConfigureAwait(false);
+        }
+        var o = Ok();
+        o["front"] = front?.Name ?? "";
+        return o;
+    }
+
+    // ---------------- mouse and keys ----------------
+
+    async Task<JsonObject> InputAsync(IAssistantPlatform platform, string owner, string run, string op, JsonElement d)
+    {
+        var c = _control();
+        AssistantPicture? picture;
+        lock (_gate) picture = _picture;
+        (int X, int Y)? At(string x, string y) => picture?.ToDesktop(d.Double(x) ?? double.NaN, d.Double(y) ?? double.NaN);
+        switch (op)
+        {
+            case "click":
+            {
+                if (At("x", "y") is not { } p) return No(AssistantError.Failed, LookFirst);
+                if (!platform.CanReach(p)) return No(AssistantError.Permission, AdminApp);
+                var button = d.Str("button") == "right" ? RoamButton.Right : RoamButton.Left;
+                MoveTo(c, p.X, p.Y);
+                await _options.Pause(60).ConfigureAwait(false);
+                for (var i = 0; i < Math.Clamp(d.Int("count") ?? 1, 1, 2); i++)
+                {
+                    if (Use(owner, run) is { } e) return No(e);
+                    c.MouseButton(button, true);
+                    try { await _options.Pause(40).ConfigureAwait(false); }
+                    finally { c.MouseButton(button, false); }
+                    await _options.Pause(60).ConfigureAwait(false);
+                }
+                return Ok();
+            }
+            case "drag":
+            {
+                if (At("x1", "y1") is not { } a || At("x2", "y2") is not { } z) return No(AssistantError.Failed, LookFirst);
+                if (!platform.CanReach(a) || !platform.CanReach(z)) return No(AssistantError.Permission, AdminApp);
+                MoveTo(c, a.X, a.Y);
+                await _options.Pause(80).ConfigureAwait(false);
+                if (Use(owner, run) is { } e) return No(e);
+                c.MouseButton(RoamButton.Left, true);
+                try
+                {
+                    await _options.Pause(120).ConfigureAwait(false);
+                    const int steps = 12;
+                    for (var i = 1; i <= steps; i++)
+                    {
+                        if (Use(owner, run) is { } stopped) return No(stopped);
+                        MoveTo(c, a.X + (int)Math.Round((z.X - a.X) * i / (double)steps), a.Y + (int)Math.Round((z.Y - a.Y) * i / (double)steps));
+                        await _options.Pause(18).ConfigureAwait(false);
+                    }
+                    await _options.Pause(120).ConfigureAwait(false);
+                }
+                finally { c.MouseButton(RoamButton.Left, false); }
+                return Ok();
+            }
+            case "scroll":
+            {
+                if (At("x", "y") is not { } p) return No(AssistantError.Failed, LookFirst);
+                if (!platform.CanReach(p)) return No(AssistantError.Permission, AdminApp);
+                static double Lines(double? v) => v is { } n && double.IsFinite(n) ? Math.Clamp(n, -60, 60) : 0;
+                double dx = Lines(d.Double("dx")), dy = Lines(d.Double("dy"));
+                MoveTo(c, p.X, p.Y);
+                await _options.Pause(50).ConfigureAwait(false);
+                // IDesktopControl scrolls in the phone's pixels: 40 of them are one notch, positive is up and right.
+                if (dx != 0 || dy != 0) c.Scroll(dx * PixelsPerLine, -dy * PixelsPerLine);
+                return Ok();
+            }
+            case "type":
+            {
+                if (d.Str("text") is not { Length: > 0 and <= AssistantText.MaxChars } text) return No(AssistantError.Failed);
+                if (!platform.CanReach(null)) return No(AssistantError.Permission, AdminApp);
+                await _options.Pause(120).ConfigureAwait(false); // a click just before may still be moving the focus
+                if (await platform.PasswordFocusedAsync(_options.PasswordLimit).ConfigureAwait(false) == true) return No(AssistantError.Secure);
+                var moved = false;
+                foreach (var piece in AssistantText.Pieces(text))
+                {
+                    if (await HandsAsync(owner, run).ConfigureAwait(false) is { } e) return No(e);
+                    if (moved)
+                    {
+                        await _options.Pause(150).ConfigureAwait(false);
+                        if (await platform.PasswordFocusedAsync(_options.PasswordLimit).ConfigureAwait(false) == true) return No(AssistantError.Secure);
+                    }
+                    c.Text(piece);
+                    moved = AssistantText.MovesFocus(piece);
+                    await _options.Pause(Math.Max(10, piece.Length * 3)).ConfigureAwait(false);
+                }
+                return Ok();
+            }
+            default: // press
+            {
+                if (AssistantKeys.Parse(d.Str("keys")) is not { } k) return No(AssistantError.Failed, NoKey);
+                if (!platform.CanReach(null)) return No(AssistantError.Permission, AdminApp);
+                if (AssistantKeys.Types(k.Hold, k.Key) && await platform.PasswordFocusedAsync(_options.PasswordLimit).ConfigureAwait(false) == true)
+                    return No(AssistantError.Secure);
+                if (Use(owner, run) is { } e) return No(e);
+                try
+                {
+                    foreach (var m in k.Hold) c.Key(m, true);
+                    await _options.Pause(30).ConfigureAwait(false);
+                    c.Key(k.Key, true);
+                    await _options.Pause(30).ConfigureAwait(false);
+                }
+                finally
+                {
+                    c.Key(k.Key, false);
+                    for (var i = k.Hold.Count - 1; i >= 0; i--) c.Key(k.Hold[i], false);
+                }
+                return Ok();
+            }
+        }
+    }
+
+    const double PixelsPerLine = 40;
+
+    /// <summary>Someone is using this computer: wait for them, not the other way round. Null when it may go on.</summary>
+    async Task<string?> HandsAsync(string owner, string run)
+    {
+        var until = _clock() + _options.HandsWait;
+        try
+        {
+            while (true)
+            {
+                if (Use(owner, run) is { } e) return e;
+                TimeSpan left;
+                lock (_gate) left = _handsAt == DateTime.MinValue ? TimeSpan.Zero : _options.HandsStill - (_clock() - _handsAt);
+                if (left <= TimeSpan.Zero) return null;
+                if (_clock() >= until) return AssistantError.Busy;
+                Pausing(true);
+                await Task.Delay(left < TimeSpan.FromMilliseconds(200) ? left + TimeSpan.FromMilliseconds(5) : TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);
+            }
+        }
+        finally { Pausing(false); }
+    }
+
+    void Pausing(bool on)
+    {
+        if (IsPaused == on) return;
+        IsPaused = on;
+        Changed?.Invoke();
+    }
+
+    // ---------------- runs ----------------
+
+    string? Begin(string owner, string run, out bool fresh)
+    {
+        fresh = false;
+        lock (_gate)
+        {
+            if (_disposed) return AssistantError.Failed;
+            var before = _runs.Current;
+            if (_runs.Begin(owner, run, _clock()) is { } e) return e;
+            if (before == (owner, run)) return null;
+            fresh = true;
+            _picture = null;
+            _ownerGoneAt = null;
+            _handsAt = DateTime.MinValue;
+        }
+        try { _handsWatch ??= _platform.Value.WatchHands(NoteHands); }
+        catch (Exception ex) { Log?.Invoke("[assistant] can't watch the mouse: " + ex.GetType().Name); }
+        _watch.Change(1000, 1000);
+        Changed?.Invoke();
+        return null;
+    }
+
+    string? Use(string owner, string run)
+    {
+        lock (_gate) return _runs.Use(owner, run, _clock());
+    }
+
+    void End(string owner, string run)
+    {
+        lock (_gate) if (!_runs.End(owner, run)) return;
+        Quieted();
+    }
+
+    void Tick()
+    {
+        lock (_gate)
+        {
+            if (_runs.Current is not { } r) return;
+            var now = _clock();
+            if (OwnerLinked(r.Owner)) _ownerGoneAt = null;
+            else _ownerGoneAt ??= now;
+            var gone = _ownerGoneAt is { } since && now - since >= _options.OwnerAway;
+            if (gone ? !_runs.End(r.Owner, r.Run) : !_runs.Expire(now)) return;
+        }
+        Quieted();
+    }
+
+    /// <summary>No run is on any more: nothing watches, the pill goes.</summary>
+    void Quieted()
+    {
+        IDisposable? hands;
+        lock (_gate)
+        {
+            if (_runs.Current is not null) return;
+            _picture = null;
+            _pointer = null;
+            hands = _handsWatch;
+            _handsWatch = null;
+        }
+        try { _watch.Change(Timeout.Infinite, Timeout.Infinite); } catch (ObjectDisposedException) { }
+        try { hands?.Dispose(); } catch { }
+        Changed?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        lock (_gate) _disposed = true;
+        Stop();
+        _watch.Dispose();
+        if (_platform.IsValueCreated) try { _platform.Value.Dispose(); } catch { }
+    }
+}

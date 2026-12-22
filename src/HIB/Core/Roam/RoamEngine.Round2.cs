@@ -35,6 +35,9 @@ public sealed partial class RoamEngine
     /// <summary>A pill to show (null hides it): gate, game mode, locked, admin app (§12.2, §12.4, §12.5). Any thread.</summary>
     public event Action<RoamPill?>? PillChanged;
 
+    /// <summary>The user's mouse or keyboard on another computer was used here (the assistant waits for it, SPACE.md §20.2).</summary>
+    public event Action? HandsUsed;
+
     public RoamPill? CurrentPill { get { lock (_gate) return _pill; } }
 
     /// <summary>The key path so far (§12.2; tests and diagnostics).</summary>
@@ -59,6 +62,7 @@ public sealed partial class RoamEngine
     void StartRound2()
     {
         _injector.AdminAppInFront += OnAdminApp;
+        _injector.Used = () => HandsUsed?.Invoke();
         _system.DevicesChanged += OnDevicesChanged;
         _system.SessionLockChanged += OnSessionLock;
         SystemDo(() => _mouseKeys.RecoverAfterCrash());

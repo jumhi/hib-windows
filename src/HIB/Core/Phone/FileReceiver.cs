@@ -39,6 +39,7 @@ public sealed class FileReceiver
         public string? FlickId;
         public string? SearchFetchId;
         public string? RelayFrom;
+        public string? CameraId;
         /// <summary>The session the file arrives on (the phone, or a peer link): acks go back there.</summary>
         public required ILinkSession Link;
         public required string TempPath;
@@ -139,6 +140,7 @@ public sealed class FileReceiver
             FlickId = d.Str("flickId"),
             SearchFetchId = d.Str("searchFetchId"),
             RelayFrom = d.Str("relayFrom"),
+            CameraId = d.Str("cameraId"),
             Link = link,
             TempPath = temp,
             Stream = fs,
@@ -258,7 +260,7 @@ public sealed class FileReceiver
         // Lets a sending computer (relayed through the phone) know the file is safely on disk.
         _ = inc.Link.SendAsync("transferVerified", new { id, verified = true });
         Received?.Invoke(new ReceivedFile(id, Path.GetFileName(dest), dest, size, inc.FlickId,
-            inc.SearchFetchId is not null, DateTimeOffset.Now) { From = inc.RelayFrom });
+            inc.SearchFetchId is not null, DateTimeOffset.Now) { From = inc.RelayFrom, CameraId = inc.CameraId });
         if (inc.FlickId is not null) _ = inc.Link.SendAsync("flickLanded", new { id = inc.FlickId });
     }
 

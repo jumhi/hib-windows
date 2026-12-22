@@ -8,8 +8,8 @@
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="22,0,22,16" MaxWidth="800">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel>
-        <c:SectionHeader Title="Phone Agent" IconData="{x:Static vm:Icons.Bot}"/>
-        <TextBlock Text="Tell it what to do. It works your phone over ADB, step by step." Classes="caption" Margin="8,6,0,0"/>
+        <c:SectionHeader Title="Assistant" IconData="{x:Static vm:Icons.Bot}"/>
+        <TextBlock Text="Tell it what to do. It uses your phone, this PC and your other computers, step by step." Classes="caption" Margin="8,6,0,0"/>
       </StackPanel>
       <Button Grid.Column="1" Content="Model &amp; key" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
     </Grid>
@@ -42,7 +42,7 @@
     <Border Grid.Row="2" Classes="hero" Margin="0,14,0,0" Padding="16">
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBox Text="{Binding Agent.Prompt}" PlaceholderText="e.g. Open WhatsApp and tell Ali I'll be 10 minutes late"
+          <TextBox Text="{Binding Agent.Prompt}" PlaceholderText="e.g. Check my WhatsApp on my MacBook"
                    AcceptsReturn="False" TextWrapping="Wrap" MinHeight="44" IsEnabled="{Binding !Agent.IsRunning}">
             <TextBox.KeyBindings>
               <KeyBinding Gesture="Enter" Command="{Binding RunCommand}"/>
@@ -58,7 +58,7 @@
           <TextBlock Grid.Column="1" Text="{Binding Agent.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           <TextBlock Grid.Column="2" Text="{Binding UsageText}" Classes="caption" VerticalAlignment="Center"/>
         </Grid>
-        <TextBlock Text="ADB isn't connected. Connect it in Settings › Mirroring &amp; ADB." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !AdbReady}"/>
+        <TextBlock Text="It can't use the phone right now: ADB isn't connected (Settings › Mirroring &amp; ADB). Your computers work." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !AdbReady}"/>
         <TextBlock Text="Add an API key under Model &amp; key (Gemini has a free tier)." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !Agent.HasApiKey}"/>
       </StackPanel>
     </Border>
@@ -78,7 +78,7 @@
                   <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
                   <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Detail, Converter={x:Static vm:StepKindText.NotEmpty}}"/>
                 </StackPanel>
-                <Border Grid.Column="2" CornerRadius="8" ClipToBounds="True" Margin="12,0,0,0" MaxHeight="110" MaxWidth="64"
+                <Border Grid.Column="2" CornerRadius="8" ClipToBounds="True" Margin="12,0,0,0" MaxHeight="110" MaxWidth="150"
                         IsVisible="{Binding Thumbnail, Converter={x:Static ObjectConverters.IsNotNull}}">
                   <Image Source="{Binding Thumbnail, Converter={x:Static vm:BytesToBitmapConverter.Instance}}" Stretch="Uniform"/>
                 </Border>

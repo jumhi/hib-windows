@@ -139,7 +139,10 @@ public sealed class ClaudeConversation : IPhoneAgentModelClient
 
     public string ProviderName => "Claude";
 
-    public void Begin(string system, IReadOnlyList<PhoneAgentToolSpec> tools, string intro, PhoneAgentScreen screen, string tree)
+    /// <summary>A request with more strict tools than this is refused by the API for this model.</summary>
+    internal const int MaxStrictTools = 20;
+
+    public void Begin(string system, IReadOnlyList<PhoneAgentToolSpec> tools, string intro, PhoneAgentScreen? screen, string tree)
     {
         _system = system;
         _tools = new JsonArray();
@@ -151,7 +154,7 @@ public sealed class ClaudeConversation : IPhoneAgentModelClient
             {
                 ["name"] = spec.Name,
                 ["description"] = spec.Description,
-                ["strict"] = true,
+                ["strict"] = _tools.Count < MaxStrictTools,
                 ["input_schema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -162,14 +165,13 @@ public sealed class ClaudeConversation : IPhoneAgentModelClient
             });
         }
         _messages.Clear();
-        _messages.Add(new JsonObject
+        var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = intro });
+        if (screen is not null)
         {
-            ["role"] = "user",
-            ["content"] = new JsonArray(
-                new JsonObject { ["type"] = "text", ["text"] = intro },
-                ImageBlock(screen),
-                new JsonObject { ["type"] = "text", ["text"] = tree }),
-        });
+            content.Add(ImageBlock(screen));
+            content.Add(new JsonObject { ["type"] = "text", ["text"] = tree });
+        }
+        _messages.Add(new JsonObject { ["role"] = "user", ["content"] = content });
     }
 
     internal JsonObject BuildRequestBody(PhoneAgentEffort effort) => new()

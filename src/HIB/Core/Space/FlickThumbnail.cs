@@ -65,6 +65,38 @@ public static class FlickThumbnail
         }
     }
 
+    /// <summary>
+    /// A photo file as a PNG the right way up (cameras store the turn in EXIF, which a clipboard bitmap loses), at most
+    /// <paramref name="maxSide"/> on its long side; null when it can't be read.
+    /// </summary>
+    public static byte[]? TryMakePng(string path, int maxSide)
+    {
+        try
+        {
+            using var codec = SKCodec.Create(path);
+            if (codec is null) return null;
+            var full = codec.Info;
+            if (full.Width <= 0 || full.Height <= 0 || (long)full.Width * full.Height > 250_000_000) return null;
+            var info = new SKImageInfo(full.Width, full.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var decoded = new SKBitmap(info);
+            if (codec.GetPixels(info, decoded.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
+            var k = Math.Min(1.0, (double)maxSide / Math.Max(full.Width, full.Height));
+            using var small = k < 1
+                ? decoded.Resize(new SKImageInfo(Math.Max(1, (int)Math.Round(full.Width * k)), Math.Max(1, (int)Math.Round(full.Height * k)),
+                    SKColorType.Bgra8888, SKAlphaType.Premul), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
+                : null;
+            var src = small ?? decoded;
+            using var oriented = Orient(src, codec.EncodedOrigin);
+            using var image = SKImage.FromBitmap(oriented ?? src);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            return data?.ToArray();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     static SKBitmap? Orient(SKBitmap src, SKEncodedOrigin origin)
     {
         if (origin is SKEncodedOrigin.TopLeft or SKEncodedOrigin.Default) return null;

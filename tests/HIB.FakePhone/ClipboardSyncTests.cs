@@ -56,7 +56,8 @@ public class ClipboardSyncTests
         await using var _p = phone;
         await phone.SendAsync("clipboardUpdate", new { text = "from an old phone" });
         Assert.True(await Eventually.TrueAsync(() => host.Clipboard.Text == "from an old phone"));
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] applied id=") && l.Contains("from=phone via=phone"));
+        // The line is written just after the clipboard was set.
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] applied id=") && l.Contains("from=phone via=phone"))));
         Assert.False(await phone.ReceivesWithinAsync("clipboardUpdate", TimeSpan.FromSeconds(1))); // no echo
     }
 

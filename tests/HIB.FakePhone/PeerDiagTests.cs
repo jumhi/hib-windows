@@ -32,7 +32,7 @@ public class PeerDiagTests
     };
 
     /// <summary>A raw peer: sends encrypted frames and collects every decrypted (type, data) it receives.</summary>
-    sealed class RawPeer : IDisposable
+    internal sealed class RawPeer : IDisposable
     {
         readonly ClientWebSocket _ws = new();
         public readonly ConcurrentQueue<(string Type, JsonElement Data)> Inbox = new();

@@ -38,6 +38,8 @@ public sealed class AppController
         Roam = new RoamHost(this);
         // Phone Remote: "Controlled from <phone>" with Stop while the phone views this PC (SPACE.md §15.4).
         Remote = new RemoteHost(this);
+        // The assistant (SPACE.md §20): "Your assistant is using this computer" with Stop, and the way it asks the others.
+        Assistant = new AssistantDesk(this);
         // Point & Flick: screensInfo to the phone, the aim light and the point target (SPACE.md §7).
         Point = new PointFlickHost(this);
         // Room: "Your desk" from the Devices tab, and by itself when a new computer joins (SPACE.md §10.4).
@@ -53,6 +55,12 @@ public sealed class AppController
         core.Hub.CallChanged += c => Ui.Post(() => OnCall(c));
         core.Hub.CallProgress += _ => _lastCallSignal = DateTime.UtcNow;
         core.Files.Received += f => Ui.Post(() => OnFileReceived(f));
+        // "Take a picture" (SPACE.md §19): the phone needs a tap, or it couldn't.
+        core.Camera.Notice += n => Ui.Post(() => Toasts.Show(new ToastViewModel
+        {
+            Key = "camera", Caption = "Take a picture", Title = n.Title, Body = n.Body, Icon = ImageUtil.AppIcon(), Seconds = 8,
+        }));
+        core.Camera.Changed += () => Ui.Post(CloseCameraTap);
         core.Files.Failed += (id, reason) => Ui.Post(() => OnFileFailed(id, reason));
     }
 
@@ -80,7 +88,7 @@ public sealed class AppController
         _ = SendFilesAsync(paths, target);
     }
 
-    /// <summary>ADB / mirroring / Find My / Phone Agent services (null in core-only tests).</summary>
+    /// <summary>ADB / mirroring / Find My / assistant services (null in core-only tests).</summary>
     public FeatureHost? Features { get; set; }
     public ToastManager Toasts { get; }
     /// <summary>This computer's monitors with their Point &amp; Flick ids.</summary>
@@ -89,6 +97,7 @@ public sealed class AppController
     public PointFlickHost Point { get; }
     public RoamHost Roam { get; }
     public RemoteHost Remote { get; }
+    public AssistantDesk Assistant { get; }
     public RoomPresenter Room { get; }
     public HIB.Views.Flick.FlickCardManager Cards { get; }
     public SpaceUiHost? SpaceUi { get; }
@@ -121,6 +130,7 @@ public sealed class AppController
         try { SpaceUi?.Dispose(); } catch { }
         try { Roam.Dispose(); } catch { }
         try { Remote.Dispose(); } catch { }
+        try { Assistant.Dispose(); } catch { }
         try { Features?.Dispose(); } catch { }
         try { Core.Dispose(); } catch { }
         _lifetime?.Shutdown();
@@ -253,6 +263,12 @@ public sealed class AppController
         if (Cards.OwnsTransfer(id)) return; // shown on the Flick card
         if (reason == "Disconnected") return;
         Toasts.Show(new ToastViewModel { Caption = "File transfer", Title = "Transfer failed", Body = reason, Icon = ImageUtil.AppIcon() });
+    }
+
+    /// <summary>The "tap your phone" toast goes once the camera is open.</summary>
+    void CloseCameraTap()
+    {
+        if (Core.Camera.State == PhoneCameraState.Open) Toasts.Close("camera");
     }
 
     // ---------------- send to phone / other computers ----------------

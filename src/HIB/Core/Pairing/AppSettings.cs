@@ -67,6 +67,10 @@ public sealed class AppSettings
     /// <summary>"Stay reachable when locked" (null = the default: on once Unlock from phone is set up, so off on Windows for now).</summary>
     public bool? RemoteStayReachable { get; set; }
 
+    // ---- the assistant (SPACE.md §20) ----
+    /// <summary>"Let my assistant use this computer": the assistant here and on the user's other computer may look at it and use it.</summary>
+    public bool AssistantAllowed { get; set; } = true;
+
     // ---- last phone (for wake-up / reconnect) ----
     public string? LastPhoneName { get; set; }
     public List<string> LastPhoneIps { get; set; } = new();

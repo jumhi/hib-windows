@@ -176,6 +176,12 @@
                         <TextBlock Text="Send clipboard" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
+                    <Button Classes="act" Command="{Binding TakePictureCommand}" IsVisible="{Binding IsPhone}" ToolTip.Tip="{Binding CameraTip}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:Icon Data="{x:Static vm:Icons.Camera}" Size="14"/>
+                        <TextBlock Text="{Binding CameraLabel}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
                     <Button Classes="act" Command="{Binding RingCommand}" IsVisible="{Binding IsPhone}" ToolTip.Tip="Make the phone ring, even on silent">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <c:Icon Data="{x:Static vm:Icons.BellRing}" Size="14"/>

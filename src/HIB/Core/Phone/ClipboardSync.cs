@@ -502,6 +502,25 @@ public sealed class ClipboardSync : IDisposable
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// <see cref="WriteTextAsync"/> for a picture the phone's camera took for this computer (§19.1): on the clipboard and in
+    /// the history, never sent back out. It works with clipboard sync off too: the picture was asked for.
+    /// </summary>
+    public async Task<bool> WriteImageAsync(byte[] png, string origin = ClipIdentity.Phone)
+    {
+        if (png.Length == 0) return false;
+        var clip = new Clip(null, png, ClipIdentity.NewId(), _clock(), origin);
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _seen.Add(clip.Id);
+            var ok = await WriteLockedAsync(clip, local: true).ConfigureAwait(false);
+            if (ok) Event("applied", clip, "local");
+            return ok;
+        }
+        finally { _gate.Release(); }
+    }
+
     // ---------------- Roam crossings (§9.4) ----------------
 
     /// <summary>

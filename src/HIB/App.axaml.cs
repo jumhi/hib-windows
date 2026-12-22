@@ -124,6 +124,10 @@ public partial class App : Application
             if (controller.Features is { } f) f.Ring.Toggle();
             else await controller.Core.Hub.RingAsync(!controller.Core.Hub.IsRinging);
         };
+        // SPACE.md §19: the phone's camera for this PC, and a file to any device.
+        var picture = new NativeMenuItem(CameraActions.TakeText);
+        picture.Click += async (_, _) => await CameraActions.ToggleAsync(controller);
+        var sendItems = new System.Collections.Generic.List<NativeMenuItem>();
         var mirror = new NativeMenuItem("Mirror phone");
         mirror.Click += async (_, _) =>
         {
@@ -147,7 +151,7 @@ public partial class App : Application
         };
         var dial = new NativeMenuItem("Calls…");
         dial.Click += (_, _) => controller.ShowMainWindow("calls");
-        var agent = new NativeMenuItem("Phone Agent…");
+        var agent = new NativeMenuItem("Assistant…");
         agent.Click += (_, _) => controller.ShowMainWindow("agent");
         var pair = new NativeMenuItem("Pair a phone…");
         pair.Click += (_, _) => controller.ShowMainWindow("pair");
@@ -158,7 +162,28 @@ public partial class App : Application
             controller.Quit();
         };
         menu.Items.Add(open);
+        menu.Items.Add(picture);
         menu.Items.Add(_ringItem);
+
+        void RefreshSend()
+        {
+            var entries = CameraActions.SendEntries(controller.Core.Space.Devices);
+            if (sendItems.Select(i => i.Header).SequenceEqual(entries.Select(e => e.Header))
+                && sendItems.Select(i => i.IsEnabled).SequenceEqual(entries.Select(e => e.Device is not null))) return;
+            foreach (var old in sendItems) menu.Items.Remove(old);
+            sendItems.Clear();
+            var at = menu.Items.IndexOf(picture) + 1;
+            foreach (var entry in entries)
+            {
+                var item = new NativeMenuItem(entry.Header) { IsEnabled = entry.Device is not null };
+                var id = entry.Device?.Id;
+                item.Click += async (_, _) => { if (id is not null) await CameraActions.SendFileAsync(controller, id); };
+                sendItems.Add(item);
+                menu.Items.Insert(at++, item);
+            }
+        }
+        controller.Core.Space.Changed += () => Ui.Post(RefreshSend);
+        RefreshSend();
         if (controller.Features is not null)
         {
             menu.Items.Add(mirror);
@@ -216,6 +241,8 @@ public partial class App : Application
             var hub = controller.Core.Hub;
             var link = controller.Core.Link;
             var ringing = controller.Features?.Ring.IsRinging ?? hub.IsRinging;
+            picture.Header = CameraActions.TrayText(controller.Core.Camera);
+            picture.IsEnabled = controller.Core.Camera.CanTake;
             _ringItem.Header = ringing ? "Stop ringing" : "Ring my phone";
             _ringItem.IsEnabled = controller.Features?.Ring.CanRing ?? link.IsConnected;
             if (controller.Features is { } ff)
@@ -225,6 +252,7 @@ public partial class App : Application
             }
             _tray.ToolTipText = link.IsConnected && link.Device is { } d ? $"H.I.B — {d.Name}{(d.BatteryLevel >= 0 ? $" · {d.BatteryLevel}%" : "")}" : "H.I.B — waiting for phone";
         }
+        controller.Core.Camera.Changed += () => Ui.Post(Refresh);
         controller.Core.Hub.RingStateChanged += _ => Ui.Post(Refresh);
         if (controller.Features is { } fh) fh.Ring.PropertyChanged += (_, _) => Ui.Post(Refresh);
         if (controller.Features is { } fc)

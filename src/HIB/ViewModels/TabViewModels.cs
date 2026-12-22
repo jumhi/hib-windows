@@ -225,6 +225,11 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     }
 
     [RelayCommand] void Ring() => _owner.Ring();
+
+    /// <summary>"Take a picture" on the phone's card (SPACE.md §19).</summary>
+    [RelayCommand] Task TakePicture() => CameraActions.ToggleAsync(_owner.App);
+    public string CameraLabel => _owner.App.Core.Camera.IsWaiting ? "Close the camera" : CameraActions.TakeText;
+    public string CameraTip => CameraActions.Tip(_owner.App.Core.Camera);
     [RelayCommand] Task TogglePlay() => _owner.TogglePlayHereAsync();
 
     // ---------------- Mouse & keyboard (Roam, SPACE.md §9.6) ----------------
@@ -418,6 +423,7 @@ public partial class DevicesViewModel : ViewModelBase
             f.Ring.PropertyChanged += (_, _) => Ui.Post(Refresh);
         }
         else app.Core.Hub.RingStateChanged += _ => Ui.Post(Refresh);
+        app.Core.Camera.Changed += () => Ui.Post(Refresh);
         app.Core.Link.ConnectionChanged += (_, connected) =>
         {
             if (connected) _ = app.Core.Ecosystem.RequestAsync();

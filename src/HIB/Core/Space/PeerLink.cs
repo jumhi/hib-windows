@@ -23,14 +23,18 @@ public sealed record PeerHello(string Id, string Name, string Platform, string T
         ["port"] = Port,
         ["ips"] = Ips,
         ["v"] = Version,
+        ["agent"] = Agent,
     };
+
+    /// <summary>1 when that computer lets an assistant ask it things (SPACE.md §20.1 <c>agentDo</c>); 0 from an older H.I.B.</summary>
+    public int Agent { get; init; }
 
     public static PeerHello? Parse(JsonElement d)
     {
         var id = d.Str("id");
         if (string.IsNullOrWhiteSpace(id)) return null;
         return new PeerHello(id, d.Str("name") ?? id, (d.Str("platform") ?? "mac").ToLowerInvariant(), d.Str("type") ?? "",
-            d.Int("port") ?? 0, d.StrList("ips"), d.Int("v") ?? 1);
+            d.Int("port") ?? 0, d.StrList("ips"), d.Int("v") ?? 1) { Agent = d.Int("agent") ?? 0 };
     }
 }
 

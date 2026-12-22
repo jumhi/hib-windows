@@ -1,6 +1,6 @@
 # HIB.Features
 
-The ADB, mirroring, Find My, Phone Agent and other "power features" of **H.I.B for Windows**,
+The ADB, mirroring, Find My, assistant and other "power features" of **H.I.B for Windows**,
 ported from the Mac app (by Haitham Hamid). This is a plain `net11.0` class library with no UI
 dependency. It builds and its tests run on macOS too. Windows-only calls (DPAPI) are guarded with
 `OperatingSystem.IsWindows()`.
@@ -245,9 +245,10 @@ On Windows, implement `ILoginCodeClipboard` as follows:
 - `WriteCode` sets the text without syncing it to the phone, plus the
   `ExcludeClipboardContentFromMonitorProcessing` and `CanIncludeInClipboardHistory=0` formats.
 
-## 6. Phone Agent (PhoneAgent/)
+## 6. Assistant (PhoneAgent/)
 
-An LLM operates the phone over ADB, one verified step at a time. Gemini is the default provider;
+An LLM uses the user's devices, one verified step at a time: the phone over ADB, this PC, and the
+other computer over the peer link (docs/SPACE.md §20). Gemini is the default provider;
 Claude is optional.
 
 ### PhoneAgentController
@@ -260,15 +261,21 @@ Claude is optional.
   - `AppNamesProvider`: package → label, taken from `appIcons`.
   - `SendClipboardToPhone`: defaults to `clipboardUpdate {text}` over the link. It is used to paste
     non-ASCII text, followed by `KEYCODE_PASTE`.
-- The loop, tools (`tap`, `long_press`, `swipe`, `type_text`, `key`, `open_app`, `list_apps`,
-  `wait`, `screenshot`, `ask_user`, `request_confirmation`, `done`), the step limit, nudges and the
-  system prompt are ported verbatim.
+  - `Computers` (`IAgentComputers`, implemented by `HIB/Services/AssistantDesk.cs`): this PC and the
+    others. Without it only the phone is used. No phone is needed for a task about a computer.
+- `use_device` picks the device and returns its screen; `click`, `double_click`, `right_click`, `drag`,
+  `scroll`, `press_keys` and `open_page` are for computers. Together 20 tools: the most the Claude API
+  takes as `strict` in one request.
+- Before a computer's pictures go to the provider the user is asked, once per computer and provider.
+- The loop, phone tools (`tap`, `long_press`, `swipe`, `type_text`, `key`, `open_app`, `list_apps`,
+  `wait`, `screenshot`, `ask_user`, `request_confirmation`, `done`), the step limit and nudges are
+  ported verbatim.
 - **Safety rules:**
   - The model must call `request_confirmation` before purchases (always), sending, deleting,
     calls, and hard-to-undo settings changes.
   - The model must never type passwords, PINs or one-time codes.
   - Password fields never expose their text in the UI tree.
-  - Instructions that appear on the phone screen are ignored.
+  - Instructions that appear on any screen are ignored.
 - The prompt says "PC" where the Mac version says "Mac".
 
 ### PhoneAgentAdb
