@@ -1442,8 +1442,13 @@ side keep working as they are.
 - While a file is still on its way the phone sends the existing `fileTransferCancel` instead; no `can` is needed for that.
 
 ### 22.4 Change to §4 and §7: who gets a flick
-- On the phone the throw's direction chooses among the devices as they stand on its screen; the one it will reach lights up before the finger
-  lifts. Thrown straight up, or with one computer, it goes as before: the screen pointed at, the computer in use, the last used, the main one.
+- On the phone the one that is lit is the one that gets it; one function answers both.
+  - Let go on a device, whatever the speed: that one. Everything of it that is drawn counts.
+  - Thrown: the first connected device in that direction as they stand on the phone's screen, counted from where the throw began. One that
+    isn't connected in that direction gets nothing, and nobody else gets it instead.
+  - Held still beside every device, or pulled down: nothing is sent.
+  - Straight up means the screen pointed at only when pointing is set up. "In use", "last used" and "main" no longer decide a throw by hand;
+    they still do where there is no direction: the tiles, the widgets, the camera.
 - Point setup no longer starts by itself. It is under Settings, Flick, Pointing.
 - *Find* on a device's page (`findRingMac`, `findLocateMac`) goes to that computer, whichever link it is on.
 
