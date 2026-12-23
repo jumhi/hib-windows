@@ -31,7 +31,7 @@ public sealed class AppController
         if (DeskStart.LastFailed) core.AddLog("[desk] the last start ended before its first 3D picture: still pictures this time");
         Anywhere = new Anywhere(this);
         Current = this;
-        Toasts = new ToastManager(() => MainWindow);
+        Toasts = new ToastManager(() => MainWindow) { Quiet = () => Desk!.QuietGames && Playing() };
         Screens = new ScreenMap(() => MainWindow);
         Flick = new FlickPresenter(core.FlickPicker, Screens);
         // Every incoming Flick (phone, relay or direct peer link) flies in as the Mac's card.
@@ -95,6 +95,8 @@ public sealed class AppController
     /// <summary>ADB / mirroring / Find My / assistant services (null in core-only tests).</summary>
     public FeatureHost? Features { get; set; }
     public ToastManager Toasts { get; }
+    /// <summary>A game or a film fills a screen (tests replace it).</summary>
+    public Func<bool> Playing { get; set; } = HIB.Views.Shelf.FullScreenDetector.IsFullScreenAppInFront;
     /// <summary>What the user chose about the desk.</summary>
     public DeskStore Desk { get; }
     /// <summary>Whether the desk may try 3D this time.</summary>
@@ -207,6 +209,7 @@ public sealed class AppController
                     Body = c.DisplayName != c.DisplayNumber ? c.DisplayNumber : "",
                     Icon = ImageUtil.FromBytes(c.ContactPhoto) ?? ImageUtil.AppIcon(),
                     Seconds = 15,
+                    Urgent = true,
                 });
             return;
         }

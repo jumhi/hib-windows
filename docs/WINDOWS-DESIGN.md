@@ -38,7 +38,8 @@ Differences from the phone's renderer:
 device's glass; the room for them is worked out together with the camera's distance.
 
 **When it draws.** Only on request. 30 a second for its own life; every screen refresh while the mouse pulls, the camera moves or something flies. Nothing when the
-window is minimised or a full-screen app (a game) is in front. It stands still when a wide page covers it, the window isn't the active one, after 45 s without the mouse, or when Windows' "Animation effects" is off. A hidden window gives
+window is minimised or a full-screen app (a game) is in front of it. With the game on another monitor the last picture stays, and only a change on the desk makes one more (looked at every
+three seconds). Pop-ups wait then too, except calls (Settings › Messages › Quiet while I play). It stands still when a wide page covers it, the window isn't the active one, after 45 s without the mouse, or when Windows' "Animation effects" is off. A hidden window gives
 its graphics memory back.
 
 **How sharp.** The picture that stays is drawn with every pixel of the window, and then the working memory goes back. So is its own quiet life if the card takes at most
@@ -79,7 +80,7 @@ Each step leaves an app that works, committed locally. Nothing is pushed or rele
 | The graphics card is reset (sleep, driver update) | Done: made again once; a second reset within ten minutes means the still desk |
 | Heavy on a 5120 × 1440 screen | At most 2.5 million pixels, stretched, while something moves; every pixel once it stands still (`Sharpness`) |
 | Something gets lost in the move | Every numbered row has a test that finds it by its words and presses it |
-| A game or full-screen app suffers | Not in front means nothing is drawn |
+| A game or full-screen app suffers | Nothing is drawn while one is in front, on whichever monitor |
 | Settings and pairings | The files don't change: `hib-desktop.json`, `roam.json`, `settings.json`. New choices get their own file, so going back to 1.13.0 works |
 | `look` missing (older H.I.B on the other side) | A plain laptop or monitor in the right proportions from its screens |
 

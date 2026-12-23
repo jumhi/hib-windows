@@ -146,6 +146,7 @@ public sealed class SettingsCatalog
         Group("Notifications",
             On("toasts", "Show the phone's notifications on this PC", "Off keeps this PC quiet", "toast popup mute silence quiet do not disturb dnd", () => _s.NotificationToasts, v => _s.NotificationToasts = v),
             On("silent", "Silent ones too", "", "toast quiet", () => _s.SilentToasts, v => _s.SilentToasts = v, () => _s.NotificationToasts),
+            On("quietgames", "Quiet while I play", "No pop-ups while a game or a film fills a screen. Calls still show", "game gaming full screen fullscreen disturb dnd movie", () => _app.Desk.QuietGames, v => _app.Desk.QuietGames = v),
             new SliderRow { Id = "seconds", Title = "How long they stay", Words = "toast duration time seconds", Low = 3, High = 30, Get = () => _s.ToastSeconds, Set = v => _s.ToastSeconds = (int)Math.Round(v), Text = v => $"{Math.Round(v)} s", Shown = () => _s.NotificationToasts },
             On("stacks", "Group by app", "", "stack bundle list", () => _notes.IsStacked, v => _notes.IsStacked = v)),
         F is { } f ? Group("Login codes",

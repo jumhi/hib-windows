@@ -53,6 +53,9 @@ public sealed partial class ToastViewModel : ObservableObject
     /// <summary>Stays until closed (calls).</summary>
     public bool Persistent { get; init; }
     public int Seconds { get; init; } = 6;
+    /// <summary>Shown even while the user plays, like everything that stays until it's closed.</summary>
+    public bool Urgent { get; init; }
+    public bool MayInterrupt => IsCall || Persistent || Urgent;
     public Action<string>? OnReply { get; init; }
     /// <summary>When set, the toast can be dragged out as this file (into Explorer, WhatsApp, Outlook…).</summary>
     public string? DragFilePath { get; init; }
@@ -102,6 +105,9 @@ public sealed class ToastManager
 
     public ToastManager(Func<Window?> anchor) => _anchor = anchor;
 
+    /// <summary>The user doesn't want to be disturbed right now.</summary>
+    public Func<bool> Quiet { get; set; } = () => false;
+
     /// <summary>Currently open toast windows (UI thread only).</summary>
     public IReadOnlyList<Window> OpenToasts => _open.Select(t => (Window)t.window).ToList();
 
@@ -116,6 +122,7 @@ public sealed class ToastManager
     {
         // Replace a toast with the same key (e.g. an updated notification).
         foreach (var existing in _open.Where(t => t.vm.Key == vm.Key).ToList()) existing.window.Close();
+        if (!vm.MayInterrupt && Quiet()) return;
         while (_open.Count(t => !t.vm.Persistent) >= MaxVisible)
             _open.First(t => !t.vm.Persistent).window.Close();
 

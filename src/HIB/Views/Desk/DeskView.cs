@@ -61,6 +61,7 @@ public sealed partial class DeskView : Panel
     DateTime _last, _touched = DateTime.UtcNow;
     double _foot = 96;
     bool _running, _dirty = true, _playing;
+    PixelRect? _gameOn;
     string? _pressed;
     Point _pressedAt, _dragAt;
     DateTime _dragTime;
@@ -128,8 +129,8 @@ public sealed partial class DeskView : Panel
     public bool IsRunning => _running;
     public bool HasSurface => _surface is not null;
     public Control? Surface => _surface;
-    /// <summary>Is a full-screen app in front? Tests replace it.</summary>
-    public Func<bool> FullScreen { get; set; } = Shelf.FullScreenDetector.IsFullScreenAppInFront;
+    /// <summary>The monitor a full-screen app fills, or null. Tests replace it.</summary>
+    public Func<PixelRect?> FullScreen { get; set; } = Shelf.FullScreenDetector.InFront;
     public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
     public Func<bool> WantsCalm { get; set; } = SystemWantsCalm;
 
@@ -187,15 +188,35 @@ public sealed partial class DeskView : Panel
 
     // ---------------- whether it draws ----------------
 
-    bool Visible => _window is { IsVisible: true, WindowState: not WindowState.Minimized } && !_playing;
-    bool Alive => Visible && _window!.IsActive && _main is { IsWide: false } && !_scene.Calm && Clock() - _touched < Rest;
+    bool Visible => _window is { IsVisible: true, WindowState: not WindowState.Minimized } && !Covered;
+    /// <summary>The game fills the monitor H.I.B is on: nobody sees the desk.</summary>
+    bool Covered => _gameOn is { } on && _window is { } w && on.Contains(w.Position + PixelPoint.FromPoint(new Point(w.ClientSize.Width / 2, w.ClientSize.Height / 2), w.RenderScaling));
+    /// <summary>The game is on another monitor: the last picture stays, and nothing is drawn unless something on the desk changes.</summary>
+    bool Holds => _playing && Visible;
+    bool Alive => Visible && !_playing && _window!.IsActive && _main is { IsWide: false } && !_scene.Calm && Clock() - _touched < Rest;
 
     void LookForGame()
     {
-        var playing = _window is { IsVisible: true } && FullScreen();
-        if (playing == _playing) return;
-        _playing = playing;
-        Check();
+        var on = _window is { IsVisible: true } ? FullScreen() : null;
+        if (on != _gameOn)
+        {
+            (_gameOn, _playing) = (on, on is not null);
+            _dirty = true;
+            Check();
+        }
+        if (Holds && _dirty) OnePicture();
+    }
+
+    /// <summary>Everything where it ends up, in one sharp picture; looked at every three seconds, so a busy desk can't take from the game.</summary>
+    void OnePicture()
+    {
+        if (_surface is null) return;
+        var calm = _scene.Calm;
+        _scene.Calm = true;
+        _scene.Alive = false;
+        for (var i = 0; i < 40 && _scene.Busy; i++) _scene.Step(0.1);
+        Step(0);
+        _scene.Calm = calm;
     }
 
     /// <summary>Starts, stops or gives everything back, whichever is right now.</summary>
@@ -245,7 +266,7 @@ public sealed partial class DeskView : Panel
     public void Wake()
     {
         _dirty = true;
-        if (_running || _surface is null) return;
+        if (_running || _surface is null || _playing) return;
         _running = true;
         _last = DateTime.UtcNow;
         Next(true);
@@ -259,6 +280,7 @@ public sealed partial class DeskView : Panel
 
     void Tick()
     {
+        if (_playing) _running = false;
         if (!_running || _surface is null) return;
         var now = DateTime.UtcNow;
         var dt = (now - _last).TotalSeconds;

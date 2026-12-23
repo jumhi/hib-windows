@@ -11,29 +11,33 @@ public static partial class FullScreenDetector
     /// Windows: the foreground window (not ours, not the desktop/taskbar) covers its whole monitor.
     /// Always false elsewhere.
     /// </summary>
-    public static bool IsFullScreenAppInFront()
+    public static bool IsFullScreenAppInFront() => InFront() is not null;
+
+    /// <summary>The monitor a full-screen app fills right now, or null when there's none.</summary>
+    public static Avalonia.PixelRect? InFront()
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        if (!OperatingSystem.IsWindows()) return null;
         try
         {
             var hwnd = GetForegroundWindow();
-            if (hwnd == IntPtr.Zero) return false;
+            if (hwnd == IntPtr.Zero) return null;
             GetWindowThreadProcessId(hwnd, out var pid);
-            if (pid == (uint)Environment.ProcessId) return false;
+            if (pid == (uint)Environment.ProcessId) return null;
             var cls = new StringBuilder(64);
             GetClassNameW(hwnd, cls, cls.Capacity);
             var name = cls.ToString();
-            if (name is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
-            if (!GetWindowRect(hwnd, out var r)) return false;
+            if (name is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return null;
+            if (!GetWindowRect(hwnd, out var r)) return null;
             var mon = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
             var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-            if (mon == IntPtr.Zero || !GetMonitorInfoW(mon, ref mi)) return false;
+            if (mon == IntPtr.Zero || !GetMonitorInfoW(mon, ref mi)) return null;
             var m = mi.rcMonitor;
-            return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
+            return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom
+                ? new Avalonia.PixelRect(m.Left, m.Top, m.Right - m.Left, m.Bottom - m.Top) : null;
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 

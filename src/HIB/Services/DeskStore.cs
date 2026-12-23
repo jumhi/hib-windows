@@ -16,6 +16,7 @@ public sealed class DeskStore
         public Dictionary<string, int> Paint { get; set; } = new();
         public int HintUses { get; set; }
         public bool Flat { get; set; }
+        public bool LoudGames { get; set; }
     }
 
     readonly string _path;
@@ -50,6 +51,9 @@ public sealed class DeskStore
 
     /// <summary>The user prefers the desk without moving 3D.</summary>
     public bool Flat { get { lock (_gate) return _m.Flat; } set => Set(m => m.Flat = value); }
+
+    /// <summary>No pop-ups but calls while a game or a film fills a screen.</summary>
+    public bool QuietGames { get { lock (_gate) return !_m.LoudGames; } set => Set(m => m.LoudGames = !value); }
 
     void Set(Action<Model> change)
     {

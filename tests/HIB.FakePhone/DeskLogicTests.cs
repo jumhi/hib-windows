@@ -130,7 +130,7 @@ public class DeskLogicTests
             Assert.All(rows, r => Assert.False(string.IsNullOrWhiteSpace(r.Title)));
         }
         foreach (var (typed, id) in new[] { ("otp", "codes"), ("hotkey", "keys"), ("tailscale", "anywhere"), ("vpn", "anywhere"), ("bitrate", "rate"), ("dex", "desktop"), 
-                     ("qr", "pair"), ("usb wired", "cable"), ("restart adb", "fresh"), ("mdns", "mdns"), ("jarvis", "ask"), ("lost", "ring"), ("hdmi", "follow"), ("3d", "flat"), ("dnd", "toasts") })
+                     ("qr", "pair"), ("usb wired", "cable"), ("restart adb", "fresh"), ("mdns", "mdns"), ("jarvis", "ask"), ("lost", "ring"), ("hdmi", "follow"), ("3d", "flat"), ("dnd", "toasts"), ("game", "quietgames") })
         {
             Assert.True(c.Find(typed).Any(f => f.Row.Id == id), $"'{typed}' doesn't find {id}");
         }
@@ -166,7 +166,7 @@ public class DeskLogicTests
         var desk = h.Desk;
         Assert.True(desk.HasSurface);
         var game = true;
-        desk.FullScreen = () => game;
+        desk.FullScreen = () => game ? new PixelRect(0, 0, 5120, 1440) : null; // on the monitor H.I.B is on
         await RoamUiTests.PumpUntil(() => !desk.HasSurface, 6000);
         Assert.False(desk.HasSurface);
         Assert.False(desk.IsRunning);
@@ -189,6 +189,62 @@ public class DeskLogicTests
         h.Window.Show();
         await RoamUiTests.PumpUntil(() => desk.HasSurface, 1000);
         Assert.True(desk.HasSurface);
+    }
+
+    [AvaloniaFact]
+    public async Task With_a_game_on_the_other_monitor_the_last_picture_stays()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        await using var h = await DeskHarness.StartAsync();
+        var desk = h.Desk;
+        var paint = (PaintedSurface)desk.Surface!;
+        desk.FullScreen = () => new PixelRect(5120, 0, 2560, 1440);
+        await RoamUiTests.PumpUntil(() => paint.Frame!.Last && !desk.IsRunning, 6000);
+        Assert.Same(paint, desk.Surface);
+        Assert.True(paint.Frame!.Last);
+        Assert.NotEmpty(paint.Frame.Bodies);
+        Assert.False(desk.IsRunning);
+        var had = paint.Frames;
+        desk.Wake();
+        Assert.False(desk.IsRunning);
+        // Something changes on the desk: one picture, with everything where it belongs, and no more.
+        h.Controller.Desk.TakeOff(DeskHarness.Office, "Office PC");
+        await RoamUiTests.PumpUntil(() => paint.Frames > had, 6000);
+        Assert.Equal(had + 1, paint.Frames);
+        Assert.False(desk.Scene.Busy);
+        await RoamUiTests.PumpUntil(() => paint.Frames > had + 1, 3500);
+        Assert.Equal(had + 1, paint.Frames);
+        // The game is over: life goes on.
+        desk.FullScreen = () => null;
+        await RoamUiTests.PumpUntil(() => paint.Frames > had + 3, 6000);
+        Assert.False(paint.Frame!.Last && desk.IsRunning);
+        Assert.True(paint.Frames > had + 1);
+    }
+
+    [AvaloniaFact]
+    public async Task While_playing_only_calls_show()
+    {
+        await using var h = await DeskHarness.StartAsync();
+        var t = h.Controller.Toasts;
+        var playing = true;
+        h.Controller.Playing = () => playing;
+        int Open() { Dispatcher.UIThread.RunJobs(); return t.OpenToasts.Count; }
+        t.OpenToasts.ToList().ForEach(w => w.Close());
+        Assert.True(h.Controller.Desk.QuietGames); // on from the start
+        t.Show(new ToastViewModel { Title = "Ali" });
+        Assert.Equal(0, Open());
+        t.Show(new ToastViewModel { Key = "call", Title = "Ali", IsCall = true, Persistent = true });
+        Assert.Equal(1, Open());
+        t.Close("call");
+        Assert.Equal(0, Open());
+        h.Controller.Desk.QuietGames = false;
+        t.Show(new ToastViewModel { Key = "a", Title = "Ali" });
+        Assert.Equal(1, Open());
+        h.Controller.Desk.QuietGames = true;
+        playing = false;
+        t.Show(new ToastViewModel { Key = "b", Title = "Ali" });
+        Assert.Equal(2, Open());
+        foreach (var w in t.OpenToasts.ToList()) w.Close();
     }
 
     [AvaloniaFact]
