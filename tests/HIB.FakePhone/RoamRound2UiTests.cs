@@ -109,6 +109,22 @@ public class RoamRound2UiTests
     }
 
     [AvaloniaFact]
+    public async Task While_a_monitor_changes_something_moves_and_then_it_says_so_and_goes()
+    {
+        await using var s = await RoamUiTests.Setup.StartAsync();
+        s.Controller.Roam.ShowMonitorNews(new MonitorNews("Switching to MacBook Pro", MonitorTurn.Working, null));
+        var pill = s.Controller.Roam.SwitchPill!;
+        await PumpUntil(() => pill.IsVisible && pill.Position.Y > 0);
+        Assert.Equal(("Switching to MacBook Pro", MonitorTurn.Working), (pill.Text, pill.Turn));
+        Assert.False(pill.ShowActivated); // what is being typed stays where it is
+        s.Controller.Roam.ShowMonitorNews(new MonitorNews("MacBook Pro is on L24-4e", MonitorTurn.Done, null));
+        Assert.Same(pill, s.Controller.Roam.SwitchPill); // the same sign, not a second one
+        Assert.Equal(MonitorTurn.Done, pill.Turn);
+        await PumpUntil(() => s.Controller.Roam.SwitchPill is null, 4000);
+        Assert.Null(s.Controller.Roam.SwitchPill);
+    }
+
+    [AvaloniaFact]
     public async Task Settings_turn_game_mode_and_lock_together_off_and_on()
     {
         await using var s = await RoamUiTests.Setup.StartAsync();

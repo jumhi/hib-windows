@@ -118,6 +118,8 @@ public static class MonitorLogic
             if (newest is not null && yes.FirstOrDefault(c => SpaceIds.Same(c, newest.To)) is { } t) return t;
             return yes.OrderBy(c => c, Comparer<string>.Create(SpaceIds.Compare)).First();
         }
+        // Two share it and one knows it isn't shown: then the other one is (its own graphics card may not be able to ask).
+        if (reports.Count == 2 && reports.FirstOrDefault(r => r.Shown == false) is { } no && reports.First(r => r != no) is { Shown: null } other) return other.Computer;
         if (newest is not null && switchAgeMs <= (long)RecentSwitch.TotalMilliseconds) return Target();
         return null;
     }
@@ -230,5 +232,48 @@ public static class MonitorControls
             catch { /* fall through */ }
         }
         return new NullMonitorControl();
+    }
+}
+
+/// <summary>How far a change of the monitor is (§18.7).</summary>
+public enum MonitorTurn { Working, Done, Failed }
+/// <summary>What to tell the person at this PC. Screen: the one that changes, where nobody would see it.</summary>
+public sealed record MonitorNews(string Text, MonitorTurn Turn, string? Screen);
+
+/// <summary>
+/// Reads come every second. One odd answer must not send the mouse somewhere, and one missing answer must not unsettle anything.
+/// The same rules as the Mac's MonitorWatch.
+/// </summary>
+public sealed class MonitorWatch
+{
+    public enum Take { Use, Again, Ignore }
+    /// <summary>A switch made by H.I.B explains a change this long afterwards.</summary>
+    public static readonly TimeSpan Explained = TimeSpan.FromSeconds(8);
+    readonly Dictionary<string, int> _good = new(StringComparer.Ordinal), _held = new(StringComparer.Ordinal), _misses = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string> _shown = new(StringComparer.Ordinal);
+
+    /// <summary>A new value counts once it was read twice; no answer counts after three times.</summary>
+    public Take Read(string key, int? value)
+    {
+        var v = value is { } raw ? MonitorInputs.Low(raw) : 0;
+        if (v == 0)
+        {
+            _held.Remove(key);
+            var n = _misses[key] = _misses.GetValueOrDefault(key) + 1;
+            return _good.ContainsKey(key) && n < 3 ? Take.Ignore : Take.Use;
+        }
+        _misses[key] = 0;
+        if (!_good.TryGetValue(key, out var g) || g == v || _held.GetValueOrDefault(key) == v) { _good[key] = v; _held.Remove(key); return Take.Use; }
+        _held[key] = v;
+        return Take.Again;
+    }
+
+    /// <summary>The monitor shows another computer than before, and it wasn't H.I.B that switched it: a hand on its button.</summary>
+    public bool Turned(string key, string? to, TimeSpan? sinceSwitch)
+    {
+        if (to is null) return false;
+        var had = _shown.TryGetValue(key, out var old);
+        _shown[key] = to;
+        return had && !SpaceIds.Same(old!, to) && (sinceSwitch is not { } ago || ago > Explained);
     }
 }

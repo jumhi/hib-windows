@@ -161,6 +161,8 @@ public sealed class RoamController
     public (double X, double Y) ExitPoint => _exit;
     /// <summary>Where this computer's own pointer was last seen (pixels).</summary>
     public (double X, double Y) LastPointer => _lastPointer;
+    /// <summary>When this PC's own mouse last moved here (never another computer's).</summary>
+    public DateTime LastHands { get; private set; }
     public IReadOnlyCollection<int> HeldKeys => _heldKeys;
     public bool DraggingFiles => _dragAway;
     public IReadOnlyList<string>? DragFiles => _dragFiles;
@@ -278,6 +280,7 @@ public sealed class RoamController
 
     void OnPointer(double px, double py, bool anyButton)
     {
+        LastHands = _clock();
         _anyButton = anyButton;
         if (!anyButton) EndDragWatch();
         if (_pixels.Count == 0) return;

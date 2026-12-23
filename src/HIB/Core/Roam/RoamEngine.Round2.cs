@@ -336,7 +336,7 @@ public sealed partial class RoamEngine
                     }
                 }
                 if (changed) After(() => Changed?.Invoke());
-                MonitorHousekeep(now); // §18.2: every 60 s
+                MonitorHousekeep(now); // §18.2: every second
             });
             if (_stats.Flush(now) is { } line) WriteLog(line);
         }

@@ -512,6 +512,7 @@ public class GuardHostTests
             Assert.True(await wrong.WaitClosedAsync(TimeSpan.FromSeconds(5)));
         }
         await mac.Core.Bus.SendAsync("Desk-PC", "remoteControl", new { action = "type", text = "before" }); // it isn't looking yet
+        await Task.Delay(700, Ct); // and it has long arrived when it does, also on a slow machine
         await using var c = new FakeScreenClient(RoamTests.SpaceKey);
         await c.ConnectAsync(pc.Core.Link.Port);
         await c.OpenFromComputerAsync("Other");

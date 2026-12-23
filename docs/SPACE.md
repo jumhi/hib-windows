@@ -1185,7 +1185,7 @@ Room and Roam around that — so the cursor always goes where the eyes are.
   HDMI 1 = `0x11`, HDMI 2 = `0x12`, USB-C = `0x1B`. Only the low byte counts. Some monitors set bit 6 on what they **report** (a Lenovo
   L24e reads `0x41` while on VGA 1): a value `0x40`–`0x7F` whose low 6 bits are `0x01`–`0x1B` is that standard input.
 - **Read:** each computer reads VCP 0x60 of each shared monitor at start, on display changes, 2 s after any switch,
-  and every 5 s (60 s before 2026-12-23: too slow when someone presses the monitor's own button). If the value equals another sharing computer's known `input` → `shown:false`. Otherwise this
+  and every second (60 s before 2026-12-23: too slow when someone presses the monitor's own button). If the value equals another sharing computer's known `input` → `shown:false`. Otherwise this
   computer's `input` = that value and `shown:true`. A failed read → `shown:null` (many monitors answer only on the
   input they show; a computer that can't read **and** whose peer reads `shown:true` is not shown).
 - **Guess** (no read yet): Windows from the connector (`QueryDisplayConfig` output technology: HD15 → `0x01`,
@@ -1258,6 +1258,7 @@ computer that shares that monitor).
   Otherwise: one `shown:true` → that one; two → the newest switch's target when it is one of them (no time limit there),
   else the lower id; nobody → the newest switch's target if within 10 min; else unknown. The newest switch is the one
   started or received last, and every window counts from this computer's own receive time — never the sender's `at`.
+- **One knows it isn't shown** (2026-12-23): of two computers, one says `shown:false` and the other can't tell → the other one is shown, also against an older switch.
 - **Next:** with the computer shown unknown, the hotkey / tray go to the first computer (id order) that isn't this one.
 - **Another computer's input** chosen in the Room is used here only while that computer reports `input:0` (its own report
   wins), so two computers never write different values.
@@ -1294,6 +1295,13 @@ computer that shares that monitor).
   `monitorSwitch` naming the id or any copy's own key is understood. Windows logs `Roam: monitor <computer>: <name> <key>`
   per external screen of a linked computer when they change (or `… no monitor ids — update H.I.B there`), and `Roam:
   monitor this PC: <name> <key> · guess <input> · <connector>` at start and on display changes.
+
+### 18.7 The mouse goes where the eyes are (2026-12-23)
+Haitham: "left of my MacBook is that monitor. If it shows Windows, I enter Windows. If it shows macOS, the mouse appears there. And put something that moves while it loads."
+- The place in the room never changes; what the mouse finds there is the computer the monitor shows (§18.4's dark screens do that).
+- **Its own button:** reads every second; a new value counts once it was read twice (0.25 s later), no answer after three times (`MonitorWatch`, same cases on both). When the computer shown changes and no
+  `monitorSwitch` within 8 s explains it, the computer whose own mouse is in use (away with it, or moved in the last 60 s on the Mac, 20 s on Windows; never one that is being driven) takes its cursor along as §18.3 does. Nothing is written to the monitor.
+- **While it changes:** "Switching to <computer>" with a spinner at once, on the screens that don't change; a tick when a read says so; "The monitor didn't change. Try its own button" when a read after 6 s says otherwise. No answer isn't a no.
 
 ## 19. Take a picture: the phone's camera, for the computer that asked (2026-12-22)
 Haitham: "in the top bar there should be … take a picture, so it will automatically open my camera, then I take a picture,

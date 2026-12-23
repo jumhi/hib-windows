@@ -274,7 +274,10 @@ public class MonitorTests
         Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, To("Elsewhere"), 60_000));
         // Nobody: the newest switch within 10 minutes, else unknown.
         Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, To(Mac), 9 * 60_000));
-        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, To(Mac), 11 * 60_000));
+        // One of two knows it isn't shown, the other can't ask its graphics card: it is the other. Also against an older switch.
+        Assert.Equal(Mac, MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, false) }, To(Mac), 11 * 60_000));
+        Assert.Equal(Pc, MonitorLogic.Shows(new[] { R(Mac, false), R(Pc, null) }, To(Mac), 60_000));
+        Assert.Null(MonitorLogic.Shows(new[] { R(Mac, false), R(Pc, false) }, null, 0));
         Assert.Null(MonitorLogic.Shows(new[] { R(Mac, null), R(Pc, null) }, null, 0));
         // Order of the reports doesn't matter.
         Assert.Equal(MonitorLogic.Shows(new[] { R(Mac, true), R(Pc, true) }, null, 0), MonitorLogic.Shows(new[] { R(Pc, true), R(Mac, true) }, null, 0));
@@ -466,6 +469,60 @@ public class MonitorTests
         // On the PC its own screen isn't dark: moving mid-screen stays here.
         d.PcInput.Raise(RoamInput.Pointer(960, 540, false));
         Assert.Equal(RoamMode.Home, d.Pc.Core.Roam.Mode);
+    }
+
+    [Fact]
+    public void One_odd_answer_is_nothing_and_a_hand_on_the_button_is_noticed_once()
+    {
+        var w = new MonitorWatch();
+        Assert.Equal([MonitorWatch.Take.Use, MonitorWatch.Take.Use], new[] { w.Read("k", 0x11), w.Read("k", 0x11) });
+        Assert.Equal([MonitorWatch.Take.Again, MonitorWatch.Take.Use], new[] { w.Read("k", 0x41), w.Read("k", 0x01) });
+        Assert.Equal([MonitorWatch.Take.Again, MonitorWatch.Take.Use, MonitorWatch.Take.Again], new[] { w.Read("k", 0x11), w.Read("k", 0x01), w.Read("k", 0x11) });
+        Assert.Equal([MonitorWatch.Take.Ignore, MonitorWatch.Take.Ignore, MonitorWatch.Take.Use], new[] { w.Read("k", null), w.Read("k", null), w.Read("k", null) });
+        Assert.False(w.Turned("k", Mac, null));
+        Assert.False(w.Turned("k", Mac, null));
+        Assert.True(w.Turned("k", Pc, null));
+        Assert.False(w.Turned("k", Pc, null));
+        Assert.False(w.Turned("k", null, null));
+        Assert.True(w.Turned("k", Mac, TimeSpan.FromMinutes(1)));
+        Assert.False(w.Turned("k", Pc, TimeSpan.FromSeconds(3))); // H.I.B switched it itself
+    }
+
+    [Fact]
+    public async Task The_monitors_own_button_takes_this_pc_s_mouse_along_and_back()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        d.Pc.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        var told = new System.Collections.Concurrent.ConcurrentQueue<MonitorNews>();
+        d.Pc.Core.Roam.MonitorTold += told.Enqueue;
+        d.PcInput.Raise(RoamInput.Pointer(960, 540, false)); // this PC's own mouse is in use
+        d.Wire.Input = MonitorInputs.Hdmi1;                  // someone presses the monitor's button
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.Mode == RoamMode.Away));
+        Assert.True(await Eventually.TrueAsync(() => d.Mac.Core.Roam.ControlledById == Pc && d.MacInput.Moves.Count > 0));
+        Assert.Equal((2 * 2472.0, 2 * 540.0), d.MacInput.Moves[0]);
+        Assert.True(await Eventually.TrueAsync(() => told.Any(n => n.Turn == MonitorTurn.Done)));
+        Assert.Empty(d.Wire.Writes); // nobody switched it back
+        d.Wire.Input = MonitorInputs.Vga1;
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.Mode == RoamMode.Home));
+        Assert.Empty(d.Wire.Writes);
+    }
+
+    [Fact]
+    public async Task Switching_is_told_at_once_and_when_it_is_done()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        var told = new System.Collections.Concurrent.ConcurrentQueue<MonitorNews>();
+        d.Pc.Core.Roam.MonitorTold += told.Enqueue;
+        d.Pc.Core.Roam.SwitchMonitor(Key, Mac); // nobody knows its input yet
+        Assert.True(await Eventually.TrueAsync(() => told.Any(n => n.Turn == MonitorTurn.Failed && n.Text.Contains("plugged into"))));
+        told.Clear();
+        d.Pc.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        d.Pc.Core.Roam.SwitchMonitor(Key, Pc);
+        d.Pc.Core.Roam.SwitchMonitor(Key, Mac);
+        Assert.True(await Eventually.TrueAsync(() => told.Any(n => n.Turn == MonitorTurn.Working && n.Text.StartsWith("Switching to ") && n.Screen == PcDell.Id)));
+        Assert.True(await Eventually.TrueAsync(() => told.LastOrDefault() is { Turn: MonitorTurn.Done }));
     }
 
     [Fact]

@@ -8,6 +8,7 @@ using HIB.Features.PhoneAgent;
 namespace HIB.FakePhone;
 
 /// <summary>What is asked on the phone is done by this PC's assistant (docs/SPACE.md §24.3).</summary>
+[Collection(nameof(Alone))]
 public class AskRelayTests
 {
     internal sealed class Model(params (string Name, object Input)[] turns) : IPhoneAgentModelClient

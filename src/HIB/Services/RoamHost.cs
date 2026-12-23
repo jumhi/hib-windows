@@ -28,6 +28,7 @@ public sealed partial class RoamHost : IDisposable
     RoamNoticeWindow? _notice;
     RoamDropCatcherWindow? _catcher;
     RoamPillWindow? _pill;
+    SwitchPillWindow? _switchPill;
 
     public RoamHost(AppController app)
     {
@@ -55,6 +56,7 @@ public sealed partial class RoamHost : IDisposable
         };
         roam.ProbeChanged += p => Dispatcher.UIThread.Post(() => ApplyProbe(p));
         roam.SideLearned += n => Dispatcher.UIThread.Post(() => ShowNotice(n));
+        roam.MonitorTold += n => Dispatcher.UIThread.Post(() => ShowMonitorNews(n));
         roam.PillChanged += p => Dispatcher.UIThread.Post(() => ShowPill(p));
         roam.DragNotice += n => Dispatcher.UIThread.Post(() => ShowDragNotice(n));
     }
@@ -272,6 +274,22 @@ public sealed partial class RoamHost : IDisposable
 
     // ---------------- round-2 pills (§12) ----------------
 
+    public SwitchPillWindow? SwitchPill => _switchPill;
+
+    /// <summary>"Switching to …" (§18.7), on a screen that doesn't change; on that one when there is no other (UI thread).</summary>
+    public void ShowMonitorNews(MonitorNews news)
+    {
+        var all = _app.Screens.Current();
+        var screen = all.Where(x => x.Info.Id != news.Screen).OrderByDescending(x => x.Info.Primary).Select(x => x.Screen).FirstOrDefault() ?? _app.Screens.Primary;
+        if (_switchPill is null)
+        {
+            var w = new SwitchPillWindow();
+            w.Closed += (_, _) => { if (ReferenceEquals(_switchPill, w)) _switchPill = null; };
+            _switchPill = w;
+        }
+        _switchPill.Tell(news, screen);
+    }
+
     /// <summary>Shows (or hides, null) a pill (UI thread).</summary>
     public void ShowPill(RoamPill? pill)
     {
@@ -298,6 +316,7 @@ public sealed partial class RoamHost : IDisposable
     public void Dispose()
     {
         _pill?.Close();
+        _switchPill?.Close();
         _edge?.FadeOutAndClose();
         _ghost?.Close();
         _notice?.Close();

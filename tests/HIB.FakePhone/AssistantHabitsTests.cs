@@ -6,6 +6,7 @@ using HIB.Features.PhoneAgent;
 namespace HIB.FakePhone;
 
 /// <summary>Memory, the user's own rules and routines (docs/SPACE.md §25). The same cases as the Mac's AssistantHabitsTests.swift.</summary>
+[Collection(nameof(Alone))]
 public class AssistantHabitsTests
 {
     static DateTime At(int d, int h, int m) => new(2026, 12, d, h, m, 0); // the 23rd is a Wednesday

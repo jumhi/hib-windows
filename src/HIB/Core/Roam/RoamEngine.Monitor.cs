@@ -67,7 +67,14 @@ public sealed partial class RoamEngine
     /// <summary>A reading 2 s after a switch confirms it (§18.3).</summary>
     public static readonly TimeSpan ConfirmAfterSwitch = TimeSpan.FromSeconds(2);
     /// <summary>Every shared monitor is read again this often (§18.2).</summary>
-    public static readonly TimeSpan MonitorReadEvery = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan MonitorReadEvery = TimeSpan.FromSeconds(1);
+
+    readonly MonitorWatch _watch = new();
+    /// <summary>What H.I.B is switching a monitor to right now, until the monitor says so.</summary>
+    readonly Dictionary<string, (string To, DateTime Since)> _switching = new(StringComparer.Ordinal);
+
+    /// <summary>Something to tell the person: a monitor is changing, has changed, or didn't (§18.7).</summary>
+    public event Action<MonitorNews>? MonitorTold;
 
     IMonitorControl? _monitorsField;
     readonly object _ddcGate = new();
@@ -269,6 +276,8 @@ public sealed partial class RoamEngine
             var display = set.FirstOrDefault(c => c.IsSelf) is { } mine ? _displays.FirstOrDefault(d => d.Id == mine.Screen)?.Name : null;
             var g = new SharedMonitorState(key, display is { Length: > 0 } ? display : name is { Length: > 0 } ? name : "Monitor", set, shows, next);
             groups.Add(Worded(g));
+            TimeSpan? ago = _switches.TryGetValue(key, out var last) ? now - last.Received : null;
+            if (_watch.Turned(key, shows, ago) && g.HasSelf) { var (k, to) = (key, shows!); After(() => Locked(() => ButtonPressed(k, to))); }
             if (shows is not null)
                 foreach (var c in set)
                     if (!SpaceIds.Same(c.Computer, shows)) _darkScreens.Add((c.Computer.ToLowerInvariant(), c.Screen));
@@ -461,6 +470,7 @@ public sealed partial class RoamEngine
         var value = InputOf(sw.To, monitor);
         if (value > 0) QueueWrite(monitor, value, IsSelf(sw.To) ? "this PC" : Group(monitor)?.Copy(sw.To)?.Name ?? sw.To);
         else WriteLog($"Roam: monitor {NameOf(monitor)} — which input {(IsSelf(sw.To) ? "this PC" : sw.To)} uses isn't known; not switched here");
+        BeginSwitching(monitor, sw.To);
         ScheduleRead(monitor, ConfirmAfterSwitch);
         MonitorStateMaybeChanged();
         Recompute();
@@ -494,9 +504,62 @@ public sealed partial class RoamEngine
         StartSwitch(g, computer, byUser: false, "the cursor went there");
     }
 
+    string Called(SharedCopy c) => c.IsSelf ? "This PC" : c.Name.Length > 0 ? c.Name : c.Computer;
+
+    void TellMonitor(SharedMonitorState g, string text, MonitorTurn turn)
+    {
+        var news = new MonitorNews(text, turn, g.Self?.Screen);
+        After(() => MonitorTold?.Invoke(news));
+    }
+
+    /// <summary>The monitor was switched by hand. The mouse and keyboard go where the eyes are, if it is this PC's that are in use.</summary>
+    void ButtonPressed(string monitor, string to)
+    {
+        if (Group(monitor) is not { Shows: { } shows } g || !SpaceIds.Same(shows, to) || g.Copy(to) is not { } copy) return;
+        var away = _controller.Target is not null;
+        var mine = _controlledBy is null && (away || _clock() - _controller.LastHands < TimeSpan.FromSeconds(20));
+        WriteLog($"Roam: monitor {g.Name}: switched by hand to {Called(copy)}{(mine ? ", the mouse goes along" : "")}");
+        if (!mine) return;
+        CursorFollowsMonitor(copy);
+        TellMonitor(g, $"{Called(copy)} is on {g.Name}", MonitorTurn.Done);
+    }
+
+    /// <summary>H.I.B switches it: say so at once, then read until the monitor has really changed.</summary>
+    void BeginSwitching(string monitor, string to)
+    {
+        if (Group(monitor) is not { HasSelf: true } g || g.Copy(to) is not { } copy) return;
+        if (InputOf(to, monitor) == 0) { TellMonitor(g, $"Choose what {(copy.IsSelf ? "this PC" : Called(copy))} is plugged into, in Arrange screens", MonitorTurn.Failed); return; }
+        var since = _clock();
+        _switching[monitor] = (to, since);
+        TellMonitor(g, $"Switching to {(copy.IsSelf ? "this PC" : Called(copy))}", MonitorTurn.Working);
+        _ = Task.Delay(TimeSpan.FromSeconds(6.5)).ContinueWith(_ =>
+        {
+            if (_disposed) return;
+            Locked(() =>
+            {
+                if (!_switching.TryGetValue(monitor, out var s) || s.Since != since || Group(monitor) is not { } now) return;
+                _switching.Remove(monitor);
+                // No answer isn't a no: many monitors only speak to the computer they show.
+                if (_ownMon.TryGetValue(monitor, out var m) && !m.ShownBySwitch && m.Shown is { } shown && shown != IsSelf(to)) TellMonitor(now, "The monitor didn't change. Try its own button", MonitorTurn.Failed);
+                else TellMonitor(now, $"{Called(copy)} is on {now.Name}", MonitorTurn.Done);
+            });
+        }, TaskScheduler.Default);
+    }
+
     /// <summary>What a read of VCP 0x60 says (§18.2).</summary>
     void ApplyRead(string monitor, int? read)
     {
+        switch (_watch.Read(monitor, read))
+        {
+            case MonitorWatch.Take.Ignore: return;
+            case MonitorWatch.Take.Again: ScheduleRead(monitor, TimeSpan.FromMilliseconds(250)); return;
+        }
+        if (read is { } got && _switching.TryGetValue(monitor, out var sw) && _clock() - sw.Since > TimeSpan.FromMilliseconds(600)
+            && MonitorInputs.Low(got) == MonitorInputs.Low(InputOf(sw.To, monitor)) && Group(monitor) is { } there && there.Copy(sw.To) is { } now)
+        {
+            _switching.Remove(monitor);
+            TellMonitor(there, $"{Called(now)} is on {there.Name}", MonitorTurn.Done);
+        }
         if (!_ownMon.TryGetValue(monitor, out var m)) _ownMon[monitor] = m = new OwnMonitor();
         var others = Group(monitor)?.Others.Select(c => c.Input).Where(v => v > 0).ToList() ?? new List<int>();
         var choice = _store.MonitorInput(Own, monitor);
@@ -592,7 +655,7 @@ public sealed partial class RoamEngine
         });
     }
 
-    /// <summary>The housekeeping timer: every shared monitor is read again every 60 s.</summary>
+    /// <summary>The housekeeping timer: every shared monitor is read again every second: someone may press its own button.</summary>
     void MonitorHousekeep(DateTime now)
     {
         if (now - _lastMonitorReads < MonitorReadEvery) return;
