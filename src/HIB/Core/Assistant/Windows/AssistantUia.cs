@@ -110,14 +110,14 @@ sealed unsafe partial class AssistantUia : IDisposable
     /// The words of the button at a point, climbing from an icon or a text to the button it sits on; without a point those of the button
     /// that has the focus, and whether the field that has it is for looking something up.
     /// </summary>
-    public Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit)
+    public Task<(string Label, bool Search, string Role)> UnderAsync((int X, int Y)? point, TimeSpan limit)
     {
-        var none = ("", false);
+        var none = ("", false, "");
         if (Interlocked.CompareExchange(ref _underBusy, 1, 0) != 0) return Task.FromResult(none);
         return InTime.OrAsync(Ask(uia => Under(uia, point), none, () => Volatile.Write(ref _underBusy, 0)), limit, none);
     }
 
-    static (string Label, bool Search) Under(nint uia, (int X, int Y)? point)
+    static (string Label, bool Search, string Role) Under(nint uia, (int X, int Y)? point)
     {
         using var physical = WindowsAssistantPlatform.Physical.Enter();
         var vt = *(nint**)uia;
@@ -127,13 +127,15 @@ sealed unsafe partial class AssistantUia : IDisposable
             var ok = point is { } p
                 ? ((delegate* unmanaged[Stdcall]<nint, WindowsAssistantPlatform.POINT, nint*, int>)vt[7])(uia, new WindowsAssistantPlatform.POINT { X = p.X, Y = p.Y }, &e)
                 : ((delegate* unmanaged[Stdcall]<nint, nint*, int>)vt[8])(uia, &e);
-            if (ok < 0 || e == 0) return ("", false);
-            for (var i = 0; i < 4; i++)
+            if (ok < 0 || e == 0) return ("", false, "");
+            var climb = new AssistantElements.Climb();
+            for (var i = 0; i < 5; i++)
             {
                 var type = Int(e, ControlType, cached: false) ?? 0;
+                if (climb.Label.Length > 0 && AssistantElements.IsAround(type)) break; // words on the page itself
                 if (AssistantElements.IsField(type))
-                    return ("", point is null && Bool(e, IsPassword, cached: false) != true && AssistantElements.LooksUp(Text(e, Name, cached: false), Text(e, AutomationId, cached: false)));
-                if (AssistantElements.IsPressed(type, point is null) && Text(e, Name, cached: false) is { Length: > 0 } name && !string.IsNullOrWhiteSpace(name)) return (name.Trim(), false);
+                    return ("", point is null && Bool(e, IsPassword, cached: false) != true && AssistantElements.LooksUp(Text(e, Name, cached: false), Text(e, AutomationId, cached: false)), "field");
+                if (AssistantElements.IsPressed(type, point is null) && climb.Meets(type, Text(e, Name, cached: false))) break;
                 if (point is null || AssistantElements.IsAround(type)) break;
                 if (walker == 0 && (((delegate* unmanaged[Stdcall]<nint, nint*, int>)vt[14])(uia, &walker) < 0 || walker == 0)) break;
                 nint up = 0;
@@ -141,7 +143,7 @@ sealed unsafe partial class AssistantUia : IDisposable
                 WindowsAssistantPlatform.Release(e);
                 e = up;
             }
-            return ("", false);
+            return (climb.Label, false, climb.Role);
         }
         finally
         {

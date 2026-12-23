@@ -277,7 +277,7 @@ public sealed unsafe partial class WindowsAssistantPlatform : IAssistantPlatform
         return pid == _ownPid;
     }
 
-    public Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit) => _uia.UnderAsync(point, limit);
+    public Task<(string Label, bool Search, string Role)> UnderAsync((int X, int Y)? point, TimeSpan limit) => _uia.UnderAsync(point, limit);
 
     public bool Activate(AssistantWindow window)
     {

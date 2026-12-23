@@ -280,17 +280,18 @@ public sealed class AssistantHost : IDisposable
         }
         if (!Asked("x", "y", out var from) || !Asked("x2", "y2", out var to)) return No(AssistantError.Failed, LookFirst);
         var o = Ok();
-        async Task<bool> SayAsync((int X, int Y)? point, string app, string title, string label)
+        async Task<bool> SayAsync((int X, int Y)? point, string app, string title, string label, string role)
         {
             var window = platform.WindowAt(point);
-            var (words, search) = await platform.UnderAsync(point, _options.UnderLimit).ConfigureAwait(false);
+            var (words, search, kind) = await platform.UnderAsync(point, _options.UnderLimit).ConfigureAwait(false);
             o[app] = window is null ? "" : AssistantApps.Merge(_installed ?? [], [window]).FirstOrDefault(a => a.Running)?.Name ?? "";
             o[title] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
             o[label] = AssistantApps.Shorten(words, 200);
+            if (kind.Length > 0) o[role] = kind;
             return search;
         }
-        if (await SayAsync(from, "front", "title", "label").ConfigureAwait(false)) o["search"] = true;
-        if (to is not null) await SayAsync(to, "to", "toTitle", "toLabel").ConfigureAwait(false); // where a drag ends
+        if (await SayAsync(from, "front", "title", "label", "role").ConfigureAwait(false)) o["search"] = true;
+        if (to is not null) await SayAsync(to, "to", "toTitle", "toLabel", "toRole").ConfigureAwait(false); // where a drag ends
         return o;
     }
 

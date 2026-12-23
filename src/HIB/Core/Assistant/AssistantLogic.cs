@@ -316,7 +316,7 @@ public static class AssistantElements
 {
     public const int Max = 150;
 
-    static string? Role(int type) => type switch
+    internal static string? Role(int type) => type switch
     {
         50000 => "button", 50002 => "checkbox", 50003 => "dropdown", 50004 => "field", 50005 => "link", 50007 => "item", 50011 => "menu",
         50013 => "option", 50015 => "slider", 50016 => "number", 50019 => "tab", 50024 => "item", 50029 => "row", 50031 => "button",
@@ -338,6 +338,26 @@ public static class AssistantElements
            && !(name ?? "").Contains("mail", StringComparison.OrdinalIgnoreCase); // "Email address" isn't one
 
     static bool IsPlain(int type) => type is 50020 or 50006 or 50030;
+
+    /// <summary>
+    /// The way up from what is under the pointer to the button it belongs to. A browser names the words on a button first, as mere text: what is
+    /// pressed is the button around them.
+    /// </summary>
+    internal sealed class Climb
+    {
+        public string Label { get; private set; } = "";
+        public string Role { get; private set; } = "";
+
+        /// <summary>One more on the way, one that <see cref="IsPressed"/>. True: that's it.</summary>
+        public bool Meets(int type, string? name)
+        {
+            var plain = IsPlain(type);
+            if (!string.IsNullOrWhiteSpace(name) && (Label.Length == 0 || !plain)) Label = name.Trim();
+            if (Label.Length == 0) return false; // an icon without words: the button may have them
+            if (Role.Length == 0 || !plain) Role = AssistantElements.Role(type) ?? "";
+            return !plain;
+        }
+    }
 
     /// <summary>
     /// Lines <c>role "name" x,y</c> with centres in picture pixels: what can be pressed first, then plain text, at most 150.

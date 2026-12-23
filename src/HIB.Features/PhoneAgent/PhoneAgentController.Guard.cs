@@ -10,6 +10,8 @@ public sealed partial class PhoneAgentController
     /// <summary>Devices where something is typed that isn't sent yet. Being stopped doesn't clear it.</summary>
     private readonly HashSet<string> _drafts = new();
     private bool _tabbed;
+    /// <summary>Something was done since the last picture.</summary>
+    private bool _stale;
     /// <summary>What the user said for this task: an app they named themself.</summary>
     private string _said = "";
     /// <summary>The web page in front on each device, kept while a file window is over it.</summary>
@@ -30,15 +32,24 @@ public sealed partial class PhoneAgentController
             return null;
         }
         var on = _using?.Id ?? "phone";
-        var tree = _lastScreen?.UiTree ?? "";
+        // Several steps in one go: the picture may be from before the first. Looked at again, or it is judged by the wrong page.
+        if (_stale && name != "open_page") await LookAgainAsync(wait: true, ct);
         var place = await PlaceAsync(name, press, input, ct);
+        var tree = _lastScreen?.UiTree ?? "";
+        // Another page came up meanwhile.
+        if (name is not ("drag" or "swipe" or "open_page") && _using is not null && tree.Length > 0 && place.Front.Length > 0 && _lastScreen?.InFront is { } was && was != place.Front)
+        {
+            // The point is read on the new picture then, so it's asked once more what is there.
+            if (await LookAgainAsync(wait: false, ct)) (tree, place) = (_lastScreen?.UiTree ?? "", await PlaceAsync(name, press, input, ct));
+            else tree = "";
+        }
         Seen(on, _lastScreen?.InFront ?? _lastScreen?.App ?? "");
         Seen(on, place.Front);
         place = place with { Page = _pages.GetValueOrDefault(on), File = _copied.Contains(on), Said = _said };
         var k = AgentGuard.Risk(name, input, tree, place, _drafts.Contains(on), _tabbed);
         // Attaching in a chat belongs to the yes for sending, and leaves it for the sending itself.
         var attaches = k == AgentKind.Upload && _guard.Agreed(AgentKind.Send, Now) && AgentGuard.IsChat(place.Page ?? place.Front);
-        if (k != AgentKind.None && !attaches && !Allowed(k) && !_guard.Allows(k, Now))
+        if (k != AgentKind.None && !attaches && !Allowed(k) && !_guard.Allows(k, Now, tree, What(press, input, place, tree)))
         {
             HibFeatures.Trace($"[agent] held back: {k}, without a yes");
             return new ToolResult(AgentGuard.Refusal(k), IsError: true);
@@ -52,6 +63,27 @@ public sealed partial class PhoneAgentController
         if (name == "press_keys") _tabbed = AgentGuard.Split(Json.Str(input["keys"]) ?? "").Contains("tab");
         else if (press || name == "open_page") _tabbed = false;
         return null;
+    }
+
+    /// <summary>What is pressed, in its own words, for a yes to one purchase; empty: nobody knows.</summary>
+    private static string What(bool press, JsonObject input, AgentPlace place, string tree)
+        => place.Label is { Length: > 0 } said ? said : (press ? AgentGuard.Label(tree, Json.Number(input["x"]), Json.Number(input["y"])) : null) ?? "";
+
+    /// <summary>A new picture for the check itself. False: none came, and the old one stays.</summary>
+    private async Task<bool> LookAgainAsync(bool wait, CancellationToken ct)
+    {
+        try
+        {
+            if (wait) await Task.Delay(SettleDelay, ct);
+            if (await SeeAsync(ct) is not { } now) return false;
+            _lastScreen = now;
+            return true;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            HibFeatures.Trace("[agent] no picture before the step: " + ex.Message);
+            return false;
+        }
     }
 
     private void Seen(string on, string front)
@@ -89,9 +121,9 @@ public sealed partial class PhoneAgentController
         {
             var both = await What("x1", "y1", "x2", "y2");
             var from = Front(both, "front", "title") ?? seen;
-            return new AgentPlace(Front(both, "to", "toTitle") ?? from, Json.Str(both["toLabel"]), From: from);
+            return new AgentPlace(Front(both, "to", "toTitle") ?? from, Json.Str(both["toLabel"]), From: from, Role: Json.Str(both["toRole"]));
         }
         var there = press ? await What("x", "y") : await What();
-        return new AgentPlace(Front(there, "front", "title") ?? seen, Json.Str(there["label"]), Json.Bool(there["search"]) == true);
+        return new AgentPlace(Front(there, "front", "title") ?? seen, Json.Str(there["label"]), Json.Bool(there["search"]) == true, Role: Json.Str(there["role"]));
     }
 }

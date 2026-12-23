@@ -40,7 +40,8 @@ public sealed partial class PhoneAgentController : ObservableObject
     private TaskCompletionSource<string?>? _question;
     private TaskCompletionSource<bool>? _confirmation;
     private PhoneAgentAdb? _adb;
-    private PhoneAgentScreen? _lastScreen;
+    private PhoneAgentScreen? _seenScreen;
+    private PhoneAgentScreen? _lastScreen { get => _seenScreen; set => (_seenScreen, _stale) = (value, false); }
     private PhoneAgentStep? _lastActionStep;
     private bool _stopSaid;
 
@@ -365,6 +366,7 @@ public sealed partial class PhoneAgentController : ObservableObject
             }
 
             var result = await ExecuteAsync(name, call.Input, ct);
+            if (result.ChangesScreen) _stale = true;
             if (result.Finished) { outcome.Finished = true; return outcome; }
             outcome.Results.Add(new PhoneAgentToolReply(call, result.Text, result.IsError));
             if (result.ChangesScreen || name == "screenshot")
@@ -712,7 +714,7 @@ How to work:
 - The user may write in English or Arabic. Answer in the language they used.
 
 Safety rules (mandatory):
-- Before any irreversible action, on any device, you MUST call request_confirmation with a precise summary (which device, who/what/exact text) and only continue if the result says approved. This applies to: {string.Join("; ", confirm)}. {(!settings.ConfirmOther ? "Everything else the user allowed once and for all: just do it, without asking." : "Also confirm anything else that can't be undone.")} Prepare everything (e.g. type the message) first, then confirm right before the final tap, click or Enter.
+- Before any irreversible action, on any device, you MUST call request_confirmation with a precise summary (which device, who/what/exact text; for money the full total and who gets it, once you see it, at the last page) and only continue if the result says approved. This applies to: {string.Join("; ", confirm)}. {(!settings.ConfirmOther ? "Everything else the user allowed once and for all: just do it, without asking." : "Also confirm anything else that can't be undone.")} Prepare everything (e.g. type the message) first, then confirm right before the final tap, click or Enter.
 - Never enter passwords, PINs, unlock patterns, payment card details or one-time codes, and don't read them out. If one is needed, use ask_user to have the user do it themselves, or stop.
 - If the task is ambiguous (e.g. two contacts named Ali), use ask_user.
 - When the task is finished, or you're stuck, call done with a short summary of what happened.".Replace("\r\n", "\n");
