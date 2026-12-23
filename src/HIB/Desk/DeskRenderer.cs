@@ -89,6 +89,7 @@ public sealed class DeskRenderer(Gl gl, Func<string, Stream> open, string? heade
     /// <summary>Draws into framebuffer <paramref name="target"/> of <paramref name="tw"/>×<paramref name="th"/> pixels; the desk itself is drawn at <paramref name="w"/>×<paramref name="h"/> and stretched.</summary>
     public void Draw(DeskFrame frame, int target, int tw, int th, int w, int h)
     {
+        gl.ForgetErrors();
         Room(w, h);
         gl.BindFramebuffer(Gl.Framebuffer, _drawnInto);
         gl.Disable(Gl.ScissorTest);
@@ -140,7 +141,13 @@ public sealed class DeskRenderer(Gl gl, Func<string, Stream> open, string? heade
         gl.BindVertexArray(0);
         gl.UseProgram(0);
         Forget(frame.Pictures);
+        if (gl.Error() is not 0 and var e) throw new DeskGlException(e);
     }
+
+    /// <summary>What draws: the card's name, as its driver says it.</summary>
+    public string Card => gl.Text(Gl.Renderer);
+    /// <summary>Waits until the picture is really there, to know how long it took.</summary>
+    public void Finish() => gl.Finish();
 
     /// <summary>The last picture, from its top left, four bytes a dot.</summary>
     public byte[] Read()

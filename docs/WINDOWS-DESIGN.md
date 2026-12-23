@@ -43,6 +43,14 @@ its graphics memory back.
 
 **Without OpenGL** (old driver, some remote sessions): a still desk (`StillDesk`). For every body there's a finished picture (`Assets/still`, 140 KB, made by the same renderer
 with `Make_the_stills`); Skia puts the wallpaper on its screen and the names above it. It can also be chosen: Settings › General › Move the desk in 3D. Everything can still be pressed and dropped on. The app never fails to open because of the desk.
+What leads to it (`DeskHealth.cs`): no OpenGL ES 3, a renderer whose name says software, any OpenGL error after a picture, five pictures in a row over 40 ms (measured for the
+first sixty, then every thirtieth), a second graphics reset within ten minutes (the first one makes the desk again), and a start that ended before its first picture
+(`desk-start.txt`; 3D gets one more chance, then waits for an update or the switch in Settings). Once 3D is given up it isn't tried again until H.I.B starts anew or the user
+switches it on, so opening the window never waits twice. The log names the card.
+
+**When something unexpected happens** (`Crash.cs`): it's in `hib.log`, a small plain window says what to do and the app goes on; if it can't, Windows' own box says so and offers to
+start again. **`HIB.exe --check [file]`** builds every page and draws one 3D picture in a window nobody sees, compares it with `Assets/check.png` and ends with 0 "ok", 2 "works, with
+still pictures: why" or 1 and the reason. It opens no port and touches no settings.
 
 ## Steps
 1. `BodyModel`, `BodySpec`, maths, renderer, and pictures of every body off-screen. 2. The desk: layout, camera, hit test, names, spin, drop, life.
@@ -57,8 +65,8 @@ Each step leaves an app that works, committed locally. Nothing is pushed or rele
 |---|---|
 | The phone's renderer still changes | Copy it only when that branch is done; the script makes taking it again one step; a test fails when the copied files and the noted commit differ |
 | ANGLE on a real graphics card can't be tried on this Mac | Checked: all four shaders compile and link here in an off-screen OpenGL 4.1 context with only the first line changed. Still open: ANGLE itself, on JARVIS. Its log line names the card, and any OpenGL error switches to the still desk |
-| Drawing in software when there is no graphics card eats the processor | If the renderer's name says it is software, or five frames in a row take over 40 ms, use the still desk |
-| The graphics card is reset (sleep, driver update) | `OnOpenGlLost`: build the control again, once; after that the still desk |
+| Drawing in software when there is no graphics card eats the processor | Done: still desk for a software renderer or five frames in a row over 40 ms |
+| The graphics card is reset (sleep, driver update) | Done: made again once; a second reset within ten minutes means the still desk |
 | Heavy on a 5120 × 1440 screen | Draw at most 2.5 million pixels and stretch; measure |
 | Something gets lost in the move | Every numbered row has a test that finds it by its words and presses it |
 | A game or full-screen app suffers | Not in front means nothing is drawn |

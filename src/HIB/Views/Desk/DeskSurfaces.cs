@@ -26,9 +26,21 @@ public static class DeskSurfaces
     public static readonly Uri Bodies = new("avares://HIB/Assets/bodies/");
     public static System.IO.Stream Open(string name) => AssetLoader.Open(new Uri(Bodies, name));
 
+    /// <summary>
+    /// Why 3D can't be used until H.I.B starts again, or null. Kept here and not by the desk: it's made anew each time the window opens,
+    /// and would wait for 3D and fail every time.
+    /// </summary>
+    public static string? Why { get; private set; }
+    public static event Action? WhyChanged;
+    public static void GiveUp(string why) { Why = why; WhyChanged?.Invoke(); }
+    /// <summary>The user wants to try again.</summary>
+    public static void TryAgain() { Why = null; WhyChanged?.Invoke(); }
+    /// <summary>For the log: which card draws, resets, how it went.</summary>
+    public static Action<string> Log { get; set; } = line => HIB.Services.AppController.Current?.Core.AddLog("[desk] " + line);
+
     /// <summary>Tests draw off the screen and set this.</summary>
     public static Func<Control>? Override { get; set; }
-    public static Control Create(bool flat) => flat ? new StillDesk() : Override?.Invoke() ?? new GlDeskSurface();
+    public static Control Create(bool flat) => flat || Why is not null ? new StillDesk() : Override?.Invoke() ?? new GlDeskSurface();
 }
 
 /// <summary>The desk in OpenGL ES 3. Gives everything back to the graphics chip when it leaves the window.</summary>
@@ -37,6 +49,10 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     /// <summary>More dots than this aren't drawn, they're stretched: a 5120×1440 window would cost three times as much for nothing you can see.</summary>
     public const double MostPixels = 2_500_000;
 
+    /// <summary>One for all desks of this run: a desk made again must not forget the last reset.</summary>
+    static readonly Resets Resets = new();
+    static string? _named;
+    readonly SlowFrames _slow = new();
     DeskFrame? _frame;
     DeskRenderer? _renderer;
     bool _failed;
@@ -71,6 +87,9 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
             var v = GlVersion;
             if (v.Major < 3) throw new NotSupportedException($"OpenGL {v.Major}.{v.Minor}");
             _renderer = new DeskRenderer(new Gl(gl.GetProcAddress), DeskSurfaces.Open, v.Type == GlProfileType.OpenGLES ? null : "#version 330 core");
+            var card = _renderer.Card;
+            if (_named != card) DeskSurfaces.Log($"drawn by {_named = card} (OpenGL{(v.Type == GlProfileType.OpenGLES ? " ES" : "")} {v.Major}.{v.Minor})");
+            if (DeskHealth.IsSoftware(card)) throw new NotSupportedException("no graphics card draws here, but " + DeskHealth.Card(card));
             _renderer.Start();
         }
         catch (Exception e) { Fail(e); }
@@ -90,8 +109,19 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
                 probe(_renderer.Read(), HIB.Services.SelfCheck.PictureW, HIB.Services.SelfCheck.PictureH);
                 return;
             }
+            var measure = _slow.Measures;
+            var began = System.Diagnostics.Stopwatch.GetTimestamp();
             _renderer.Draw(frame, fb, w, h, Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));
+            if (measure) _renderer.Finish();
+            if (_slow.Add(measure ? System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds : null)) throw new NotSupportedException($"{SlowFrames.InARow} pictures in a row took over {SlowFrames.Limit} ms");
             if (!_drew) { _drew = true; Drew?.Invoke(); }
+        }
+        // Reset in the middle of a picture: Avalonia notices too, and says so (OnOpenGlLost).
+        catch (DeskGlException e) when (e.Lost)
+        {
+            _renderer = null;
+            RequestNextFrameRendering();
+            Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (_renderer is null && TopLevel.GetTopLevel(this) is not null) Fail(e); }, TimeSpan.FromSeconds(2.5));
         }
         catch (Exception e) { Fail(e); }
     }
@@ -106,6 +136,12 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     {
         _renderer = null; // the chip was reset: nothing of it is left to give back
         base.OnOpenGlLost();
+        if (Resets.Again(DateTime.UtcNow))
+        {
+            DeskSurfaces.Log("the graphics card was reset: making the desk again");
+            Avalonia.Threading.Dispatcher.UIThread.Post(RequestNextFrameRendering); // Avalonia makes a new context, and OnOpenGlInit follows
+        }
+        else Fail(new NotSupportedException("the graphics card was reset twice"));
     }
 
     void Fail(Exception e)

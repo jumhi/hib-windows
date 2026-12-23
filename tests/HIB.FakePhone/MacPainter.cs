@@ -23,7 +23,8 @@ public sealed class MacPainter : IDisposable
 
     public static Stream Open(string name) => AssetLoader.Open(new Uri("avares://HIB/Assets/bodies/" + name));
 
-    public MacPainter()
+    /// <param name="swap">Tests put their own function in the place of one of the driver's.</param>
+    public MacPainter(Func<string, nint>? swap = null)
     {
         // Accelerated or not, OpenGL 4.1 core, 24 bits of colour.
         if (CGLChoosePixelFormat([99, 0x4100, 8, 24, 0], out var format, out _) != 0 && CGLChoosePixelFormat([99, 0x3200, 8, 24, 0], out format, out _) != 0) throw new PlatformNotSupportedException("No OpenGL here");
@@ -33,12 +34,14 @@ public sealed class MacPainter : IDisposable
         {
             CGLSetCurrentContext(_context);
             var lib = NativeLibrary.Load(Cgl);
-            _gl = new Gl(n => NativeLibrary.TryGetExport(lib, n, out var p) ? p : 0);
+            _gl = new Gl(n => swap?.Invoke(n) is { } own && own != 0 ? own : NativeLibrary.TryGetExport(lib, n, out var p) ? p : 0);
             _renderer = new DeskRenderer(_gl, Open, "#version 410 core");
             _renderer.Start();
             CGLSetCurrentContext(0);
         }
     }
+
+    public string Card { get { lock (Gate) { CGLSetCurrentContext(_context); var s = _renderer.Card; CGLSetCurrentContext(0); return s; } } }
 
     public SKBitmap Draw(DeskFrame frame, int w, int h)
     {

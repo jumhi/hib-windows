@@ -143,13 +143,17 @@ public sealed partial class DeskView : Panel
         _window.Deactivated += Checked;
         _window.PropertyChanged += WindowChanged;
         _game.Start();
+        DeskSurfaces.WhyChanged += TriesAgain;
         Check();
     }
+
+    void TriesAgain() => Ui.Post(() => { if (DeskSurfaces.Why is null && _surface is IDeskSurface { Moves: false } && !WantsStill) { Release(); Check(); } });
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         if (_window is { } w) { w.Activated -= Touched; w.Deactivated -= Checked; w.PropertyChanged -= WindowChanged; }
         _game.Stop();
+        DeskSurfaces.WhyChanged -= TriesAgain;
         Release();
         base.OnDetachedFromVisualTree(e);
     }
@@ -215,6 +219,7 @@ public sealed partial class DeskView : Panel
         s.Failed += why =>
         {
             AppController.Current?.Core.AddLog("[desk] still pictures from here on: " + why);
+            if (s.Moves) DeskSurfaces.GiveUp(why);
             Release();
             Make(true);
             Wake();

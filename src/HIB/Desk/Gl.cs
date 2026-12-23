@@ -83,6 +83,7 @@ public sealed unsafe class Gl
         _rbMs = (delegate* unmanaged<int, int, int, int, int, void>)F("glRenderbufferStorageMultisample");
         _blit = (delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void>)F("glBlitFramebuffer");
         _getError = (delegate* unmanaged<int>)F("glGetError");
+        _finish = (delegate* unmanaged<void>)F("glFinish");
         _getInt = (delegate* unmanaged<int, int*, void>)F("glGetIntegerv");
         _getString = (delegate* unmanaged<int, byte*>)F("glGetString");
         _readPixels = (delegate* unmanaged<int, int, int, int, int, int, void*, void>)F("glReadPixels");
@@ -113,6 +114,7 @@ public sealed unsafe class Gl
     readonly delegate* unmanaged<int, int, int*, void> _shaderiv, _programiv;
     readonly delegate* unmanaged<int, int, int*, byte*, void> _shaderLog, _programLog;
     readonly delegate* unmanaged<int> _createProgram, _getError;
+    readonly delegate* unmanaged<void> _finish;
     readonly delegate* unmanaged<int, int, int, int, int, void> _fbTex, _rbMs;
     readonly delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void> _blit;
     readonly delegate* unmanaged<int, byte*> _getString;
@@ -168,6 +170,10 @@ public sealed unsafe class Gl
     public void RenderbufferStorage(int rb, int samples, int format, int w, int h) { _bindRb(Renderbuffer, rb); _rbMs(Renderbuffer, samples, format, w, h); }
     public void Blit(int w, int h) => _blit(0, 0, w, h, 0, 0, w, h, ColorBufferBit, Nearest);
     public int Error() => _getError();
+    /// <summary>Throws away what others left behind.</summary>
+    public void ForgetErrors() { for (var i = 0; i < 8 && _getError() is not (0 or 0x507); i++) { } }
+    /// <summary>Waits until the card has done everything it was told.</summary>
+    public void Finish() => _finish();
     public int Integer(int name) { int i; _getInt(name, &i); return i; }
     public string Text(int name) => Marshal.PtrToStringAnsi((nint)_getString(name)) ?? "";
     public byte[] ReadPixels(int w, int h) { var b = new byte[w * h * 4]; fixed (byte* p = b) _readPixels(0, 0, w, h, Rgba, UnsignedByte, p); return b; }
