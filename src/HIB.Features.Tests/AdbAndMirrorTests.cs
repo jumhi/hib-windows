@@ -396,15 +396,22 @@ public class LogFileTests : IDisposable
         Assert.Equal(new[] { "hib.log", "hib.log.1" }, Directory.GetFiles(Path.GetDirectoryName(path)!).Select(f => Path.GetFileName(f)).Order().ToArray());
         Assert.True(new FileInfo(path).Length <= 4096);
         Assert.True(new FileInfo(path + ".1").Length <= 4096);
-        Assert.Contains("line 199", File.ReadAllText(path));
+        Assert.Contains("line 199", Read(path));
 
         var tail = log.ReadTail(6000);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(tail) <= 6000);
         Assert.EndsWith("line 199 INFO: something happened here\n", tail);
         Assert.Matches(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} \[scrcpy\] line \d{3}", tail); // starts on a whole line
-        var current = File.ReadAllText(path);
+        var current = Read(path);
         Assert.True(tail.Length > current.Length);                                      // reached into hib.log.1
-        Assert.Equal(current.Length, log.ReadTail(1_000_000).Length - File.ReadAllText(path + ".1").Length);
+        Assert.Equal(current.Length, log.ReadTail(1_000_000).Length - Read(path + ".1").Length);
+    }
+
+    /// <summary>The log is still being written.</summary>
+    private static string Read(string path)
+    {
+        using var r = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return r.ReadToEnd();
     }
 
     [Fact]

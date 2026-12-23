@@ -66,7 +66,7 @@ public class DeskSceneTests
         }
         Assert.Throws<InvalidDataException>(() => BodyModel.Read([1, 2, 3, 4, 5, 6, 7, 8]));
         using var source = new StreamReader(MacPainter.Open("SOURCE.txt"));
-        foreach (var line in source.ReadToEnd().Split('\n').Skip(1).Where(l => l.Length > 0))
+        foreach (var line in source.ReadToEnd().ReplaceLineEndings("\n").Split('\n').Skip(1).Where(l => l.Length > 0))
         {
             using var f = MacPainter.Open(line.Split(' ')[0]);
             Assert.Equal(line.Split(' ')[1], Convert.ToHexStringLower(SHA256.HashData(f)));
