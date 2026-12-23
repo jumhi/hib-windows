@@ -363,7 +363,7 @@ public class MirrorDiagnosticsTests
     [Fact]
     public void AdbExplain_IsTheRealConnectReason()
     {
-        Assert.Contains("still running", AdbService.Explain(new AdbConnectResult(false, null, AdbService.BusyOutput, null, null)));
+        Assert.Contains("still busy connecting", AdbService.Explain(new AdbConnectResult(false, null, AdbService.BusyOutput, null, null)));
         var refused = new AdbConnectResult(false, null, "10.107.0.205:41234: failed to connect to '10.107.0.205:41234': connection refused",
             AdbService.Diagnosis(["connection refused"]), "x");
         var text = AdbService.Explain(refused);

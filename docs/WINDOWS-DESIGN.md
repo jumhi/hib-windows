@@ -1,16 +1,16 @@
 # The desk on Windows: the plan
 
 **The same desk as on the Mac, with this PC in the middle of it.** What it is and its rules: `docs/hib/DESK.md` in the Mac app. Where each
-feature goes: [WINDOWS-FEATURES.md](WINDOWS-FEATURES.md). Building starts when the phone app is finished and rated good.
+feature goes: [WINDOWS-FEATURES.md](WINDOWS-FEATURES.md). Built on branch `desk` as 2.0.0; this page now says how it is.
 
 ## Pages
 - **Desk.** The phone nearest, This PC as the hub with its own monitors and its case or laptop, the other computers where Arrange screens has
   them. Names above, the ask bar and Add a device below.
-- **A device.** It stands on the left (36 % of the width), its page is on the right: *Controls | Settings*. The phone is seen straight on, so its clock, apps
+- **A device.** It stands on the left, its page is on the right: *Controls | Settings*. The page takes 52 % (at most 800), ends where its content ends and is centred on the device. The phone is seen straight on, so its clock, apps
   and music lie on its glass. One main button; tiles; then a list of switches.
 - **Notifications** beside the phone. **Apps, Files, Assistant, Settings** wide over the dimmed desk.
-- **Settings**: nine pages always in sight, search on top. All rows come from one list (`Catalog.cs`), as on the Mac; search reads the same list.
-- Narrow windows (under 1000): the device moves behind its page and only its name stays. Smallest window 900 × 620.
+- **Settings**: nine pages always in sight, search on top. All rows come from one list (`SettingsCatalog.cs`), as on the Mac; search reads the same list.
+- Narrow windows (under 1120): the bar shows only the chosen page's name. Smallest window 900 × 600, very wide ones use up to 2.1 times their height.
 - Colours, sizes and words are the Mac's. "This PC", Ctrl and Win instead of "This Mac", ⌃ and ⌘. The parts are Avalonia's, restyled in `App.axaml`; no new
   packages.
 - The old page names (`devices`, `alerts`, `agent`, `pair` …) used by the tray and pop-ups keep working and lead to the new places.
@@ -18,10 +18,10 @@ feature goes: [WINDOWS-FEATURES.md](WINDOWS-FEATURES.md). Building starts when t
 ## The devices in 3D
 One format and one look for the phone app and Windows. The Mac makes the bodies (`airsync-android/tools/bodies`), 3 MB in all.
 
-| From airsync-android (`desk/`) | Here (`Views/Desk/`) |
+| From airsync-android (`desk/`) | Here (`src/HIB/Desk/`, controls in `Views/Desk/`) |
 |---|---|
 | `assets/bodies/*.hib`, `*.png` | `Assets/bodies/`, copied by `tools/bodies.sh`, which writes down the commit it took them from |
-| the four shaders in `DeskRenderer.kt` | the same text, taken over by that script. Better: the phone app keeps them as files, so there's nothing to extract |
+| `assets/shaders/` | the same files; only the first line differs between OpenGL ES and desktop OpenGL |
 | `BodyModel.kt`, `BodySpec.kt`, `DeskMath.kt` | `BodyModel.cs`, `BodySpec.cs`, `DeskMath.cs`, one to one |
 | `DeskRenderer.kt` | `DeskRenderer.cs`: takes OpenGL functions, a size and a frame; knows nothing of Avalonia |
 | `DeskEgl.kt` | not needed: `DeskView.cs`, an `OpenGlControlBase` (OpenGL ES 3 through ANGLE on Windows). Ordinary controls can lie over it |
@@ -34,12 +34,15 @@ Differences from the phone's renderer:
 - Several monitors for one computer, and a curved one bent by its real radius (`stretch` in the shader does this already).
 - `GlInterface` lacks some calls; those come through `GetProcAddress`.
 
+**Where things stand.** One row with the phones in front, or two rows, whichever shows everything larger. Names are at least 12 apart and never on another
+device's glass; the room for them is worked out together with the camera's distance.
+
 **When it draws.** Only on request. 30 a second for its own life; every screen refresh while the mouse pulls, the camera moves or something flies. Nothing when the
-window isn't in front, is minimised, a wide page covers it, 45 s without the mouse, or Windows' "Show animations" is off. A hidden window gives
+window is minimised or a full-screen app (a game) is in front. It stands still when a wide page covers it, the window isn't the active one, after 45 s without the mouse, or when Windows' "Animation effects" is off. A hidden window gives
 its graphics memory back.
 
-**Without OpenGL** (old driver, some remote sessions): a still desk. For every body there's a finished picture from the desk's angle; Skia puts the
-wallpaper on its screen and the names above it. Everything can still be pressed and dropped on. The app never fails to open because of the desk.
+**Without OpenGL** (old driver, some remote sessions): a still desk (`StillDesk`). For every body there's a finished picture (`Assets/still`, 140 KB, made by the same renderer
+with `Make_the_stills`); Skia puts the wallpaper on its screen and the names above it. It can also be chosen: Settings › General › Move the desk in 3D. Everything can still be pressed and dropped on. The app never fails to open because of the desk.
 
 ## Steps
 1. `BodyModel`, `BodySpec`, maths, renderer, and pictures of every body off-screen. 2. The desk: layout, camera, hit test, names, spin, drop, life.

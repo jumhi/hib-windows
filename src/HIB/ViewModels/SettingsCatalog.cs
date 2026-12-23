@@ -149,7 +149,7 @@ public sealed class SettingsCatalog
             On("codes", "Copy login codes for me", "A code that arrives on the phone is ready to paste", "otp verification sms 2fa password", () => f.Codes.IsAutoCopyEnabled, v => f.Codes.IsAutoCopyEnabled = v),
             On("codesback", "Then put back what I had copied", "After a minute and a half", "clipboard restore", () => f.Codes.IsRestoreEnabled, v => f.Codes.IsRestoreEnabled = v, () => f.Codes.IsAutoCopyEnabled)) : null!,
         Group("Calls",
-            On("calls", "Show calls on this PC", "", "incoming ringing popup", () => _s.CallPopups, v => _s.CallPopups = v),
+            On("callpop", "Show calls on this PC", "", "incoming ringing popup", () => _s.CallPopups, v => _s.CallPopups = v),
             F is null ? null : On("hear", "Hear calls on this PC", "You talk into the phone", "call audio speaker automatic", () => F.Calls.Audio.AutoHearCalls, v => F.Calls.Audio.AutoHearCalls = v),
             F is null ? null : Open("calls", "Dial, answer, hang up", "dial number contact phone")),
     ];

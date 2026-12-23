@@ -83,8 +83,8 @@ public sealed class Anywhere
 
     public IEnumerable<(string Id, string Name)> All => new[] { ("self", "This PC") }.Concat(_app.Core.Space.Devices.Where(d => !_app.Desk.IsOff(d.Id)).Select(d => (d.Id, d.Name)));
 
-    /// <summary>Worth asking about: something isn't there yet and the user didn't say "Not now" to it.</summary>
-    public bool Asks => All.Any(d => Of(d.Id) is Reach.No or Reach.Off && !_app.Desk.NotAway(d.Id));
+    /// <summary>Worth asking about: something isn't there yet and the user didn't say "Not now" to it. One that's only switched off is no reason to ask.</summary>
+    public bool Asks => All.Any(d => Of(d.Id) is Reach.No && !_app.Desk.NotAway(d.Id));
 
     /// <summary>Enough for now: nothing that's missing is asked about again. A new device is.</summary>
     public void Enough()

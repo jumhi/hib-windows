@@ -128,6 +128,7 @@ public sealed partial class DeskView : Panel
     public Control? Surface => _surface;
     /// <summary>Is a full-screen app in front? Tests replace it.</summary>
     public Func<bool> FullScreen { get; set; } = Shelf.FullScreenDetector.IsFullScreenAppInFront;
+    public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
     public Func<bool> WantsCalm { get; set; } = SystemWantsCalm;
 
     /// <summary>How much at the bottom of the whole desk is taken.</summary>
@@ -153,7 +154,7 @@ public sealed partial class DeskView : Panel
         base.OnDetachedFromVisualTree(e);
     }
 
-    void Touched(object? s, EventArgs e) { _touched = DateTime.UtcNow; LookForGame(); Check(); }
+    void Touched(object? s, EventArgs e) { _touched = Clock(); LookForGame(); Check(); }
     void Checked(object? s, EventArgs e) => Check();
     void WindowChanged(object? s, AvaloniaPropertyChangedEventArgs e)
     {
@@ -165,7 +166,7 @@ public sealed partial class DeskView : Panel
         base.OnDataContextChanged(e);
         if (DataContext is not MainViewModel main || _main == main) return;
         _main = main;
-        main.Moved += () => { _touched = DateTime.UtcNow; Place(); Check(); };
+        main.Moved += () => { _touched = Clock(); Place(); Check(); };
         main.Desk.ThingsChanged += () => { Feed(); };
         main.Desk.Sent += (a, b) => { _scene.Fly(a, b); Wake(); };
         main.Desk.Cheered += d => { _scene.Cheer(d); Wake(); };
@@ -181,7 +182,7 @@ public sealed partial class DeskView : Panel
     // ---------------- whether it draws ----------------
 
     bool Visible => _window is { IsVisible: true, WindowState: not WindowState.Minimized } && !_playing;
-    bool Alive => Visible && _window!.IsActive && _main is { IsWide: false } && !_scene.Calm && DateTime.UtcNow - _touched < Rest;
+    bool Alive => Visible && _window!.IsActive && _main is { IsWide: false } && !_scene.Calm && Clock() - _touched < Rest;
 
     void LookForGame()
     {
@@ -373,7 +374,7 @@ public sealed partial class DeskView : Panel
     void Moved(object? s, PointerEventArgs e)
     {
         var slept = !_running;
-        _touched = DateTime.UtcNow;
+        _touched = Clock();
         var p = e.GetPosition(this);
         if (_pressed is { } thing)
         {
@@ -456,7 +457,7 @@ public sealed partial class DeskView : Panel
         var can = to is not null && AppController.Current?.Core.Space.Find(to) is { CanReceive: true };
         e.DragEffects = can ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
-        _touched = DateTime.UtcNow;
+        _touched = Clock();
         // What lights up is what gets it.
         _scene.Hover(can ? _scene.Things.FirstOrDefault(t => t.Device == to)?.Id : null);
         Wake();

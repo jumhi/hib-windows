@@ -116,7 +116,7 @@ public class RoamRound2UiTests
         await PumpUntil(() => string.Join("\n", s.Window.GetVisualDescendantsText()).Contains("Lock them together"), 2000);
         var text = string.Join("\n", s.Window.GetVisualDescendantsText());
         Assert.Contains("Games keep the mouse", text);
-        Assert.Contains("Keyboard shortcuts", text);
+        Assert.Contains("Shortcuts for these", text);
         Assert.True(s.Main.Settings.RoamGameMode);
         Assert.True(s.Main.Settings.RoamLockTogether);
         s.Main.Settings.RoamGameMode = false;

@@ -19,9 +19,9 @@
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
           <TextBlock Text="Who thinks" VerticalAlignment="Center" Margin="0,0,10,0"/>
-          <ComboBox Grid.Column="1" ItemsSource="{Binding ProviderOptions}" SelectedIndex="{Binding ProviderIndex}" HorizontalAlignment="Stretch"/>
+          <ComboBox Grid.Column="1" AutomationProperties.Name="Who thinks" ItemsSource="{Binding ProviderOptions}" SelectedIndex="{Binding ProviderIndex}" HorizontalAlignment="Stretch"/>
           <TextBlock Grid.Column="2" Text="Which one" VerticalAlignment="Center" Margin="16,0,10,0" IsVisible="{Binding IsGemini}"/>
-          <ComboBox Grid.Column="3" ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding ModelIndex}" HorizontalAlignment="Stretch" IsVisible="{Binding IsGemini}"/>
+          <ComboBox Grid.Column="3" AutomationProperties.Name="Which one" ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding ModelIndex}" HorizontalAlignment="Stretch" IsVisible="{Binding IsGemini}"/>
           <TextBox Grid.Row="1" Grid.Column="3" Margin="0,8,0,0" Text="{Binding CustomModel}" PlaceholderText="e.g. gemini-3.8-flash" IsVisible="{Binding IsCustomModel}"/>
           <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="Claude Opus, you pay for what it uses" Classes="muted" VerticalAlignment="Center" Margin="16,0,0,0" IsVisible="{Binding !IsGemini}"/>
         </Grid>

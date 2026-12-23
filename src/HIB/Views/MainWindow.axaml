@@ -41,7 +41,7 @@
         </Border>
         <Grid Grid.Column="1" RowDefinitions="Auto,*">
           <TextBlock Text="{Binding PageTitle}" IsVisible="{Binding HasTitle}" FontSize="24" FontWeight="Bold" Margin="24,20,24,12" TextTrimming="CharacterEllipsis"/>
-          <ContentControl x:Name="PageContent" Grid.Row="1" Content="{Binding CurrentContent}"/>
+          <ContentControl x:Name="PageContent" Grid.Row="1" Focusable="True" FocusAdorner="{x:Null}" AutomationProperties.Name="{Binding PageSpoken}" Content="{Binding CurrentContent}"/>
         </Grid>
       </Grid>
     </Border>
@@ -78,6 +78,7 @@
           </ScrollViewer>
         </StackPanel>
       </Border>
+      <TextBlock Text="Press a device to go to it. Drag it to turn it around." FontSize="12.5" Foreground="{StaticResource HibSoft}" HorizontalAlignment="Center" IsVisible="{Binding ShowsHint}"/>
       <Grid ColumnDefinitions="*,Auto">
         <Border Classes="bar" CornerRadius="23" IsVisible="{Binding HasAssistant}" Padding="6,4" Margin="0,0,10,0">
           <Grid ColumnDefinitions="Auto,*,Auto">

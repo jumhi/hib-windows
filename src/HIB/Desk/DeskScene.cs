@@ -176,8 +176,29 @@ public sealed class DeskScene
             var d = cam.From - cam.At;
             far = (far + MathF.Sqrt(d.Dot(d))) / 2;
         }
+        // The slots are worked out on the floor. What is really seen (a curved monitor's ends come nearer, a laptop's keys too) has the last word:
+        // where two still touch, everything on either side moves apart by just that much.
+        for (var round = 0; round < 12; round++)
+        {
+            var seen = all.Select(s => (S: s, R: Around(Corners(s, s.Turn).Select(p => cam.Spot(p, _size))))).OrderBy(x => x.R.Center.X).ToList();
+            var moved = false;
+            for (var i = 0; i < seen.Count && !moved; i++)
+                for (var j = i + 1; j < seen.Count && !moved; j++)
+                {
+                    var both = seen[i].R.Intersect(seen[j].R);
+                    if (both.Width <= 1 || both.Height <= 1) continue;
+                    var by = (float)((both.Width + 6) / cam.ScaleAt(new V3(cam.At.X, 1, MathF.Min(seen[i].S.Z, seen[j].S.Z)), _size)) / 2;
+                    for (var k = 0; k < seen.Count; k++) { seen[k].S.X += k <= i ? -by : by; Face(seen[k].S); }
+                    moved = true;
+                }
+            if (!moved) break;
+            cam = Fit(all, two ? high : front.Any(s => s.Thing.Body.IsSlab) ? 11 : 8, room);
+        }
         return cam;
     }
+
+    /// <summary>What stands at the side looks a little towards the middle.</summary>
+    static void Face(Stand s) => s.Turn = Math.Clamp(-s.X * 2.1f, -14, 14) * MathF.PI / 180;
 
     /// <summary>A computer with its case, up close: turned a little, the case half in front of the monitor's side.</summary>
     DeskCamera Together(List<Stand> own)
@@ -246,8 +267,8 @@ public sealed class DeskScene
             s.X = (x + Slot(s) / 2) * Nearer(z) / Nearer(z + front);
             s.Z = z + front;
             x += Slot(s);
-            s.Turn = Math.Clamp(-s.X * 2.1f, -14, 14) * MathF.PI / 180;
         }
+        foreach (var s in row) Face(s);
     }
 
     /// <summary>The nearest place from which all of these are inside <paramref name="room"/>.</summary>

@@ -41,13 +41,13 @@
                      Text="Shows the phone camera over Wi-Fi in its own window called &quot;H.I.B Camera&quot;. In Zoom, Teams or Meet, share that window, or add it to OBS with Window Capture."/>
           <Grid ColumnDefinitions="Auto,16,220" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,4,0,0">
             <TextBlock Text="Camera" VerticalAlignment="Center"/>
-            <ComboBox Grid.Column="2" ItemsSource="{Binding FacingLabels}" SelectedIndex="{Binding FacingIndex}" HorizontalAlignment="Stretch" Margin="0,0,0,6"/>
+            <ComboBox Grid.Column="2" AutomationProperties.Name="Camera" ItemsSource="{Binding FacingLabels}" SelectedIndex="{Binding FacingIndex}" HorizontalAlignment="Stretch" Margin="0,0,0,6"/>
             <TextBlock Grid.Row="1" Text="Size" VerticalAlignment="Center"/>
-            <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding QualityLabels}" SelectedIndex="{Binding QualityIndex}" HorizontalAlignment="Stretch" Margin="0,0,0,6"/>
+            <ComboBox Grid.Row="1" Grid.Column="2" AutomationProperties.Name="Size" ItemsSource="{Binding QualityLabels}" SelectedIndex="{Binding QualityIndex}" HorizontalAlignment="Stretch" Margin="0,0,0,6"/>
             <TextBlock Grid.Row="2" Text="Frame rate" VerticalAlignment="Center"/>
-            <ComboBox Grid.Row="2" Grid.Column="2" ItemsSource="{Binding FpsLabels}" SelectedIndex="{Binding FpsIndex}" HorizontalAlignment="Stretch" Margin="0,0,0,6"/>
+            <ComboBox Grid.Row="2" Grid.Column="2" AutomationProperties.Name="Frame rate" ItemsSource="{Binding FpsLabels}" SelectedIndex="{Binding FpsIndex}" HorizontalAlignment="Stretch" Margin="0,0,0,6"/>
             <TextBlock Grid.Row="3" Text="Rotate" VerticalAlignment="Center"/>
-            <ComboBox Grid.Row="3" Grid.Column="2" ItemsSource="{Binding RotationLabels}" SelectedIndex="{Binding RotationIndex}" HorizontalAlignment="Stretch"/>
+            <ComboBox Grid.Row="3" Grid.Column="2" AutomationProperties.Name="Rotate" ItemsSource="{Binding RotationLabels}" SelectedIndex="{Binding RotationIndex}" HorizontalAlignment="Stretch"/>
           </Grid>
           <CheckBox Content="Play the phone's microphone on this PC" IsChecked="{Binding MicAudio}"/>
           <CheckBox Content="Borderless window" IsChecked="{Binding Borderless}"/>

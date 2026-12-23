@@ -169,8 +169,12 @@ public partial class MainViewModel : ViewModelBase
     public bool CanGoBack => Stand != Stand.Desk;
     public bool HasTitle => PageTitle is not null;
     public bool IsSettings { get; private set; }
+    /// <summary>How the desk works, in one line, the first times and only while nothing else asks for attention.</summary>
+    public bool ShowsHint => IsDesk && _app.Desk.HintUses < 12 && !Anywhere.Asks && !HasNews;
     public bool HasAssistant => _app.Features is not null;
     public bool ShowsPhoneGlass => IsBeside && AtDevice == SpaceIds.Phone;
+    /// <summary>What a screen reader says on arriving at a page.</summary>
+    public string PageSpoken => PageTitle ?? (AtDevice is null or DeskViewModel.Self ? "This PC" : _app.Core.Space.Find(AtDevice)?.Name ?? "");
     partial void OnPageTitleChanged(string? value) => OnPropertyChanged(nameof(HasTitle));
 
     NavItem Tab(string key) => Tabs.First(t => t.Key == key);
@@ -258,7 +262,7 @@ public partial class MainViewModel : ViewModelBase
         if (content is NotificationsViewModel n) n.MarkSeen();
         var tab = IsSettings ? "settings" : key == "agent.key" ? "agent" : Tabs.Any(t => t.Key == key) ? key : "desk";
         foreach (var t in Tabs) t.IsSelected = t.Key == tab;
-        foreach (var name in new[] { nameof(Place), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass), nameof(BackTitle), nameof(BackSpoken) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(Place), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass), nameof(BackTitle), nameof(BackSpoken), nameof(PageSpoken) }) OnPropertyChanged(name);
         if (stand == Stand.Desk && _app.Desk.HintUses < 12) _app.Desk.HintUses++;
         RefreshPage();
         Moved?.Invoke();
@@ -423,6 +427,7 @@ public partial class MainViewModel : ViewModelBase
         }
         Anywhere.Refresh();
         RefreshNews();
+        OnPropertyChanged(nameof(ShowsHint));
     }
 
     void RebuildLists()

@@ -113,7 +113,7 @@ public class CallControlTests
         link.Receive("call_event", """{"eventId":"1","direction":"incoming","state":"offhook"}""");
         Assert.True(calls.Audio.InCall);
         Assert.False(calls.Audio.IsActive);                // no ADB → can't start, reports why
-        Assert.Contains("ADB", calls.Audio.LastError);
+        Assert.Contains("connect the phone's screen", calls.Audio.LastError);
         link.Receive("call_event", """{"eventId":"1","direction":"incoming","state":"idle"}""");
         Assert.False(calls.Audio.InCall);
     }
@@ -126,7 +126,7 @@ public class CallControlTests
         await calls.DialAsync("123; reboot", hearHere: false);
         Assert.Contains("doesn't look like", calls.Status);
         await calls.DialAsync("0501234567", hearHere: false);
-        Assert.Contains("ADB", calls.Status);
+        Assert.Contains("connect the phone's screen", calls.Status);
     }
 
     [Fact]

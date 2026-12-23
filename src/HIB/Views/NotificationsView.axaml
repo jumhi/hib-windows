@@ -19,11 +19,12 @@
     <Style Selector="Border.ncard:pointerover">
       <Setter Property="BorderBrush" Value="#595CD4FF"/>
     </Style>
+    <!-- there for the keyboard and the screen reader too: seen under the mouse or while one of them has the keyboard -->
     <Style Selector="Border.ncard StackPanel.hover">
-      <Setter Property="IsVisible" Value="False"/>
+      <Setter Property="Opacity" Value="0"/>
     </Style>
-    <Style Selector="Border.ncard:pointerover StackPanel.hover">
-      <Setter Property="IsVisible" Value="True"/>
+    <Style Selector="Border.ncard:pointerover StackPanel.hover, Border.ncard StackPanel.hover:focus-within">
+      <Setter Property="Opacity" Value="1"/>
     </Style>
     <Style Selector="Image.float">
       <Setter Property="RenderTransform">

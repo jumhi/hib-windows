@@ -193,6 +193,6 @@ public class LinkProtocolTests
         link.IsConnected = false;
         ring.Start();
         Assert.False(ring.IsRinging);
-        Assert.Equal("Phone isn't connected over Wi-Fi, Bluetooth or ADB.", ring.LastError);
+        Assert.Equal("Your phone can't be reached right now.", ring.LastError);
     }
 }
