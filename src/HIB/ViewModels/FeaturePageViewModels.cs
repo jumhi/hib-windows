@@ -317,6 +317,14 @@ public sealed class KeyShareRow
     public bool IsOn { get => _on; set { if (_on == value) return; _on = value; _keys.Set(Id, value); } }
 }
 
+/// <summary>One thing the assistant keeps, and the button that removes it.</summary>
+public sealed partial class HabitRow(string text, string says, Action remove)
+{
+    public string Text => text;
+    public string Says => says;
+    [RelayCommand] void Remove() => remove();
+}
+
 public partial class PhoneAgentViewModel : ViewModelBase
 {
     readonly AppController _app;
@@ -338,6 +346,8 @@ public partial class PhoneAgentViewModel : ViewModelBase
         _f.Keys.Changed += () => Ui.Post(UpdateKeyText);
         Agent.RefreshKeyState();
         UpdateKeyText();
+        Agent.Habits.Changed += () => Ui.Post(HabitRows);
+        HabitRows();
     }
 
     public PhoneAgentController Agent => _f.Agent;
@@ -429,6 +439,20 @@ public partial class PhoneAgentViewModel : ViewModelBase
         if (rows.Select(r => r.Same).SequenceEqual(ShareWith.Select(r => r.Same))) return;
         ShareWith.Clear();
         foreach (var r in rows) ShareWith.Add(r);
+    }
+
+    /// <summary>The user's own rules, what it remembers and what it does by itself (SPACE.md §25). All of it can be removed here.</summary>
+    public string Rules { get => Agent.Habits.Rules; set => Agent.Habits.Rules = value ?? ""; }
+    public System.Collections.ObjectModel.ObservableCollection<HabitRow> Habits { get; } = [];
+    public bool NoHabits => Habits.Count == 0;
+
+    void HabitRows()
+    {
+        var h = Agent.Habits;
+        Habits.Clear();
+        foreach (var n in h.Notes) Habits.Add(new HabitRow(n, "It remembers this", () => h.Remove(n)));
+        foreach (var r in h.Routines) Habits.Add(new HabitRow(r.Text, "By itself, " + r.Says(), () => h.RemoveRoutine(r.Id)));
+        OnPropertyChanged(nameof(NoHabits));
     }
 
     /// <summary>The user gave it something to do while a part was missing: only now is that worth a warning.</summary>

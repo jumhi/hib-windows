@@ -14,12 +14,12 @@
         <c:SectionHeader Title="Assistant" IconData="{x:Static vm:Icons.Bot}"/>
         <TextBlock Text="Tell it what to do. It uses your phone, this PC and your other computers, step by step." Classes="caption" VerticalAlignment="Center"/>
       </StackPanel>
-      <Button Grid.Column="1" Content="Change its key" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
+      <Button Grid.Column="1" Content="Settings" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
     </Grid>
 
     <!-- provider / model / key -->
     <Border Grid.Row="1" Classes="card" Margin="0,14,0,0" IsVisible="{Binding ShowSettings}">
-      <StackPanel Spacing="10">
+      <ScrollViewer MaxHeight="460"><StackPanel Spacing="10" Margin="0,0,10,0">
         <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
           <TextBlock Text="Who thinks" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <ComboBox Grid.Column="1" AutomationProperties.Name="Who thinks" ItemsSource="{Binding ProviderOptions}" SelectedIndex="{Binding ProviderIndex}" HorizontalAlignment="Stretch"/>
@@ -58,7 +58,25 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-      </StackPanel>
+        <TextBlock Text="Your rules" Margin="0,6,0,0"/>
+        <TextBox Text="{Binding Rules}" AutomationProperties.Name="Your rules" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" PlaceholderText="Use Outlook for email. Answer in English."/>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="It follows these in every task. They never lift its safety limits."/>
+        <TextBlock Text="What it remembers and does by itself" Margin="0,6,0,0"/>
+        <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoHabits}" Text="Nothing yet. Say “remember that my PC means JARVIS”, or “every weekday at 8, tell me what is in my calendar”. It stays on this PC."/>
+        <ItemsControl ItemsSource="{Binding Habits}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HabitRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                <StackPanel Margin="0,0,14,0">
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Says}"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Remove" VerticalAlignment="Top" Command="{Binding RemoveCommand}"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel></ScrollViewer>
     </Border>
 
     <!-- prompt -->

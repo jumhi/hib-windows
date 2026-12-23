@@ -170,6 +170,10 @@ public sealed class FeatureHost : IDisposable
         Keys.Log += core.AddLog;
         Keys.Changed += () => Ui.Post(Agent.RefreshKeyState);
         Asks = new HIB.Core.Assistant.AskRelay(core.Bus, Agent, a => Ui.Post(a));
+        // SPACE.md §25: what it does by itself, and the news of it here and on the phone.
+        var routines = new RoutineClock(Agent, Tell);
+        _routines = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(15), Avalonia.Threading.DispatcherPriority.Background, (_, _) => routines.Tick());
+        _routines.Start();
         Search = new PhoneSearchClient(Link, Adb);
         Camera = new PhoneCameraService(Adb, Settings);
         Calls = new CallRelayService(Adb, Link, Search, Settings);
@@ -286,6 +290,15 @@ public sealed class FeatureHost : IDisposable
     public FindMyService FindMy { get; }
     public RingService Ring { get; }
     public PhoneAgentController Agent { get; }
+    readonly Avalonia.Threading.DispatcherTimer _routines;
+
+    void Tell(string title, string text)
+    {
+        static string Cut(string s, int n) => s.Length > n ? s[..n] : s;
+        var (t, b) = (Cut(title, 80), Cut(text, 400));
+        _app.Toasts.Show(new ToastViewModel { Caption = "Assistant", Title = t, Body = b, Icon = ImageUtil.AppIcon(), Seconds = 15 });
+        _ = _app.Core.Bus.SendAsync(HIB.Core.Space.SpaceIds.Phone, "aiNews", new System.Text.Json.Nodes.JsonObject { ["title"] = t, ["text"] = b });
+    }
     public HIB.Core.Assistant.KeyShare Keys { get; }
     /// <summary>Requests from the phone (SPACE.md §24.3).</summary>
     public HIB.Core.Assistant.AskRelay Asks { get; }
@@ -372,6 +385,7 @@ public sealed class FeatureHost : IDisposable
 
     public void Dispose()
     {
+        _routines.Stop();
         Keeper.Dispose();
         _alarm?.Cancel();
         try { Mirror.StopAll(); } catch { }

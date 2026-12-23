@@ -1701,3 +1701,13 @@ Main link `/socket` only; the asker is always the phone at the other end.
 - P→C `{"type":"aiAnswer","data":{"id":"…","text":"…"}}` (no `text`: skipped) · `{"type":"aiYes","data":{"id":"…","ask":"<the words of confirm>","yes":true,"always":false}}` · `{"type":"aiStop","data":{"id":"…"}}`
 - **A yes is for the question the person read**: `ask` has to be the one that still waits, or nothing happens. Paying never has `always`.
 - One task at a time per computer: `busy`. Only the phone's own request can be answered or stopped from there. The question also shows on the computer; whoever answers first, answers.
+
+## 25. What the assistant keeps and does by itself (2026-12-23)
+Haitham: "sharing the same API key, with different memory of course." So all of this stays on the computer where it was said. Nothing here is synced.
+- **The user's own rules**: free text in the assistant's settings, at most 1500 characters, added at the end of the system prompt. They never lift a safety rule, and the prompt says so.
+- **Memory** (`remember`, `forget`): at most 60 notes of 240 characters, only when the user asks. Refused: words for passwords and codes, twelve digits in a row, long mixed strings.
+- **Routines** (`routine` add/list/remove): a request, a time, and days or one date; at most 20. Adding one is asked **every time**, also when everything else is allowed, because it works with nobody watching. It runs as an ordinary task with all its checks. Missed by more than an hour: let go. Waits up to 20 minutes for a task that is going on. A question nobody answers ends it after ten minutes.
+- **Background jobs** (Mac so far: `start_job`, `check_job`): a shell command in one folder that isn't a whole main folder. The fence lets it read and write in that folder and its own temporary one and nowhere else among the user's things; no keys, `.env`, git hooks, Apple events, clipboard. The internet is asked for once per folder, always. Three at a time, an hour at most.
+- **Claude Code** (Mac so far: `ask_claude_code`): asked every time. It runs with its own login and limits; H.I.B never lifts them.
+- **News**: computer to phone, main link: `{"type":"aiNews","data":{"title":"…","text":"…"}}` when a routine or a job ended; title at most 80 characters, text 400. The phone shows a notification.
+- **Pointing** (`agentDo` op `show`, `x`, `y`, `says`; Mac so far): a ring on the screen of the computer that is looked at. Clicks go through it.

@@ -20,7 +20,7 @@ public sealed class AskRelay : IDisposable
     readonly Action<Action> _ui;
     readonly TimeSpan _pause;
     string? _id;
-    bool _waiting, _ran;
+    bool _waiting;
 
     /// <param name="ui">Runs something on the assistant's thread.</param>
     public AskRelay(LinkBus bus, PhoneAgentController agent, Action<Action> ui, TimeSpan? pause = null)
@@ -63,10 +63,9 @@ public sealed class AskRelay : IDisposable
         if (_agent.IsRunning) { Say(id, "busy"); return; }
         _agent.RefreshKeyState();
         if (!_agent.HasApiKey) { Say(id, "noKey"); return; }
-        (_id, _ran) = (id, false);
+        _id = id;
         _agent.Prompt = text;
         _agent.Run();
-        if (_agent.IsRunning) _ran = true;
         _agent.Prompt = "";
         Send();
     }
@@ -84,9 +83,10 @@ public sealed class AskRelay : IDisposable
     void Send()
     {
         if (_id is not { } id) return;
-        if (_agent.IsRunning) _ran = true;
+        // A task that began starts with what was asked; one that couldn't has only its problem.
+        var ran = _agent.Steps.FirstOrDefault()?.Kind == PhoneAgentStepKind.User;
         var steps = _agent.Steps.Where(x => x.Kind != PhoneAgentStepKind.User).TakeLast(MostSteps).ToList();
-        var state = _agent.IsRunning ? "working" : !_ran || steps.LastOrDefault()?.Kind == PhoneAgentStepKind.Error ? "failed"
+        var state = _agent.IsRunning ? "working" : !ran || steps.LastOrDefault()?.Kind == PhoneAgentStepKind.Error ? "failed"
             : _agent.Status == "Stopped" ? "stopped" : steps.LastOrDefault()?.Kind == PhoneAgentStepKind.Done ? "done" : "failed";
         var d = new JsonObject
         {
