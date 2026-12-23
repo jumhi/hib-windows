@@ -107,6 +107,9 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
     /// <summary>Asks an H.I.B whether it can run on this PC (its <c>--check</c>), without touching the one that's installed.</summary>
     public Func<string, HIB.Services.CheckResult> TryOut { get; set; } = RunCheck;
 
+    /// <summary>What trying it out found, for the last page; null when it wasn't tried.</summary>
+    public HIB.Services.CheckResult? Tried { get; private set; }
+
     static HIB.Services.CheckResult RunCheck(string exe)
     {
         if (!OperatingSystem.IsWindows()) return new(HIB.Services.CheckResult.Ok, "ok");
@@ -190,7 +193,8 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
             try { File.Copy(InstallLayout.BeforeExe(dir), exe, true); } catch { }
             throw;
         }
-        if (tried?.Code == HIB.Services.CheckResult.Still && Paths.DataDirs.Count > 0) HIB.Services.DeskStart.KeepStill(Paths.DataDirs[0], InstallLayout.AppVersion);
+        if (tried?.Code == HIB.Services.CheckResult.Still && Paths.DataDirs.Count > 0) HIB.Services.DeskStart.KeepStill(Paths.DataDirs[0], InstallLayout.AppVersion, tried.Text == HIB.Services.SelfCheck.ByDriver);
+        Tried = tried;
 
         Report(0.86, "Adding H.I.B to the Start menu…");
         try

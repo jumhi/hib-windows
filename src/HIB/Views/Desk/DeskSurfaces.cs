@@ -61,6 +61,8 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     /// <summary>The self-check looks at one small picture instead of the desk.</summary>
     public Action<byte[], int, int>? Probe { get; set; }
     bool _drew;
+    /// <summary>No graphics card draws here, but the processor: trying again won't change that.</summary>
+    public bool BySoftware { get; private set; }
 
     public void Show(DeskFrame frame)
     {
@@ -87,7 +89,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
             _renderer = new DeskRenderer(new Gl(gl.GetProcAddress), DeskSurfaces.Open, v.Type == GlProfileType.OpenGLES ? null : "#version 330 core");
             var card = _renderer.Card;
             if (_named != card) DeskSurfaces.Log($"drawn by {_named = card} (OpenGL{(v.Type == GlProfileType.OpenGLES ? " ES" : "")} {v.Major}.{v.Minor})");
-            if (DeskHealth.IsSoftware(card)) throw new NotSupportedException("no graphics card draws here, but " + DeskHealth.Card(card));
+            if (BySoftware = DeskHealth.IsSoftware(card)) throw new NotSupportedException("no graphics card draws here, but " + DeskHealth.Card(card));
             _renderer.Start();
         }
         catch (Exception e) { Fail(e); }

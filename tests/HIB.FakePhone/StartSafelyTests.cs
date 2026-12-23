@@ -58,8 +58,8 @@ public class StartSafelyTests
         var third = Start(); // one more chance
         Assert.True(third is { LastFailed: false, StaysStill: false });
         third.Trying();
-        Assert.True(Start().StaysStill);
-        Assert.True(Start().StaysStill); // twice: it stays that way
+        Assert.Equal(StillReason.LastStart, Start().Why);
+        Assert.Equal(StillReason.Twice, Start().Why); // twice: it stays that way
         Assert.False(Start("2.0.1").StaysStill); // a new H.I.B may do better
 
         var again = Start();
@@ -74,8 +74,17 @@ public class StartSafelyTests
         closed.Left(); // the window closed before the first picture
         Assert.False(Start().StaysStill);
 
-        DeskStart.KeepStill(dir, "2.0.0"); // what Setup's check found
-        Assert.True(Start() is { LastFailed: false, StaysStill: true });
+        // What Setup's check was sure of. Settings say that, and not that a start failed.
+        foreach (var driver in new[] { false, true })
+        {
+            DeskStart.KeepStill(dir, "2.0.0", driver);
+            var kept = Start();
+            Assert.True(kept is { LastFailed: false, StaysStill: true });
+            Assert.StartsWith(driver ? "This PC's graphics stopped when Setup tried it out" : "This PC has no graphics card", kept.Says);
+            Assert.True(Start().StaysStill);
+            kept.TryAgain();
+            Assert.False(Start().StaysStill);
+        }
     }
 
     [Fact]
@@ -84,7 +93,9 @@ public class StartSafelyTests
         Assert.Equal(new(CheckResult.Ok, "ok"), SelfCheck.Read(0, "ok\n"));
         Assert.Equal(new(CheckResult.Still, "Software"), SelfCheck.Read(2, "Software"));
         Assert.Equal(CheckResult.Still, SelfCheck.Read(-1073741819, SelfCheck.PagesDone).Code); // the driver ended it
-        Assert.Equal(CheckResult.Still, SelfCheck.Read(null, SelfCheck.PagesDone).Code);
+        // Not drawn, drawn wrong, too slow: that's no verdict, the real window tries.
+        Assert.Equal(new(CheckResult.Unsure, "3D took too long"), SelfCheck.Read(null, SelfCheck.PagesDone));
+        Assert.Equal(new(CheckResult.Unsure, "3D never drew"), SelfCheck.Read(3, "3D never drew"));
         Assert.Equal(new(CheckResult.Bad, "s.general: boom"), SelfCheck.Read(1, "s.general: boom"));
         Assert.Equal(CheckResult.Bad, SelfCheck.Read(null, "It ended while starting.").Code);
         Assert.Equal(CheckResult.Bad, SelfCheck.Read(-1, null).Code);

@@ -84,6 +84,7 @@
             <StackPanel Grid.Column="1" Spacing="5">
               <TextBlock Text="{Binding DoneTitle}" Classes="headline"/>
               <TextBlock Text="{Binding DoneBody}" Classes="caption" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding DoneNote}" IsVisible="{Binding HasDoneNote}" TextWrapping="Wrap" FontSize="12.5" Margin="0,5,0,0"/>
             </StackPanel>
           </Grid>
         </Border>

@@ -53,14 +53,17 @@ brings it back at once. The names and the bar go around a square of two pixels, 
 with `Make_the_stills`); Skia puts the wallpaper on its screen and the names above it. It can also be chosen: Settings › General › Move the desk in 3D. Everything can still be pressed and dropped on. The app never fails to open because of the desk.
 What leads to it (`DeskHealth.cs`): no OpenGL ES 3, a renderer whose name says software, any OpenGL error after a picture, five pictures in a row over 40 ms (measured for the
 first sixty, then every thirtieth), a second graphics reset within ten minutes (the first one makes the desk again), and a start that ended before its first picture
-(`desk-start.txt`; 3D gets one more chance, then waits for an update or the switch in Settings). Once 3D is given up it isn't tried again until H.I.B starts anew or the user
+(`desk-start.txt`; 3D gets one more chance, then waits for an update or the switch in Settings; the file also keeps
+what Setup was sure of, and Settings say which it was). Once 3D is given up it isn't tried again until H.I.B starts anew or the user
 switches it on, so opening the window never waits twice. The log names the card.
 
 **When something unexpected happens** (`Crash.cs`): it's in `hib.log`, a small plain window says what to do and the app goes on; if it can't, Windows' own box says so and offers to
 start again. **`HIB.exe --check [file]`** builds every page and draws one 3D picture in a window nobody sees, compares it with `Assets/check.png` and ends with 0 "ok", 2 "works, with
-still pictures: why" or 1 and the reason. It opens no port and touches no settings.
+still pictures: why" (the processor draws, or the driver ended the check), 3 "works, but 3D couldn't be tried out: why" (never drew, came out wrong, took too long: a hint, no
+verdict) or 1 and the reason. It opens no port and touches no settings.
 
-**Setup** runs the new file's `--check` before it closes or replaces anything: 1 changes nothing and says why, 2 installs it with the still desk. The old `HIB.exe` stays in
+**Setup** runs the new file's `--check` before it closes or replaces anything: 1 changes nothing and says why, 2 installs it with the still desk, 3 lets the real
+window try (`desk-start.txt` protects that); its last page says so. The old `HIB.exe` stays in
 `before\`, and Start › "Go back to the H.I.B from before" runs its own `--install`. If copying stops halfway the old one goes back. A quiet install leaves the desktop shortcut as
 it is. `publish-release.sh` moves the last release to `dist/older/<version>`.
 

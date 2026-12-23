@@ -67,6 +67,17 @@ public partial class SetupViewModel : ViewModelBase
     [ObservableProperty] public partial string Error { get; set; } = "";
     [ObservableProperty] public partial string DoneTitle { get; set; } = "";
     [ObservableProperty] public partial string DoneBody { get; set; } = "";
+    /// <summary>What else the user should know: 3D that couldn't be tried out, a way back that couldn't be kept.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasDoneNote))] public partial string DoneNote { get; set; } = "";
+    public bool HasDoneNote => DoneNote.Length > 0;
+
+    static string DeskNote(CheckResult? tried) => tried?.Code switch
+    {
+        CheckResult.Still => (tried.Text == SelfCheck.ByDriver ? "This PC's graphics stopped when Setup tried out the 3D desk" : "This PC has no graphics card that can draw the desk in 3D")
+                             + ", so it shows still pictures of your devices. To try 3D anyway: Settings, General, “Move the desk in 3D”.",
+        CheckResult.Unsure => "Setup couldn't try out the 3D desk here. H.I.B tries it when it opens, and shows still pictures if it doesn't work.",
+        _ => "",
+    };
 
     public bool IsReady => Phase == SetupPhase.Ready;
     public bool IsWorking => Phase == SetupPhase.Working;
@@ -158,6 +169,7 @@ public partial class SetupViewModel : ViewModelBase
             else
             {
                 _installedExe = await Task.Run(() => _installer.Install(_source, desktop, progress));
+                DoneNote = DeskNote(_installer.Tried);
                 Progress = 100;
                 DoneTitle = _kind == InstallKind.Upgrade ? $"Updated to {Version}" : "Ready in the Start menu";
                 DoneBody = "Search for H.I.B in Start. To remove it later, use Settings › Apps › H.I.B."

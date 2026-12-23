@@ -419,6 +419,9 @@ public class InstallerTests : IDisposable
     public void Without_3D_it_is_installed_and_starts_with_the_still_desk()
     {
         var (i, _, paths, setup) = Installed();
+        i.TryOut = _ => new(CheckResult.Unsure, "3D never drew");
+        i.Install(setup, desktopShortcut: null);
+        Assert.False(new DeskStart(paths.DataDirs[0], InstallLayout.AppVersion).StaysStill); // the real window tries it
         i.TryOut = _ => new(CheckResult.Still, "no graphics card draws here");
         i.Install(setup, desktopShortcut: null);
         Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));

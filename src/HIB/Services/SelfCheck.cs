@@ -25,13 +25,16 @@ namespace HIB.Services;
 
 public sealed record CheckResult(int Code, string Text)
 {
-    /// <summary>Everything works / it must not be installed / everything but 3D: the desk shows still pictures here.</summary>
-    public const int Ok = 0, Bad = 1, Still = 2;
+    /// <summary>
+    /// Everything works / it must not be installed / everything but 3D, for sure: the desk shows still pictures here / something couldn't be
+    /// tried out. The last is a hint, not a verdict: a window nobody sees isn't always drawn, so the real one tries.
+    /// </summary>
+    public const int Ok = 0, Bad = 1, Still = 2, Unsure = 3;
 }
 
 public sealed class SelfCheck(string? file)
 {
-    public const string Flag = "--check", PagesDone = "The pages are fine.";
+    public const string Flag = "--check", PagesDone = "The pages are fine.", ByDriver = "3D ended the check";
     public static readonly TimeSpan Longest = TimeSpan.FromSeconds(45);
     public const int PictureW = 320, PictureH = 200;
 
@@ -54,11 +57,11 @@ public sealed class SelfCheck(string? file)
     {
         Write("It ended while starting.");
         Listen();
-        AppDomain.CurrentDomain.UnhandledException += (_, _) => Leave(new(CheckResult.Bad, _wrong ?? _at));
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => Leave(_pages && _wrong is null ? new(CheckResult.Unsure, "3D stopped with an error") : new(CheckResult.Bad, _wrong ?? _at));
         new Thread(() =>
         {
             Thread.Sleep(Longest);
-            Leave(_pages ? new(CheckResult.Still, "3D took too long") : new(CheckResult.Bad, "It took too long at: " + _at));
+            Leave(_pages ? new(CheckResult.Unsure, "3D took too long") : new(CheckResult.Bad, "It took too long at: " + _at));
         }) { IsBackground = true }.Start();
     }
 
@@ -85,8 +88,11 @@ public sealed class SelfCheck(string? file)
     {
         (CheckResult.Ok, "ok") => new(CheckResult.Ok, "ok"),
         (CheckResult.Still, { Length: > 0 } why) => new(CheckResult.Still, why),
-        // The graphics driver ended it while it drew: everything before that was fine.
-        (_, PagesDone) => new(CheckResult.Still, "3D ended the check"),
+        (CheckResult.Unsure, { Length: > 0 } why) => new(CheckResult.Unsure, why),
+        // It had to be ended while it drew: everything before that was fine.
+        (null, PagesDone) => new(CheckResult.Unsure, "3D took too long"),
+        // The graphics driver ended it while it drew.
+        (_, PagesDone) => new(CheckResult.Still, ByDriver),
         (null, _) => new(CheckResult.Bad, "It didn't start, or never ended"),
         (_, { Length: > 0 } why) when why != "ok" => new(CheckResult.Bad, why),
         _ => new(CheckResult.Bad, $"It ended with {code}"),
@@ -103,8 +109,7 @@ public sealed class SelfCheck(string? file)
             _pages = true;
             Write(PagesDone);
             _at = "3D";
-            var why = await PictureAsync();
-            return why is null ? new(CheckResult.Ok, "ok") : new(CheckResult.Still, why);
+            return await PictureAsync();
         }
         catch (Exception e) { return new(CheckResult.Bad, $"{_at}: {e.GetType().Name}: {e.Message}"); }
     }
@@ -174,8 +179,8 @@ public sealed class SelfCheck(string? file)
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
     }
 
-    /// <summary>One picture in 3D: null when it came out as it should, else why not.</summary>
-    static async Task<string?> PictureAsync()
+    /// <summary>One picture in 3D. Only a computer without a graphics card is sure to be better off without it.</summary>
+    static async Task<CheckResult> PictureAsync()
     {
         var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var surface = new GlDeskSurface { Probe = (rgba, w, h) => done.TrySetResult(Compare(rgba, Stored())) };
@@ -184,8 +189,11 @@ public sealed class SelfCheck(string? file)
         Hide(window);
         window.Show();
         surface.Show(Frame());
-        try { return await done.Task.WaitAsync(TimeSpan.FromSeconds(12)); }
-        catch (TimeoutException) { return "3D never drew"; }
+        try
+        {
+            return await done.Task.WaitAsync(TimeSpan.FromSeconds(12)) is not { } why ? new(CheckResult.Ok, "ok") : new(surface.BySoftware ? CheckResult.Still : CheckResult.Unsure, why);
+        }
+        catch (TimeoutException) { return new(CheckResult.Unsure, "3D never drew"); }
         finally { window.Close(); }
     }
 
