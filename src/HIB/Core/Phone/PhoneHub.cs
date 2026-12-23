@@ -191,6 +191,7 @@ public sealed class PhoneHub
             Screen = d.Str("screen"),
             Bundle = FlickBundleTag.Parse(d),
             CameraId = d.Str("cameraId"),
+            Land = d.Str("land"),
         };
         FlickStarted?.Invoke(info);
         // link/text have no file transfer: the card has "landed" as soon as we handled it.

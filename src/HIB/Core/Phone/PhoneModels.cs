@@ -151,6 +151,8 @@ public sealed record FlickInfo(string Id, string Kind, string Name, string? Mime
     public string? FromPeer { get; init; }
     /// <summary>Part of a bundle (SPACE.md §14): every item of one throw shares the bundle id and lands as one stack.</summary>
     public FlickBundleTag? Bundle { get; init; }
+    /// <summary>Where the phone wants it (SPACE.md §22.2): "desktop", "clipboard", or null for the usual place.</summary>
+    public string? Land { get; init; }
     /// <summary>A picture taken with the phone's camera for a <c>cameraRequest</c> (SPACE.md §19.1): that request's id.</summary>
     public string? CameraId { get; init; }
 }

@@ -24,6 +24,9 @@ public interface IClipboardBridge
     Task<byte[]?> GetImagePngAsync();
     Task SetTextAsync(string text);
     Task SetImageAsync(byte[] imageBytes);
+    /// <summary>Puts files on the clipboard; false when this clipboard can't.</summary>
+    Task<bool> SetFilesAsync(System.Collections.Generic.IReadOnlyList<string> paths) => Task.FromResult(false);
+    Task ClearAsync() => Task.CompletedTask;
     /// <summary>Cheap change counter (Windows GetClipboardSequenceNumber); null if unsupported.</summary>
     uint? ChangeCount { get; }
 }

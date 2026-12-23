@@ -54,6 +54,8 @@ public sealed class HibCore : IDisposable
     readonly List<string> _log = new();
     readonly object _logGate = new();
 
+    public FlickLanding Landing { get; }
+
     public HibCore(HibCoreOptions? options = null)
     {
         Options = options ?? new HibCoreOptions();
@@ -86,6 +88,11 @@ public sealed class HibCore : IDisposable
         Roam = new HIB.Core.Roam.RoamEngine(space, Link, Options.DataDir, Options.Roam) { Clipboard = () => this.Clipboard };
         Roam.Log += AddLog;
         Roam.AttachFiles(Files); // SPACE.md §9.5.1: a dropped file is saved where it was let go
+        // §22.2, §22.3: a throw can land on the desktop or the clipboard, and be taken back.
+        Landing = new FlickLanding(Link, Hub, Files, () => Clipboard, () => ClipboardBridge);
+        Landing.Log += AddLog;
+        var dropped = Files.DestinationFor;
+        Files.DestinationFor = (id, name) => Landing.DestinationFor(id, name) ?? dropped?.Invoke(id, name);
         FlickPicker = new FlickScreenPicker(Path.Combine(Options.DataDir, "flick-screens.json"));
         Aim = new PointAim(Link);
         Aim.Log += AddLog;

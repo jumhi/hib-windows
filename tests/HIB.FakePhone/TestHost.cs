@@ -63,6 +63,18 @@ public sealed class FakeClipboard : IClipboardBridge
         return Task.CompletedTask;
     }
 
+    public IReadOnlyList<string>? Files;
+
+    public Task<bool> SetFilesAsync(IReadOnlyList<string> paths)
+    {
+        (Files, Text, Image) = (paths, null, null);
+        Sets++;
+        _count++;
+        return Task.FromResult(true);
+    }
+
+    public Task ClearAsync() { (Files, Text, Image) = (null, null, null); _count++; return Task.CompletedTask; }
+
     public uint? ChangeCount => CountChanges ? _count : null;
 }
 

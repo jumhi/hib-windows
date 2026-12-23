@@ -60,6 +60,7 @@ public partial class App : Application
             core.AttachClipboard(new AvaloniaClipboardBridge(() => desktop.MainWindow));
             core.Clipboard!.EntryAdded += ClipboardHistory.Add;
             core.Files.Received += ReceivedFiles.Add;
+            core.Landing.Removed += ReceivedFiles.Remove;
 
             try
             {

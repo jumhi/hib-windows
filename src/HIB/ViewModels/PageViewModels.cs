@@ -155,6 +155,7 @@ public partial class FilesViewModel : ViewModelBase
         _app = app;
         foreach (var f in ReceivedFiles.All) Files.Insert(0, new FileItemViewModel(f));
         ReceivedFiles.Added += f => Ui.Post(() => { Files.Insert(0, new FileItemViewModel(f)); OnPropertyChanged(nameof(IsEmpty)); });
+        ReceivedFiles.Removed += p => Ui.Post(() => { for (var i = Files.Count - 1; i >= 0; i--) if (Files[i].Path == p) Files.RemoveAt(i); OnPropertyChanged(nameof(IsEmpty)); });
         app.Core.Files.Progress += p => Ui.Post(() => OnProgress(p));
         app.Core.Ecosystem.Changed += () => Ui.Post(RefreshTargets);
         app.Core.Link.ConnectionChanged += (_, _) => Ui.Post(RefreshTargets);
@@ -237,6 +238,9 @@ public static class ReceivedFiles
     static readonly System.Collections.Generic.List<ReceivedFile> _all = new();
     public static event Action<ReceivedFile>? Added;
     public static ReceivedFile[] All { get { lock (_all) return _all.ToArray(); } }
+    public static event Action<string>? Removed;
+    /// <summary>The phone took it back.</summary>
+    public static void Remove(string path) { lock (_all) if (_all.RemoveAll(f => f.Path == path) == 0) return; Removed?.Invoke(path); }
     public static void Add(ReceivedFile f) { lock (_all) _all.Add(f); Added?.Invoke(f); }
 }
 

@@ -3,6 +3,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
@@ -90,6 +92,18 @@ public sealed class AvaloniaClipboardBridge : IClipboardBridge
         var bmp = ImageUtil.FromBytes(imageBytes) ?? throw new InvalidOperationException("Not an image");
         await cb.SetBitmapAsync(bmp);
     });
+
+    public Task<bool> SetFilesAsync(System.Collections.Generic.IReadOnlyList<string> paths) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (_topLevel()?.StorageProvider is not { } storage) return false;
+        var data = new DataTransfer();
+        foreach (var p in paths) if (await storage.TryGetFileFromPathAsync(new Uri(p)) is { } f) data.Add(DataTransferItem.CreateFile(f));
+        if (data.Items.Count == 0) return false;
+        await RequireClipboard().SetDataAsync(data);
+        return true;
+    });
+
+    public Task ClearAsync() => Dispatcher.UIThread.InvokeAsync(async () => await RequireClipboard().ClearAsync());
 }
 
 /// <summary>Global cursor position (physical pixels) — Windows only; null elsewhere.</summary>

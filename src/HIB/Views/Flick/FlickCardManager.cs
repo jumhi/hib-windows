@@ -61,6 +61,8 @@ public sealed partial class FlickCardManager
         core.Files.Progress += p => Dispatcher.UIThread.Post(() => OnProgress(p));
         core.Files.Received += f => Dispatcher.UIThread.Post(() => OnReceived(f));
         core.Files.Failed += (id, reason) => Dispatcher.UIThread.Post(() => OnFailed(id, reason));
+        // §22.3: the phone took these back.
+        core.Landing.TakenBack += ids => Dispatcher.UIThread.Post(() => OnTakenBack(ids));
         // SPACE.md §9.5.1: a drop saved on the Desktop or in a folder needs no card — it goes (toward where the file is).
         core.Roam.DropPlaced += ids => Dispatcher.UIThread.Post(() => OnDropPlaced(ids));
     }
@@ -409,6 +411,19 @@ public sealed partial class FlickCardManager
     }
 
     // ---------------- dismissal ----------------
+
+    void OnTakenBack(System.Collections.Generic.IReadOnlyList<string> ids)
+    {
+        foreach (var id in ids)
+        {
+            if (_cards.ContainsKey(id)) { Dismiss(id); continue; }
+            _finished.Add(id); // its card may only be on its way
+            if (_stacks.Values.FirstOrDefault(s => s.Bundle.IndexOf(id) >= 0) is not { } stack) continue;
+            stack.Bundle.Items[stack.Bundle.IndexOf(id)]!.Taken = true;
+            if (stack.Bundle.Present.Count == 0 && !stack.Bundle.IsBusy) DismissBundle(stack.Bundle.Id);
+            else { CloseFan(stack); stack.View.Refresh(); }
+        }
+    }
 
     public void Dismiss(string id, bool animated = true)
     {
