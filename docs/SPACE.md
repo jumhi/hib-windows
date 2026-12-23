@@ -1449,7 +1449,7 @@ side keep working as they are.
   - Held still beside every device, or pulled down: nothing is sent.
   - Straight up means the screen pointed at only when pointing is set up. "In use", "last used" and "main" no longer decide a throw by hand;
     they still do where there is no direction: the tiles, the widgets, the camera.
-- Point setup no longer starts by itself. It is under Settings, Flick, Pointing.
+- Point setup no longer starts by itself. It is under Settings, Flick and files, Pointing.
 - *Find* on a device's page (`findRingMac`, `findLocateMac`) goes to that computer, whichever link it is on.
 
 ### 22.5 Documents and text from the camera
