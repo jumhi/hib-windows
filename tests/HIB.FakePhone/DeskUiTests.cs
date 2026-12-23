@@ -135,6 +135,8 @@ sealed class DeskHarness : IAsyncDisposable
         var main = new MainViewModel(controller);
         window.DataContext = main;
         window.Show();
+        // What this computer itself is set to, and what is in front on it, isn't the test's (a server may have Windows' animation effects off).
+        foreach (var d in window.GetVisualDescendants().OfType<DeskView>()) (d.WantsCalm, d.FullScreen) = (() => false, () => null);
         var h = new DeskHarness { Host = host, Window = window, Controller = controller, Main = main, Features = f };
         if (phone) await h.PhoneAsync(others);
         if (others)

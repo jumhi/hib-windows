@@ -304,7 +304,7 @@ public partial class PairViewModel : ViewModelBase
     {
         var link = _app.Core.Link;
         IsConnected = link.IsConnected;
-        ConnectionStatus = link.IsConnected && link.Device is { } d ? $"Connected to {d.Name}" : "Open H.I.B on your phone and scan this code";
+        ConnectionStatus = link.IsConnected && link.Device is { } d ? $"Connected to {d.Name}" : "";
         OnPropertyChanged(nameof(ServerText));
         OnPropertyChanged(nameof(IsReady));
     }

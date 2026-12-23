@@ -332,6 +332,7 @@ public class DeskLogicTests
     {
         await using var h = await DeskHarness.StartAsync(moving: true);
         var desk = h.Desk;
+        Assert.IsType<PaintedSurface>(desk.Surface);
         var now = DateTime.UtcNow;
         desk.Clock = () => now;
         h.Window.Activate();

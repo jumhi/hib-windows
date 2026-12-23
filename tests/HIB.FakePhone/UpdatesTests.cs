@@ -181,7 +181,7 @@ public sealed class UpdatesTests : IDisposable
     [AvaloniaFact]
     public async Task One_line_in_Settings_and_one_on_the_desk()
     {
-        await using var h = await DeskHarness.StartAsync(phone: false, others: false, features: false);
+        await using var h = await DeskHarness.StartAsync(phone: false, others: false, features: false, moving: true); // a desk that can't draw has news of its own
         var (u, _, _, opened) = Make();
         (h.Controller.Updates.Current, h.Controller.Updates.Open) = (new(9, 0, 0), _ => Assert.Fail("opened"));
         PressRow Row() => h.Main.Catalog.Rows(AreaId.General).SelectMany(g => g.Rows).OfType<PressRow>().Single(r => r.Id == "update");
