@@ -109,7 +109,8 @@ public class SpaceTests
             Desk("Office PC", "windows", true, 7000)));
 
         var space = host.Core.Space;
-        Assert.True(await Eventually.TrueAsync(() => space.Devices.Count == 3));
+        // The list is there a moment before the addresses in it are kept.
+        Assert.True(await Eventually.TrueAsync(() => space.Devices.Count == 3 && host.Core.SpaceEngine.KnownPeers.Any(k => k.Id == "Haitham’s MacBook")));
         var devices = space.Devices;
         Assert.Equal(new[] { "phone", "Haitham’s MacBook", "Studio PC" }, devices.Select(d => d.Id).ToArray());
 
