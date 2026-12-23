@@ -18,7 +18,8 @@ TOOLS="${HIB_TOOLS_DIR:-$ROOT/tools/win-x64}"
 OUT="${HIB_OUT_DIR:-$ROOT/out}"
 DIST="${HIB_DIST_DIR:-$ROOT/dist}"
 PUBLISH=(publish "$ROOT/src/HIB/HIB.csproj" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
-         "-p:HibToolsDir=$TOOLS" --nologo -v:q)
+         "-p:HibToolsDir=$TOOLS" "-p:PathMap=$ROOT=/_" -p:DebugType=none -p:DebugSymbols=false --nologo -v:q)
+# PathMap, DebugType: no folder names of this Mac in the files (the .pdb files were never part of a release).
 
 if [[ ! -f "$TOOLS/adb.exe" || ! -f "$TOOLS/scrcpy.exe" ]]; then
   echo "error: adb.exe/scrcpy.exe not found in $TOOLS (unzip scrcpy-win64-v5.0.1.zip there or set HIB_TOOLS_DIR)" >&2
@@ -63,6 +64,11 @@ if grep -q "HIB.Tools.zip" "$OUT/win-x64/HIB.exe"; then
   exit 1
 fi
 grep -q "HIB.Tools.zip" "$DIST/H.I.B-Setup.exe" || { echo "error: H.I.B-Setup.exe has no tools zip" >&2; exit 1; }
+
+if grep -aqF "$ROOT" "$OUT/win-x64/HIB.exe" "$DIST/H.I.B-Setup.exe"; then
+  echo "error: the files name this Mac's folders" >&2
+  exit 1
+fi
 
 echo "$VERSION" > "$DIST/VERSION.txt"
 (cd "$DIST" && shasum -a 256 HIB-Windows.zip H.I.B-Setup.exe > SHA256SUMS.txt)

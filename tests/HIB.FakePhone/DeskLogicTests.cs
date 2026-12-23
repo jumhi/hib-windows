@@ -36,8 +36,8 @@ public class DeskLogicTests
     [Fact]
     public void A_device_is_found_by_address_or_name_and_never_mistaken_for_another()
     {
-        var net = new[] { M("macOS", "haithams-macbook", "100.64.0.2"), M("windows", "office-pc", "100.64.0.3"), M("android", "sm-s948b", "100.64.0.4") };
-        Assert.Equal("haithams-macbook", Anywhere.Find("MacBook Pro", "x", "mac", ["100.64.0.2"], "", net)?.Name);
+        var net = new[] { M("macOS", "sams-macbook", "100.64.0.2"), M("windows", "office-pc", "100.64.0.3"), M("android", "sm-s948b", "100.64.0.4") };
+        Assert.Equal("sams-macbook", Anywhere.Find("MacBook Pro", "x", "mac", ["100.64.0.2"], "", net)?.Name);
         Assert.Equal("office-pc", Anywhere.Find("Office PC", "x", "windows", [], "", net)?.Name);
         Assert.Null(Anywhere.Find("Other Mac", "x", "mac", [], "", net));
         Assert.Null(Anywhere.Find("Office PC", "x", "mac", [], "", net)); // the same name on another system isn't it
