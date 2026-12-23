@@ -72,9 +72,9 @@ sealed class DeskHarness : IAsyncDisposable
         return d.ToArray();
     }
 
-    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1)
+    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false)
     {
-        DeskSurfaces.Override = OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
+        DeskSurfaces.Override = flat ? () => new StillDesk() : OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
         var root = Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Path.Combine(root, "data"));
         var looks = new Dictionary<string, object>
@@ -221,6 +221,33 @@ public class DeskUiTests
             h.Main.Navigate("desk");
             h.Go(place);
             h.Shot(name);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Without_3d_the_same_devices_are_still_pictures()
+    {
+        await using var h = await DeskHarness.StartAsync(flat: true);
+        Assert.IsType<StillDesk>(h.Desk.Surface);
+        h.Shot("flat-desk");
+        foreach (var at in new[] { "phone", "self", DeskHarness.Mac })
+        {
+            h.Go("device:" + at);
+            Assert.Equal(1, h.Desk.Scene.Seen(at));
+            h.Shot("flat-" + at.Split(' ')[0].ToLowerInvariant());
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(900, 600, 1), InlineData(1100, 720, 1), InlineData(2560, 1080, 1), InlineData(5120, 1440, 1), InlineData(960, 640, 2)]
+    public async Task Every_size_of_window(int w, int height, double scale)
+    {
+        await using var h = await DeskHarness.StartAsync(new Size(w, height), scale: scale);
+        foreach (var (place, name) in new[] { ("desk", "desk"), ("device:phone", "phone"), ("device:" + DeskHarness.Mac, "mac"), ("device:self", "pc"), ("s.phone", "settings"), ("notifications", "notifications"), ("files", "files"), ("pair", "pair") })
+        {
+            h.Main.Navigate("desk");
+            h.Go(place);
+            h.Shot($"{w}-{name}");
         }
     }
 }

@@ -2,6 +2,7 @@
 // computer whose graphics can't draw the desk, for the switch in Settings, and while a game has the screen.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -16,7 +17,7 @@ public sealed class StillDesk : Control, IDeskSurface
 {
     /// <summary>How much more than the body a picture shows, on each side and at the top, in the body's own units.</summary>
     public const float Rim = 0.35f;
-    static readonly Dictionary<string, Bitmap?> Bodies = new();
+    static readonly Dictionary<string, Still?> Bodies = new();
     readonly Dictionary<DeskPicture, WriteableBitmap> _screens = new(ReferenceEqualityComparer.Instance);
     DeskFrame? _frame;
 
@@ -32,10 +33,25 @@ public sealed class StillDesk : Control, IDeskSurface
         return shape > 2.8f ? "monitor-superwide" : shape > 2 ? "monitor-wide" : shape < 1 ? "monitor-tall" : "monitor";
     }
 
-    static Bitmap? Body(string name)
+    /// <summary>One still picture, and where in it the glass is (left, bottom, right, top), in the body's own units.</summary>
+    sealed record Still(Bitmap Picture, float Half, float Tall, float[] Glass);
+    static Dictionary<string, float[]>? _sizes;
+
+    static Still? Body(string name)
     {
         if (Bodies.TryGetValue(name, out var had)) return had;
-        try { using var s = AssetLoader.Open(new Uri($"avares://HIB/Assets/still/{name}.png")); return Bodies[name] = new Bitmap(s); }
+        try
+        {
+            if (_sizes is null)
+            {
+                using var r = new System.IO.StreamReader(AssetLoader.Open(new Uri("avares://HIB/Assets/still/sizes.txt")));
+                _sizes = r.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' '))
+                    .ToDictionary(l => l[0], l => l.Skip(1).Select(n => float.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+            }
+            using var s = AssetLoader.Open(new Uri($"avares://HIB/Assets/still/{name}.webp"));
+            var at = _sizes[name];
+            return Bodies[name] = new Still(new Bitmap(s), at[0], at[1], at[2..]);
+        }
         catch { return Bodies[name] = null; }
     }
 
@@ -62,9 +78,13 @@ public sealed class StillDesk : Control, IDeskSurface
         if (_frame is not { } frame) return;
         foreach (var p in frame.Pools)
         {
-            if (p.Dark > 0) continue;
             var m = frame.Camera.Spot(new V3(p.X, 0, p.Z), size);
             var k = frame.Camera.ScaleAt(new V3(p.X, 0, p.Z), size);
+            if (p.Dark > 0)
+            {
+                c.DrawEllipse(new RadialGradientBrush { GradientStops = { new(Color.FromArgb((byte)(200 * p.Dark), 4, 6, 18), 0), new(Color.FromArgb(0, 4, 6, 18), 1) } }, null, m, p.Rx * k * 0.75, p.Rz * k * 0.22);
+                continue;
+            }
             var color = Color.FromRgb((byte)Math.Min(255, p.Tint.X * 330), (byte)Math.Min(255, p.Tint.Y * 330), (byte)Math.Min(255, p.Tint.Z * 330));
             var brush = new RadialGradientBrush { GradientStops = { new(Color.FromArgb(150, color.R, color.G, color.B), 0), new(Color.FromArgb(0, color.R, color.G, color.B), 1) } };
             c.DrawEllipse(brush, null, m, p.Rx * k * 0.8, p.Rz * k * 0.24);
@@ -72,14 +92,17 @@ public sealed class StillDesk : Control, IDeskSurface
         foreach (var b in frame.Bodies)
         {
             if (b.Alpha < 0.02) continue;
-            Point At(float x, float y) => frame.Camera.Spot(M4.Apply(b.Place, new V3(x, y, 0)), size);
-            Point feet = At(0, 0), top = At(0, b.Body.Tall);
-            var u = Math.Abs(feet.Y - top.Y) / b.Body.Tall; // how long one of its units is here
-            Rect R(double left, double bottom, double right, double up) => new(feet.X + left * u, feet.Y - up * u, (right - left) * u, (up - bottom) * u);
+            Point At(float y) => frame.Camera.Spot(M4.Apply(b.Place, new V3(0, y, 0)), size);
+            Point feet = At(0), top = At(b.Body.Tall);
+            if (Body(NameFor(b.Body)) is not { } still) continue;
+            // A monitor of another size is the same picture, stretched.
+            double v = Math.Abs(feet.Y - top.Y) / still.Tall, u = Math.Abs(feet.Y - top.Y) / b.Body.Tall * b.Body.Half / still.Half;
+            Rect R(double left, double bottom, double right, double up) => new(feet.X + left * u, feet.Y - up * v, (right - left) * u, (up - bottom) * v);
             using var _ = c.PushOpacity(b.Alpha * (b.Light > 0.2 ? 1 : 0.62));
-            if (b.Body.HasGlass && GlassOf(b.Body) is { } g)
+            if (b.Body.HasGlass)
             {
-                var glass = R(g[0] - g[2], g[1] - g[3], g[0] + g[2], g[1] + g[3]);
+                var g = still.Glass;
+                var glass = R(g[0], g[1], g[2], g[3]);
                 var round = b.Body.IsSlab ? glass.Width * 0.09 : 2;
                 if (b.Picture is { } pic && b.Light > 0.2)
                 {
@@ -89,7 +112,7 @@ public sealed class StillDesk : Control, IDeskSurface
                 }
                 else c.DrawRectangle(b.Light > 0.2 ? Down(("#2F6BE6", 0), ("#16306E", 1)) : new SolidColorBrush(Color.Parse("#0B1020")), null, new RoundedRect(glass, round));
             }
-            if (Body(NameFor(b.Body)) is { } body) c.DrawImage(body, R(-b.Body.Half - Rim, -Rim, b.Body.Half + Rim, b.Body.Tall + Rim));
+            c.DrawImage(still.Picture, R(-still.Half - Rim, -Rim, still.Half + Rim, still.Tall + Rim));
         }
     }
 
@@ -102,17 +125,5 @@ public sealed class StillDesk : Control, IDeskSurface
         using var m = new System.IO.MemoryStream();
         s.CopyTo(m);
         return Models[name] = BodyModel.Read(m.ToArray());
-    }
-
-    static float[]? GlassOf(DeskBody b)
-    {
-        try
-        {
-            var m = ModelOf(b.Model);
-            var g = b.Fit(m).Glass;
-            // A laptop's glass is told from its hinge.
-            return b.IsLaptop ? [0, 0.12f + g[1], g[2], g[3]] : g;
-        }
-        catch { return null; }
     }
 }

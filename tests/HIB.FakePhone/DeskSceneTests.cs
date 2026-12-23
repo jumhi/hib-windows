@@ -152,4 +152,53 @@ public class DeskSceneTests
         for (var i = 0; i < 20; i++) spun.Step(0.016);
         Shot(spun, "desk-spun");
     }
+
+    /// <summary>
+    /// Makes the still pictures for computers that can't draw the desk: HIB_STILLS=src/HIB/Assets/still dotnet test --filter Make_the_stills.
+    /// The glass is left open; sizes.txt says where it is.
+    /// </summary>
+    [AvaloniaFact]
+    public void Make_the_stills()
+    {
+        if (Environment.GetEnvironmentVariable("HIB_STILLS") is not { } dir || !OperatingSystem.IsMacOS()) return;
+        using var painter = new MacPainter();
+        var white = DeskPicture.Make(64, 64, (c, _) => c.Clear(SKColors.White));
+        var black = DeskPicture.Make(64, 64, (c, _) => c.Clear(SKColors.Black));
+        var sizes = new List<string>();
+        var bodies = DeskBody.Models.Where(m => m != "monitor").Select(m => new DeskBody(m, m is "laptop" ? DeskBody.Grey : m is "tower" ? DeskBody.Black : DeskBody.Silver, DeskBody.Silver))
+            .Concat([DeskBody.Monitor(null), DeskBody.Monitor(new("", 3440, 1440, 800, 335, false, false)) with { Round = 0 }, DeskBody.Monitor(G9) with { Round = 0 }, DeskBody.Monitor(new("", 1080, 1920, 296, 527, false, false))]);
+        foreach (var b in bodies)
+        {
+            var name = HIB.Views.Desk.StillDesk.NameFor(b);
+            const float rim = HIB.Views.Desk.StillDesk.Rim, up = 9 * MathF.PI / 180;
+            float wide = 2 * (b.Half + rim), high = b.Tall + 2 * rim, k = MathF.Min(1100 / wide, 700 / high);
+            int w = (int)(wide * k), h = (int)(high * k);
+            // From far away through a long lens: nothing is pulled out of shape, and feet to top is as high as the picture says.
+            var at = new V3(0, b.Tall / 2, 0);
+            const float far = 60;
+            var fov = 2 * MathF.Atan(high * MathF.Cos(up) / 2 / far) * 180 / MathF.PI;
+            // (Drawn small and near: the light in the room doesn't reach that far.)
+            const float near = 14 / far;
+            var place = M4.Scale(near, near, near);
+            var cam = new DeskCamera((at + new V3(0, MathF.Sin(up), MathF.Cos(up)) * far) * near, at * near, fov);
+            using var lit = painter.Draw(new DeskFrame(cam, [new BodyDraw(b, place, 1, 1, 0.4f, b.HasGlass ? white : null, 1)], [], [], []) { Bare = true, Pictures = [white] }, w, h);
+            using var dark = painter.Draw(new DeskFrame(cam, [new BodyDraw(b, place, 1, 1, 0.4f, b.HasGlass ? black : null, 1)], [], [], []) { Bare = true, Pictures = [black] }, w, h);
+            // What is much lighter with a white picture than with a black one is glass.
+            int l = w, t = h, r = 0, d = 0;
+            float px = w / wide;
+            for (var y = 0; y < h; y++)
+                for (var x = 0; x < w; x++)
+                {
+                    SKColor on = lit.GetPixel(x, y), off = dark.GetPixel(x, y);
+                    if (!b.HasGlass || on.Alpha < 250 || on.Green - off.Green < 90) continue;
+                    (l, t, r, d) = (Math.Min(l, x), Math.Min(t, y), Math.Max(r, x), Math.Max(d, y));
+                    lit.SetPixel(x, y, SKColors.Transparent);
+                }
+            Directory.CreateDirectory(dir);
+            using (var data = lit.Encode(SKEncodedImageFormat.Webp, 88)) File.WriteAllBytes(Path.Combine(dir, name + ".webp"), data.ToArray());
+            string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            sizes.Add($"{name} {N(b.Half)} {N(b.Tall)} {N((l - w / 2.0) / px)} {N((h - d - 1) / px - rim)} {N((r + 1 - w / 2.0) / px)} {N((h - t) / px - rim)}");
+        }
+        File.WriteAllText(Path.Combine(dir, "sizes.txt"), string.Join("\n", sizes) + "\n");
+    }
 }

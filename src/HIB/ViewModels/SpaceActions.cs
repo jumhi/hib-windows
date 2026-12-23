@@ -43,10 +43,12 @@ public static class SpaceActions
             Body = AppController.FormatSize(files.Sum(f => new FileInfo(f).Length)) + (device.RouteText is { Length: > 0 } r ? " · " + r : ""),
             Icon = ImageUtil.AppIcon(),
         });
+        var arrived = app.SendsOnDesk(device.Id, what);
         IReadOnlyList<HIB.Core.Phone.SendResult> results;
         try { results = await app.Core.Space.SendFilesAsync(device.Id, files); }
         catch (Exception ex) { results = files.Select(f => new HIB.Core.Phone.SendResult("", Path.GetFileName(f), false, ex.Message)).ToList(); }
         var ok = results.Count(r => r.Ok);
+        arrived(ok);
         var failed = results.FirstOrDefault(r => !r.Ok);
         Ui.Post(() =>
         {

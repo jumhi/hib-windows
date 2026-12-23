@@ -163,11 +163,13 @@ public sealed class SpaceUiHost : IDisposable
             },
             Icon = ImageUtil.AppIcon(),
         });
+        var arrived = _app.SendsOnDesk(deviceId, label);
         IReadOnlyList<HIB.Core.Phone.SendResult> results;
         try { results = await Task.Run(() => space.SendFilesAsync(deviceId, paths)); }
         catch (Exception ex) { results = new[] { new HIB.Core.Phone.SendResult("", label, false, ex.Message) }; }
         _app.Toasts.Close(key);
         var ok = results.Count(r => r.Ok);
+        arrived(ok);
         var failed = results.Where(r => !r.Ok).ToList();
         if (failed.Count == 0)
         {
