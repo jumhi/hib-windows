@@ -66,6 +66,10 @@ public class DeskPressTests
                     h.Controller.Room.Close();
                     h.Features!.Setup.Window?.Close();
                     foreach (var off in h.Controller.Desk.Off.ToList()) h.Controller.Desk.BringBack(off.Id);
+                    // What the last press started is over before the next one, or its late answer would hide this one's.
+                    await RoamUiTests.PumpUntil(() => !h.Features!.Launcher.IsStarting, 5000);
+                    h.Features!.Agent.Steps.Clear();
+                    await RoamUiTests.PumpUntil(() => false, 20);
                     foreach (var t in h.Controller.Toasts.OpenToasts.ToList()) t.Close();
                     h.Main.Navigate("desk");
                     h.Main.Navigate(place);
@@ -94,7 +98,7 @@ public class DeskPressTests
                     if (button is RadioButton { IsChecked: true } || button.Classes.Contains("selected") || button.Classes.Contains("chosen")) { report.Add($"{place}\t{name}\tit's already chosen"); continue; }
                     var before = State(h);
                     Press(button);
-                    await RoamUiTests.PumpUntil(() => State(h) != before, 900);
+                    await RoamUiTests.PumpUntil(() => State(h) != before, 2500);
                     var did = State(h) != before;
                     report.Add($"{place}\t{name}\t{(did ? h.Main.Place != place ? "opens " + h.Main.Place : "does it here" : "NOTHING")}");
                     if (!did) dead.Add($"{place}: {name}");

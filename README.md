@@ -45,7 +45,7 @@ If a new version doesn't suit you: **Start › Go back to the H.I.B from before*
   as one stack that fans out when you press it. Throw files back to the phone or to your other computers
 - Send files and text between the phone and every computer
 - **One mouse and keyboard for your computers:** push the mouse over the edge towards the other computer and go on
-  there, typing included. Drag files across too. Games keep the mouse, and Ctrl+Alt+Win+L or Scroll Lock keeps it on one computer
+  there, typing included. Drag files across too. Games keep the mouse, and Ctrl+Alt+Shift+L or Scroll Lock keeps it on one computer
 - **Arrange screens:** put your computers where they really stand, and the mouse goes the same way
 - **Point to act:** point the phone at a computer, and its buttons, its remote control and its music are on the phone
 - **This PC on your phone:** see its screen live, use the phone as a touchpad, and the keyboard comes up when you tap

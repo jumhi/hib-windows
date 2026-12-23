@@ -21,9 +21,17 @@ public static class DeskLayout
 {
     public const double Top = 66, Edge = 18;
 
+    /// <summary>
+    /// How much larger everything that's written and pressed is than usual: in a window that is both tall and very wide the desk grows, and
+    /// tiny words would stand beside it. Up to 1050 high or 2000 wide nothing changes; his G9 (5120×1440) gets 1.3. In steps, so
+    /// words don't shimmer while the window is pulled larger.
+    /// </summary>
+    public static double Zoom(Size win) => Math.Floor(Math.Clamp(Math.Min(win.Height / 1050, win.Width / 2000), 1, 1.6) * 20 + 0.001) / 20;
+
     /// <summary>How much of a very wide window a device and its page use: as much as its height can fill.</summary>
     static double Wide(Size win) => Math.Min(win.Width, Math.Max(1900, win.Height * 2.1));
 
+    /// <summary>Where the page is, in the page's own measure (the window's divided by <see cref="Zoom"/>).</summary>
     public static Rect Page(Size win, Stand stand, bool settings)
     {
         double h = Math.Min(win.Height - Top - Edge, 1080), y = Top + (win.Height - Top - Edge - h) / 2;
@@ -38,6 +46,13 @@ public static class DeskLayout
 
     /// <summary>What the devices may use. <paramref name="foot"/>: how much at the bottom is taken by the ask bar and what's above it.</summary>
     public static Rect Room(Size win, Stand stand, double foot)
+    {
+        var z = Zoom(win);
+        var r = Plain(win / z, stand, foot / z);
+        return new(r.X * z, r.Y * z, r.Width * z, r.Height * z);
+    }
+
+    static Rect Plain(Size win, Stand stand, double foot)
     {
         if (stand != Stand.Beside) return new(36, Top + 62, Math.Max(60, win.Width - 72), Math.Max(60, win.Height - Top - 62 - foot));
         var page = Page(win, stand, false);
@@ -54,6 +69,7 @@ public sealed partial class DeskView : Panel
     readonly DeskScene _scene = new();
     readonly Canvas _names = new();
     readonly Dictionary<string, Control> _labels = new();
+    Avalonia.Media.ScaleTransform _larger = new(1, 1);
     readonly DispatcherTimer _slow, _game;
     Control? _surface;
     MainViewModel? _main;
@@ -318,6 +334,12 @@ public sealed partial class DeskView : Panel
     {
         if (_main is null || Bounds.Width < 10) return;
         var stand = _main.Stand;
+        var z = DeskLayout.Zoom(Bounds.Size);
+        if (_larger.ScaleX != z)
+        {
+            _larger = new(z, z);
+            foreach (var c in _labels.Values) { ((LayoutTransformControl)c).LayoutTransform = _larger; c.Measure(Size.Infinity); }
+        }
         var room = DeskLayout.Room(Bounds.Size, stand, _foot);
         _scene.Room(Bounds.Size, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room);
         _scene.Go(stand == Stand.Beside ? _main.AtDevice : null, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room,
@@ -343,7 +365,7 @@ public sealed partial class DeskView : Panel
         foreach (var l in want)
         {
             if (_labels.TryGetValue(l.Thing, out var had)) { had.DataContext = l; continue; }
-            var c = new DeskLabelView { DataContext = l };
+            var c = new LayoutTransformControl { Child = new DeskLabelView(), DataContext = l, LayoutTransform = _larger };
             c.SizeChanged += (_, _) => { _dirty = true; Wake(); };
             c.GotFocus += (_, _) => { _scene.Hover(l.Thing); Wake(); };
             c.LostFocus += (_, _) => { _scene.Hover(null); Wake(); };
@@ -373,7 +395,7 @@ public sealed partial class DeskView : Panel
             var p = _scene.Above(thing);
             at.Add((c, p.X - c.DesiredSize.Width / 2, p.Y - c.DesiredSize.Height - 8, c.DesiredSize.Width, c.DesiredSize.Height));
         }
-        foreach (var (c, x, y) in Spread(at.Select(a => (a.C, new Rect(a.X, a.Y, a.W, a.H))).ToList(), new Rect(8, DeskLayout.Top - 6, Bounds.Width - 16, Bounds.Height)))
+        foreach (var (c, x, y) in Spread(at.Select(a => (a.C, new Rect(a.X, a.Y, a.W, a.H))).ToList(), new Rect(8, (DeskLayout.Top - 6) * _larger.ScaleX, Bounds.Width - 16, Bounds.Height)))
         {
             Canvas.SetLeft(c, Math.Round(x));
             Canvas.SetTop(c, Math.Round(y));
@@ -472,7 +494,7 @@ public sealed partial class DeskView : Panel
         if (row.Count == 0) return false;
         var at = row.FindIndex(c => c.IsKeyboardFocusWithin);
         var next = row[at < 0 ? 0 : (at + way + row.Count) % row.Count];
-        return (next as DeskLabelView)?.Take() ?? false;
+        return ((next as LayoutTransformControl)?.Child as DeskLabelView)?.Take() ?? false;
     }
 
     // ---------------- files dropped ----------------

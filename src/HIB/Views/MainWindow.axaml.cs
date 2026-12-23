@@ -102,15 +102,19 @@ public partial class MainWindow : Window
     void Arrange()
     {
         if (DataContext is not MainViewModel main || ClientSize.Width < 10) return;
-        var size = ClientSize;
+        var z = DeskLayout.Zoom(ClientSize);
+        if ((Larger.LayoutTransform as Avalonia.Media.ScaleTransform)?.ScaleX != z) Larger.LayoutTransform = z == 1 ? null : new Avalonia.Media.ScaleTransform(z, z);
+        TitleStrip.Height = DeskLayout.Top * z;
+        var size = ClientSize / z;
         Classes.Set("narrow", size.Width < 1120);
         var r = DeskLayout.Page(size, main.Stand, main.IsSettings);
         (PageRoom.Width, PageRoom.Height, PageRoom.Margin) = (r.Width, r.Height, new Thickness(r.X, r.Y, 0, 0));
         // A page ends where its content ends, at the height of the device. Settings stays the same size from page to page.
         Page.Height = main.IsSettings ? r.Height : double.NaN;
         Page.MinHeight = main.IsWide ? Math.Min(r.Height, 440) : 0;
-        Desk.Foot = Foot.Bounds.Height > 10 ? Foot.Bounds.Height + 34 : 96;
-        NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? Desk.Foot - 4 : 24);
+        var foot = Foot.Bounds.Height > 10 ? Foot.Bounds.Height + 34 : 96;
+        Desk.Foot = foot * z;
+        NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? foot - 4 : 24);
     }
 
     void Keys(object? sender, KeyEventArgs e)

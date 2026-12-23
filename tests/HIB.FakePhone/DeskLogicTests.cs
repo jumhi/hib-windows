@@ -212,6 +212,11 @@ public class DeskLogicTests
         Assert.True(a.Tried);
     }
 
+    [Theory]
+    [InlineData(820, 540, 1), InlineData(1440, 900, 1), InlineData(1920, 1040, 1), InlineData(2560, 1080, 1), InlineData(3413, 920, 1)]
+    [InlineData(2560, 1400, 1.25), InlineData(5120, 1400, 1.3), InlineData(5120, 1440, 1.35), InlineData(3840, 2100, 1.6)]
+    public void Words_grow_only_in_a_very_large_window(double w, double h, double zoom) => Assert.Equal(zoom, DeskLayout.Zoom(new Size(w, h)), 3);
+
     /// <summary>Every colour small text is written in, on everything it can stand on: at least 4.5 to 1.</summary>
     [AvaloniaFact]
     public async Task Hints_can_be_read()

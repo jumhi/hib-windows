@@ -96,6 +96,7 @@ sealed class DeskHarness : IAsyncDisposable
     public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false, Action<string>? before = null)
     {
         DeskSurfaces.Override = flat ? () => new StillDesk() : OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
+        DeskSurfaces.TryAgain(); // a window of another test may have looked for real OpenGL here and given up
         NoRealTools();
         var root = Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Path.Combine(root, "data"));
@@ -315,6 +316,22 @@ public class DeskUiTests
         await using var h = await DeskHarness.StartAsync(new Size(w, height), scale: scale);
         Assert.True(w >= h.Window.MinWidth && height >= h.Window.MinHeight);
         if (w == 820) Assert.Equal((820, 540), (h.Window.MinWidth, h.Window.MinHeight)); // the smallest one, as WINDOWS-DESIGN.md says
+        // Words and panels grow with a very large window, and only there.
+        var z = DeskLayout.Zoom(new Size(w, height));
+        Assert.Equal(w == 5120 ? 1.35 : 1.0, z);
+        double Real(Control c) => c.TransformToVisual(h.Window)!.Value.M11;
+        var name0 = h.Window.GetVisualDescendants().OfType<DeskLabelView>().First();
+        Assert.Equal(z, Real(name0), 3);
+        Assert.Equal(z, Real(h.Window.Bar), 3);
+        h.Go("device:phone");
+        Assert.Equal(z, Real(h.Window.Page), 3);
+        if (w == 5120)
+        {
+            var page = h.Window.Page.Bounds.TransformToAABB(((Visual)h.Window.Page.Parent!).TransformToVisual(h.Window)!.Value);
+            Assert.InRange(page.Width, 1000, 1200);
+            var phone = h.Desk.Scene.Bounds("phone");
+            Assert.True(phone.Right < page.X && page.Right < w && page.Bottom < height, $"{phone} {page}");
+        }
         foreach (var (place, name) in new[] { ("desk", "desk"), ("device:phone", "phone"), ("device:" + DeskHarness.Mac, "mac"), ("device:self", "pc"), ("s.phone", "settings"), ("notifications", "notifications"), ("files", "files"), ("pair", "pair") })
         {
             h.Main.Navigate("desk");

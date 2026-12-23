@@ -14,6 +14,10 @@
     <!-- empty strip at the top: drags the window -->
     <Border x:Name="TitleStrip" Height="66" VerticalAlignment="Top" Background="Transparent"/>
 
+    <!-- everything that's written and pressed: larger in a very large window (DeskLayout.Zoom) -->
+    <LayoutTransformControl x:Name="Larger">
+    <Panel>
+
     <!-- ===== the page ===== -->
     <Panel x:Name="PageRoom" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding HasPage}">
     <Border x:Name="Page" Classes="panel page" CornerRadius="22" VerticalAlignment="Center" ClipToBounds="True">
@@ -127,6 +131,8 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </Border>
+    </Panel>
+    </LayoutTransformControl>
     <!-- Nobody is at the PC: an OLED screen rests -->
     <Border x:Name="Dim" Background="Black" Opacity="0" IsHitTestVisible="False" IsVisible="False">
       <Border.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.6"/></Transitions></Border.Transitions>

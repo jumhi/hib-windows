@@ -546,7 +546,7 @@ public class RoomTests
         d.Pc.Core.Roam.SetRoomGroups(new[] { new RoomGroup(Pc, 0, 0), new RoomGroup(Mac, 447, -196) });
         Assert.True(await Eventually.TrueAsync(() => SameRoom(d) && d.Mac.Core.Roam.RoomLayout!.Rev > 0));
         Assert.Equal(Pc, d.Mac.Core.Roam.RoomLayout!.By);
-        Assert.True(changes > 0);
+        Assert.True(await Eventually.TrueAsync(() => changes > 0)); // said right after it was taken over
         Assert.Equal(RoamSide.Above, d.Pc.Core.Roam.StatusFor(Mac)!.Side);
         Assert.True(await Eventually.TrueAsync(() => d.Mac.Core.Roam.StatusFor(Pc) is { Side: RoamSide.Below, SideSource: RoamSideSource.Room }));
         // The left edge is dead now; the top centre goes up into the MacBook's bottom edge.

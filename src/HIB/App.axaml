@@ -622,6 +622,8 @@
       <Setter Property="CornerRadius" Value="14"/>
       <Setter Property="ClipToBounds" Value="True"/>
     </Style>
+    <!-- lists that open are as large as what they open from -->
+    <Style Selector="ComboBox /template/ Popup#PART_Popup"><Setter Property="InheritsTransform" Value="True"/></Style>
     <!-- what opens and closes: our own arrow, drawn like every other -->
     <Style Selector="Expander /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron:not(.theirs)">
       <Setter Property="Data" Value="M4 4.5 l6 6 l6 -6"/>
