@@ -7,7 +7,8 @@ dotnet publish tests/HIB.GuardCheck -c Release -r win-x64 --self-contained -o $c
 if ($LASTEXITCODE) { throw 'the check could not be built' }
 
 # A password this script knows, for the user who is signed in; the machine is thrown away afterwards.
-$password = 'Hib-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + '-aA1'
+# 14 letters: net user asks a question about longer ones.
+$password = 'Hb-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + 'aA1'
 Write-Host "::add-mask::$password"
 net user $env:USERNAME $password | Out-Null
 if ($LASTEXITCODE) { Write-Host '::warning::the password could not be set: no try at the lock screen' } else { $env:HIB_CHECK_PASSWORD = $password }
@@ -19,6 +20,7 @@ try {
 
     # The same as somebody without rights.
     net user hibnormal $password /add | Out-Null
+    if ($LASTEXITCODE) { throw 'the normal user could not be made' }
     $who = [pscredential]::new("$env:COMPUTERNAME\hibnormal", (ConvertTo-SecureString $password -AsPlainText -Force))
     $file = 'C:\hib-check\deny.txt'
     icacls $check /grant 'Users:(OI)(CI)RX' | Out-Null
@@ -27,6 +29,7 @@ try {
     Get-Content $file | Write-Host
     if (-not (Select-String -Path $file -Pattern 'Everything as it should be' -Quiet)) { $wrong += 'the normal user' }
 }
+catch { $wrong += "$_" } # removing it is tried all the same
 finally {
     if (Test-Path "$env:ProgramFiles\H.I.B\Guard\log\guard.log") { Copy-Item "$env:ProgramFiles\H.I.B\Guard\log\guard.log" "$Out\guard.log" }
 }

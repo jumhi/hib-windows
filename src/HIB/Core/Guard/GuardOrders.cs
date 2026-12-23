@@ -139,6 +139,9 @@ public sealed record GuardScreen(string Id, double X, double Y, double W, double
 /// <summary>What is on the PC's screen now: whose desk, whether the window in front belongs to an admin program, who is signed in.</summary>
 public sealed record GuardState(string Desk, bool Admin, string User, IReadOnlyList<GuardScreen> Screens)
 {
+    /// <summary>The lock or sign-in screen says "Press Ctrl+Alt+Delete" first.</summary>
+    public bool WantsCad { get; init; }
+
     public const string AtUser = "user", AtLock = "lock", AtSignIn = "signin", AtUac = "uac";
 
     /// <summary>Until the worker has looked.</summary>
@@ -156,7 +159,7 @@ public sealed record GuardState(string Desk, bool Admin, string User, IReadOnlyL
         foreach (var s in Screens) screens.Add(new JsonObject { ["id"] = s.Id, ["x"] = R(s.X), ["y"] = R(s.Y), ["w"] = R(s.W), ["h"] = R(s.H), ["main"] = s.Main });
         return JsonSerializer.SerializeToUtf8Bytes(new JsonObject
         {
-            ["t"] = "state", ["desk"] = Desk, ["admin"] = Admin, ["user"] = User, ["screens"] = screens, ["unlock"] = unlock, ["drive"] = drive,
+            ["t"] = "state", ["desk"] = Desk, ["admin"] = Admin, ["user"] = User, ["screens"] = screens, ["unlock"] = unlock, ["drive"] = drive, ["cad"] = WantsCad,
         }, Plain);
     }
 
@@ -171,13 +174,13 @@ public sealed record GuardState(string Desk, bool Admin, string User, IReadOnlyL
             var screens = new List<GuardScreen>();
             foreach (var s in o["screens"] as JsonArray ?? [])
                 if (s is JsonObject i) screens.Add(new(i["id"]?.GetValue<string>() ?? "", D(i["x"]), D(i["y"]), D(i["w"]), D(i["h"]), i["main"]?.GetValue<bool>() ?? false));
-            return new(o["desk"]?.GetValue<string>() ?? AtUser, o["admin"]?.GetValue<bool>() ?? false, o["user"]?.GetValue<string>() ?? "", screens);
+            return new(o["desk"]?.GetValue<string>() ?? AtUser, o["admin"]?.GetValue<bool>() ?? false, o["user"]?.GetValue<string>() ?? "", screens) { WantsCad = o["cad"]?.GetValue<bool>() ?? false };
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
         static double D(JsonNode? n) => n?.GetValue<double>() ?? 0;
     }
 
-    public bool Same(GuardState o) => Desk == o.Desk && Admin == o.Admin && User == o.User && System.Linq.Enumerable.SequenceEqual(Screens, o.Screens);
+    public bool Same(GuardState o) => Desk == o.Desk && Admin == o.Admin && User == o.User && WantsCad == o.WantsCad && System.Linq.Enumerable.SequenceEqual(Screens, o.Screens);
 }
 
 /// <summary>0x01 ‖ u32 seq ‖ u16 w ‖ u16 h ‖ f32 cursorX ‖ f32 cursorY ‖ JPEG, little-endian.</summary>

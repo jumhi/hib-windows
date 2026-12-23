@@ -202,6 +202,26 @@ static class WorkerTalk
     }
 }
 
+/// <summary>"Press Ctrl+Alt+Delete to unlock".</summary>
+[SupportedOSPlatform("windows")]
+static class CtrlAltDel
+{
+    public const string Policies = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
+
+    /// <summary>Set by a policy; when nothing is set, only a server asks.</summary>
+    public static bool IsAsked()
+    {
+        try
+        {
+            using var policy = Registry.LocalMachine.OpenSubKey(Policies);
+            if (policy?.GetValue("DisableCAD") is int set) return set == 0;
+            using var product = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\ProductOptions");
+            return product?.GetValue("ProductType") is string type && type != "WinNT";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+}
+
 /// <summary>The screen, keyboard and mouse through the worker; starts it anew when it ends or another session comes to the monitor.</summary>
 [SupportedOSPlatform("windows")]
 sealed unsafe class WorkerDesk(Action<string> log, AutoResetEvent moved) : IGuardDesk, IDisposable
@@ -238,6 +258,8 @@ sealed unsafe class WorkerDesk(Action<string> log, AutoResetEvent moved) : IGuar
     public void Do(GuardOrder order)
     {
         if (order.Kind == GuardOrderKind.Cad) { _ = Task.Run(SecureAttention); return; }
+        // Some PCs show nothing to type into before it.
+        if (order.Kind == GuardOrderKind.WakeScreen && _state.WantsCad) _ = Task.Run(SecureAttention);
         lock (_gate)
         {
             if (order.Kind == GuardOrderKind.See) _see = order;
@@ -251,21 +273,21 @@ sealed unsafe class WorkerDesk(Action<string> log, AutoResetEvent moved) : IGuar
 
     // ---- Ctrl+Alt+Del ----
 
-    /// <summary>Only while the PC asks for it: at the lock or sign-in screen, on a PC that is set to want it.</summary>
+    /// <summary>Only at the lock or sign-in screen.</summary>
     void SecureAttention()
     {
-        const string policies = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
         try
         {
             if (_state.Desk is not (GuardState.AtLock or GuardState.AtSignIn)) return;
-            using var key = Registry.LocalMachine.OpenSubKey(policies, true);
-            if (key is null || key.GetValue("DisableCAD") is not 0) return;
-            // Windows lets services send it only when this value says so: for the moment of the call, then it's what it was.
+            using var key = Registry.LocalMachine.OpenSubKey(CtrlAltDel.Policies, true);
+            if (key is null) return;
+            // Windows lets services send it only when this value says so: for the moment of the call, then it's what it was. Set-up changes nothing.
             var was = key.GetValue("SoftwareSASGeneration");
             if (was is not (1 or 3)) key.SetValue("SoftwareSASGeneration", 1, RegistryValueKind.DWord);
             try { GuardNative.SendSAS(false); Thread.Sleep(300); }
             finally
             {
+                log("Ctrl+Alt+Del was sent");
                 if (was is null) key.DeleteValue("SoftwareSASGeneration", false);
                 else if (was is not (1 or 3)) key.SetValue("SoftwareSASGeneration", was);
             }

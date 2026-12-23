@@ -1584,7 +1584,7 @@ DPAPI under the system's own account; machine scope would let any user open a co
 
 ### 23.4 What goes over it (JSON inside the sealed frames; a picture frame begins with byte 0x01 instead of `{`)
 ```json
-G→D {"t":"state","desk":"user|lock|signin|uac","admin":false,"user":"<shown name or \"\">","screens":[{"id","x","y","w","h","main"}],"unlock":false,"drive":"on|off|stopped"}
+G→D {"t":"state","desk":"user|lock|signin|uac","admin":false,"user":"<shown name or \"\">","screens":[{"id","x","y","w","h","main"}],"unlock":false,"drive":"on|off|stopped","cad":false}
 D→G {"t":"drive","on":true}                       // from here this device's input counts; one device at a time, the newest wins
 D→G {"t":"move","x":,"y":} {"t":"rel","dx":,"dy":} {"t":"button","b":"left","down":true} {"t":"wheel","dx":,"dy":} {"t":"key","usage":4,"down":true}   // as ctl* in §9.3
 D→G {"t":"text","s":"…"}                          // Unicode typing (phone keyboard, password field); ≤ 512 characters; never logged, buffers wiped
@@ -1596,6 +1596,8 @@ D→G {"t":"ping","n":1} / G→D {"t":"pong","n":1}   // every 5 s; 15 s of sile
 ```
 - `drive` in `state`: `on` = this device drives; `off` = nobody or another device does; `stopped` = someone pressed Stop at the PC, `drive` is refused until it says `off` again (60 s).
   Input of a device that doesn't drive is ignored. A `text` of more than 512 characters is ignored whole, never cut. `see` and `drive` don't need each other.
+- `cad` in `state` is true while the lock or sign-in screen says "Press Ctrl+Alt+Delete" first (servers, some managed settings; not a home Windows): offer the button then. `wakeScreen` sends it
+  by itself on such a PC. The guard ignores `cad` anywhere but at the lock and sign-in screen.
 - `x`,`y` of `move` are the PC's points like in `screens` (§9.3). `cursorX`,`cursorY` are fractions of the picture = of that one screen, so a tap at (fx, fy) is `move` to
   (`x + fx·w`, `y + fy·h`) of the screen that was asked for.
 - `desk`: `signin` = nobody is signed in yet (after a restart), `lock` = someone is, `uac` = "allow this app?". `admin` = the window in front belongs to an admin program.

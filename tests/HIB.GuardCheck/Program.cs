@@ -46,7 +46,7 @@ void Deny()
     Check(Refused(() => File.WriteAllText(Path.Combine(GuardPlaces.Folder, "x.dll"), "x")), "nothing can be put into the guard's folder");
     Check(Refused(() => File.WriteAllText(Path.Combine(GuardPlaces.Libraries, "x.dll"), "x")), "nor among its libraries");
     Check(Refused(() => { using var f = new FileStream(GuardPlaces.Exe, FileMode.Open, FileAccess.Write); }), "its program can't be changed");
-    Check(File.ReadAllText(GuardPlaces.Log).Length > 0, "its log can be read");
+    Check(ReadLog().Length > 0, "its log can be read (meant so: it holds names of devices, no keys and no text)");
     var opened = 0;
     foreach (var p in Process.GetProcessesByName("HIB-Guard"))
     {
@@ -104,7 +104,7 @@ async Task TryAsync(string exe, string shots)
         Add-Type -AssemblyName System.Windows.Forms
         $f = [System.Windows.Forms.Form]@{ Text='H.I.B check'; TopMost=$true; StartPosition='CenterScreen' }
         $t = [System.Windows.Forms.TextBox]@{ Multiline=$true; AcceptsTab=$true; Dock='Fill' }
-        $t.Add_TextChanged({ [IO.File]::WriteAllText($args0, $t.Text) }.GetNewClosure())
+        $t.Add_TextChanged({ [IO.File]::WriteAllText($args0, $t.Text, (New-Object Text.UTF8Encoding $false, $false)) }.GetNewClosure())
         $f.Controls.Add($t); $f.Add_Shown({ $f.Activate(); $t.Focus() }); [System.Windows.Forms.Application]::Run($f)
         """.Replace("$args0", "'" + typed + "'") }, UseShellExecute = false })!)
     {
@@ -124,6 +124,9 @@ async Task TryAsync(string exe, string shots)
     if (Environment.GetEnvironmentVariable("HIB_CHECK_PASSWORD") is { Length: > 0 } password)
     {
         Console.WriteLine("At the lock screen");
+        var right = Native.LogonUserW(Environment.UserName, ".", password, 3, 0, out var token);
+        if (right) Native.CloseHandle(token);
+        Check(right, "the password is really this user's");
         Check(Native.LockWorkStation(), "Windows takes the lock");
         if (await Until(() => phone.Desk == "lock", 20))
         {
@@ -133,6 +136,22 @@ async Task TryAsync(string exe, string shots)
             Check(await Until(() => phone.Pictures.Count > 0, 10), "a picture of it comes");
             await Task.Delay(1500);
             phone.Keep(Path.Combine(shots, "guard-lock.jpg"));
+            if (phone.State!["cad"]!.GetValue<bool>())
+            {
+                var before = phone.Newest();
+                await phone.Say("""{"t":"cad"}""");
+                var lifted = await Until(() => !phone.Newest().AsSpan().SequenceEqual(before), 6);
+                await Task.Delay(1500);
+                phone.Keep(Path.Combine(shots, "guard-cad.jpg"));
+                Check(lifted, "Ctrl+Alt+Del over the line changes the lock screen");
+                if (!lifted)
+                {
+                    // Not possible on this machine: said above. The typing is still worth a try without it.
+                    Console.WriteLine("  switching Ctrl+Alt+Del off on this machine for the rest");
+                    Microsoft.Win32.Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "DisableCAD", 1);
+                    await Until(() => !phone.State!["cad"]!.GetValue<bool>());
+                }
+            }
             await phone.Say("""{"t":"wakeScreen"}""");
             await Task.Delay(3000);
             phone.Keep(Path.Combine(shots, "guard-curtain-up.jpg"));
@@ -157,10 +176,12 @@ async Task TryAsync(string exe, string shots)
         Check(await Until(() => phone.State!["drive"]!.GetValue<string>() == "stopped"), "Stop ends it");
     }
     Check(await Until(() => Native.FindWindowW("HIB.GuardPill", null) == 0), "the pill goes");
-    var log = File.ReadAllText(GuardPlaces.Log);
+    var log = ReadLog();
     Console.WriteLine(log);
     Check(!log.Contains("Gr") && !log.Contains(Environment.GetEnvironmentVariable("HIB_CHECK_PASSWORD") ?? "\0"), "nothing typed is in the log");
 }
+
+static string ReadLog() { using var f = new StreamReader(new FileStream(GuardPlaces.Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); return f.ReadToEnd(); }
 
 static string Run(string tool, params string[] words)
 {
@@ -215,6 +236,7 @@ sealed class Device : IDisposable
         return new(line, first);
     }
 
+    public byte[] Newest() => Pictures.LastOrDefault() is { } f && GuardPicture.Read(f) is { } p ? p.Jpeg : [];
     public Task Say(string json) => _line.SendAsync(Encoding.UTF8.GetBytes(json));
     public void Keep(string file) { if (Pictures.LastOrDefault() is { } f && GuardPicture.Read(f) is { } p) { File.WriteAllBytes(file, p.Jpeg); Console.WriteLine($"  picture {p.Seq}: {p.W}×{p.H}, cursor {p.X:0.00} {p.Y:0.00}, {p.Jpeg.Length / 1024} KB"); } }
     public void Dispose() => _line.Dispose();
@@ -226,6 +248,7 @@ static partial class Native
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetCursorPos(out POINT p);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string? cls, string? title);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool LockWorkStation();
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool LogonUserW(string user, string domain, string password, int kind, int provider, out nint token);
     [LibraryImport("kernel32.dll", SetLastError = true)] public static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint pid);
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool CloseHandle(nint h);
 }

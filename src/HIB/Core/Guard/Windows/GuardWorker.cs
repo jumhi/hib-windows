@@ -142,7 +142,7 @@ sealed unsafe class Look
         else if (Locked()) desk = GuardState.AtLock;
         else if (desktop is null or "Default") desk = GuardState.AtUser;
         else desk = Asks() ? GuardState.AtUac : GuardState.AtLock; // the Ctrl+Alt+Del page, or on the way to the lock screen
-        return new(desk, desk == GuardState.AtUser && AdminInFront(), user, screens);
+        return new(desk, desk == GuardState.AtUser && AdminInFront(), user, screens) { WantsCad = desk is GuardState.AtLock or GuardState.AtSignIn && CtrlAltDel.IsAsked() };
     }
 
     string SessionText(int kind)
