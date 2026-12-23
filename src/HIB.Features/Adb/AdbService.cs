@@ -132,6 +132,35 @@ public sealed class AdbService : ObservableObject
     /// <summary>Tests: answers adb commands instead of a real adb (nothing touches a phone).</summary>
     internal Func<IReadOnlyList<string>, CancellationToken, Task<ProcessResult>>? CommandRunner { get; set; }
 
+    /// <summary>Who runs the adb server and who uses it. With made-up commands there's none.</summary>
+    internal Func<AdbServerState> LookAtServer { get => field ?? (CommandRunner is null ? AdbServer.Look : () => AdbServerState.None); set; }
+    int _lookedAtServer;
+
+    /// <summary>
+    /// Once per run, before the first wireless connect: a server that somebody else started asks a wireless phone for a sign of life every
+    /// second (SPACE.md §17), which keeps it awake all night. It's started anew when nobody uses it; else it stays as it is.
+    /// </summary>
+    internal async Task CalmServerAsync(CancellationToken ct = default)
+    {
+        if (!HasAdb || Interlocked.Exchange(ref _lookedAtServer, 1) != 0) return;
+        var s = await Task.Run(LookAtServer, ct).ConfigureAwait(false);
+        if (!s.Running || s.KeepAlive == true) return;
+        if (s.UsedBy is { } by) Log($"The adb server here wasn't started by H.I.B and is in use ({by}), so it stays: a phone without a cable may use more battery until it's started anew.");
+        else await RestartServerAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary><c>adb kill-server</c>, but never while Android Studio, scrcpy or anything else works through it. False: it stays.</summary>
+    internal async Task<bool> EndServerAsync(CancellationToken ct = default)
+    {
+        if ((await Task.Run(LookAtServer, ct).ConfigureAwait(false)).UsedBy is { } by)
+        {
+            Log($"The adb server is in use ({by}), so it isn't ended.");
+            return false;
+        }
+        await RunAsync(["kill-server"], TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>The short pause before and between <c>adb connect</c> attempts (tests set it to zero).</summary>
     internal TimeSpan ConnectPause { get; set; } = TimeSpan.FromMilliseconds(500);
 
@@ -333,9 +362,9 @@ public sealed class AdbService : ObservableObject
             if (killServer || AlwaysKillAdbBeforeConnect)
             {
                 Log("Manual connection requested. Killing ADB server first...");
-                await RunAsync(["kill-server"], TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
-                Log("ADB server killed.");
+                if (await EndServerAsync(ct).ConfigureAwait(false)) Log("ADB server killed.");
             }
+            await CalmServerAsync(ct).ConfigureAwait(false);
 
             List<int> ports;
             if (reportedPorts is null || reportedPorts.Count == 0)
@@ -409,13 +438,13 @@ public sealed class AdbService : ObservableObject
     /// <summary>
     /// Restarts the adb server from H.I.B (<c>kill-server</c>, then <c>start-server</c>), so the new server runs as
     /// H.I.B's own child: on macOS it inherits H.I.B's Local Network permission, and on any system it drops a server
-    /// stuck on an old network (SPACE.md §13).
+    /// stuck on an old network (SPACE.md §13). False: it didn't start, or somebody uses the old one, so that stays.
     /// </summary>
     public async Task<bool> RestartServerAsync(CancellationToken ct = default)
     {
         if (!HasAdb) return false;
         Log("Restarting the ADB server from H.I.B...");
-        await RunAsync(["kill-server"], TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+        if (!await EndServerAsync(ct).ConfigureAwait(false)) return false;
         var r = await RunAsync(["start-server"], TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
         Log(r.ExitCode == 0 ? "ADB server restarted." : "ADB server didn't start: " + r.Combined.Trim());
         return r.ExitCode == 0;

@@ -398,8 +398,8 @@ public sealed class AdbKeeper : ObservableObject, IDisposable
         if (restart)
         {
             Trace("adb can't reach the phone but the phone answers on the app link: restarting the adb server once");
+            if (!await _adb.RestartServerAsync().ConfigureAwait(false)) return r;
             ServerRestarts++;
-            await _adb.RestartServerAsync().ConfigureAwait(false);
             r = await _adb.ConnectAsync(ip, ports, silent: silent, notify: false).ConfigureAwait(false);
         }
         return r;

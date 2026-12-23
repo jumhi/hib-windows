@@ -285,7 +285,7 @@ public sealed class AdbPairingService : ObservableObject
         {
             if (_adb.AlwaysKillAdbBeforeConnect || attempt > 1)
             {
-                await _adb.RunAsync(["kill-server"], TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                await _adb.EndServerAsync(ct).ConfigureAwait(false);
                 await Task.Delay(300, ct).ConfigureAwait(false);
             }
             HibFeatures.Trace($"[adb-pairing] adb pair {ip}:{port} (attempt {attempt})");
@@ -315,11 +315,12 @@ public sealed class AdbPairingService : ObservableObject
     private async Task<bool> ConnectAsync(string ip, int port, CancellationToken ct)
     {
         var address = $"{ip}:{port}";
+        await _adb.CalmServerAsync(ct).ConfigureAwait(false);
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             if (attempt > 1)
             {
-                await _adb.RunAsync(["kill-server"], TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                await _adb.EndServerAsync(ct).ConfigureAwait(false);
                 await Task.Delay(300, ct).ConfigureAwait(false);
             }
             var r = await _adb.RunAsync(["connect", address], TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);

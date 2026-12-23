@@ -89,6 +89,7 @@ Each step leaves an app that works, committed locally. Nothing is pushed or rele
 | Something gets lost in the move | Every numbered row has a test that finds it by its words and presses it |
 | A game or full-screen app suffers | Nothing is drawn while one is in front, on whichever monitor |
 | Settings and pairings | The files don't change: `hib-desktop.json`, `roam.json`, `settings.json`. New choices get their own file, so going back to 1.13.0 works |
+| An adb server somebody else started asks a wireless phone for a sign of life every second (SPACE.md §17) | Once per run, before the first wireless connect, H.I.B reads whether it has `ADB_TCP_KEEPALIVE_INTERVAL` (`AdbServer.cs`, from its environment). Without it, or if that can't be known, it's started anew, but only when nobody is connected to it or works through it; else it stays and the log says so. The same look guards every other `kill-server` |
 | `look` missing (older H.I.B on the other side) | A plain laptop or monitor in the right proportions from its screens |
 
 ## Tests
