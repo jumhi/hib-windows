@@ -1,0 +1,83 @@
+# H.I.B on a real Windows: the tests, both release files built the way a release builds them, the app truly started, installed and removed.
+# It only looks: read access to this repository, no secrets, nothing is published. What it downloads is pinned by its hash.
+name: Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+  DOTNET_VERSION: 11.0.100
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Tests of the app
+        run: dotnet test tests/HIB.FakePhone/HIB.FakePhone.csproj --logger "trx;LogFileName=app.trx" --results-directory results
+      - name: Tests of the features
+        if: ${{ !cancelled() }}
+        run: dotnet test src/HIB.Features.Tests/HIB.Features.Tests.csproj --logger "trx;LogFileName=features.trx" --results-directory results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results
+          path: results
+          retention-days: 14
+
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: adb and scrcpy (the official release, checked)
+        shell: pwsh
+        run: .github/windows/get-tools.ps1
+      - name: Build HIB.exe
+        run: dotnet publish src/HIB/HIB.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o out/win-x64
+      - name: Build H.I.B-Setup.exe
+        shell: pwsh
+        run: |
+          dotnet publish src/HIB/HIB.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:HibSetup=true -o out/setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item out/setup/HIB.exe dist/H.I.B-Setup.exe
+      - name: Its own check
+        shell: pwsh
+        run: .github/windows/check.ps1 -Exe out/win-x64/HIB.exe -Out shots
+      - name: Start it and leave it on for a minute
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/windows/start.ps1 -Exe out/win-x64/HIB.exe -Out shots -Name portable -Seconds 60
+      - name: Install it, start that one, remove it
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/windows/setup.ps1 -Setup dist/H.I.B-Setup.exe -Out shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-and-logs
+          path: shots
+          retention-days: 14
