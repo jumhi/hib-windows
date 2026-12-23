@@ -118,6 +118,7 @@ public partial class MainViewModel : ViewModelBase
         app.DeskSays += (_, _, _) => Ui.Post(RefreshPage);
         app.Desk.Changed += () => Ui.Post(RebuildLists);
         app.Anywhere.Changed += () => Ui.Post(RefreshPage);
+        app.Updates.Changed += () => Ui.Post(RefreshPage);
         Notifications.CountChanged += _ => RefreshPage();
         if (app.Features is { } f)
         {
@@ -466,6 +467,7 @@ public partial class MainViewModel : ViewModelBase
         else if (_app.Core.Camera.IsWaiting) now = (_app.Core.Camera.Status ?? HIB.Core.Phone.PhoneCamera.AskingText, "Stop", () => _ = _app.Core.Camera.CancelAsync());
         else if (_app.Features is { Agent.IsRunning: true } g && !_place.StartsWith("agent")) now = ("Your assistant is working", "Look", () => Navigate("agent"));
         else if (_app.Core.Remote.ViewingPhone is { } viewer) now = ($"{viewer} is looking at this PC", "Stop", () => _app.Core.Remote.Stop());
+        else if (IsDesk && _app.Updates.News is { } update) now = (update, _app.Updates.Busy ? null : "Update", () => _ = _app.Updates.UpdateAsync());
         (News, NewsButton, _newsRun) = (now.Text, now.Button, now.Run);
     }
 

@@ -103,6 +103,15 @@ public sealed class SettingsCatalog
             Open("keys", "Lock the mouse, jump to a computer, switch the monitor", "hotkey keybinds shortcuts change"),
             F is null ? null : Open("search", "Photos, files, apps and contacts on your phone", "find photo file contact")),
         Group(null,
+            new PressRow
+            {
+                Id = "update", Title = "New version", Words = "update upgrade version check newest release download",
+                Says = () => _app.Updates.Says ?? (_app.Updates.Ready is { } v ? $"H.I.B {v} is ready" : $"You have {_version.Replace("Version ", "")}"),
+                Button = () => _app.Updates.Busy ? "" : _app.Updates.Ready is null ? "Check now" : "Update",
+                Run = () => _ = _app.Updates.Ready is null ? _app.Updates.LookAsync(asked: true) : _app.Updates.UpdateAsync(),
+            },
+            On("updates", "Tell me about new versions", "Looks at H.I.B's page on GitHub once a day", "update automatic daily internet", () => _app.Updates.Daily, v => _app.Updates.Daily = v)),
+        Group(null,
             Do("data", "H.I.B's own folder", "Settings and logs", "data storage appdata", "Open", () => _s.OpenDataFolderCommand.Execute(null)),
             Open("log", "For when something goes wrong", "diagnostics report bug problem"),
             Open("about", _version, "version maker credits"),

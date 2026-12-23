@@ -30,6 +30,8 @@ public sealed class AppController
         DeskStart = new DeskStart(core.Options.DataDir, HIB.Core.Install.InstallLayout.AppVersion);
         if (DeskStart.LastFailed) core.AddLog("[desk] the last start ended before its first 3D picture: still pictures this time");
         Anywhere = new Anywhere(this);
+        Updates = new Updates(Desk, core.AddLog);
+        if (lifetime is not null) Updates.Start();
         Current = this;
         Toasts = new ToastManager(() => MainWindow) { Quiet = () => Desk!.QuietGames && Playing() };
         Screens = new ScreenMap(() => MainWindow);
@@ -103,6 +105,8 @@ public sealed class AppController
     public DeskStart DeskStart { get; }
     /// <summary>Which devices can be reached away from home.</summary>
     public Anywhere Anywhere { get; }
+    /// <summary>Whether there's a newer H.I.B.</summary>
+    public Updates Updates { get; set; }
     /// <summary>Something leaves one device for another (ids; "self" is this PC).</summary>
     public event Action<string, string>? DeskSends;
     /// <summary>A line above a device; true while it's still going on.</summary>
@@ -151,6 +155,7 @@ public sealed class AppController
     {
         if (_quitting) return;
         _quitting = true;
+        try { Updates.Dispose(); } catch { }
         try { SpaceUi?.Dispose(); } catch { }
         try { Roam.Dispose(); } catch { }
         try { Remote.Dispose(); } catch { }
