@@ -1416,6 +1416,9 @@ and *No*. One switch, **Do everything without asking me** (default off), is the 
 **The app's own check.** Before every press, key and text the asking app itself looks at what it would do (the Mac's `LiveGuard`, Windows'
 `AgentGuard`; same words, same test list): sending, deleting, calling and paying are held back until a question about exactly that got a yes, whatever
 the model believes. One yes is one press, within two minutes.
+Paying stays held whatever is switched off. It is: its own words (Pay, Buy, Order, Subscribe, Get, Renew, Upgrade, Add funds, Top up…); "Send" with
+an amount of money; in a bank, a wallet or a checkout (by app or title) also Send, Submit, Confirm, Continue, Enter and every button without
+words; Continue or Confirm on a page that shows a price with a total or an order.
 It asks the computer with the op `what` `{x,y}` (or without a point: where the keyboard goes), which answers
 `{"label":"Send","front":"WhatsApp","title":"Ali","search":true}`: the words of the button there (or of the button that has the focus), the app and the
 title of the window it lands in, and `search` when the field with the focus only looks something up. What is written in a field is never told. It

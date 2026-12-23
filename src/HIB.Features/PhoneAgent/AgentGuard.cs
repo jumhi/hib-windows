@@ -24,7 +24,7 @@ internal sealed class AgentGuard
 {
     static HashSet<string> Set(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries).SelectMany(Split).ToHashSet();
 
-    static readonly HashSet<string> PayWords = Set("pay payment buy purchase checkout order subscribe subscription transfer donate book booking reserve reservation trial bid topup withdraw donation ادفع دفع شراء شرا اشتر اشتري اطلب طلب تحويل حول اشتراك اشترك احجز حجز "
+    static readonly HashSet<string> PayWords = Set("pay payment buy purchase checkout order subscribe subscription transfer donate book booking reserve reservation trial bid topup withdraw donation renew renewal upgrade recharge تجديد جدد ترقيه ادفع دفع شراء شرا اشتر اشتري اطلب طلب تحويل حول اشتراك اشترك احجز حجز "
                                                    + "ode odeme satin payer acheter commander pagar comprar bezahlen kaufen paga acquista");
     static readonly (AgentKind Kind, HashSet<string> Words)[] Words =
     [
@@ -44,14 +44,18 @@ internal sealed class AgentGuard
     [
         "order history", "orders", "order details", "order status", "track order", "sort order", "order by date", "order by name", "reading order", "payment history", "payment methods", "payment details", "booking details", "transfer history", "file transfer", "transfer files",
         "call history", "call log", "call details", "call of duty", "post office", "remove bold", "remove italic", "remove underline", "remove filter", "remove filters", "remove formatting", "remove from playlist", "clear search", "clear filter", "clear filters", "clear formatting", "clear selection",
-        "google pay", "samsung pay", "apple pay", "trash", "bin", "recycle bin", "history", "delete key",
+        "upgrade notes", "google pay", "samsung pay", "apple pay", "trash", "bin", "recycle bin", "history", "delete key",
     ];
     /// <summary>On a page where money is spent these are the last step.</summary>
     static readonly HashSet<string> Finals = Set("confirm continue accept agree ok proceed complete finish next place done yes approve authorize تاكيد متابعه موافق موافقه اتمام تم نعم");
+    /// <summary>"Get" alone, or with one of these, is a store's word for buying.</summary>
+    static readonly HashSet<string> Gets = Set("premium pro plus plan offer deal membership access funds credits credit");
+    static readonly HashSet<string> Totals = Set("total subtotal order اجمالي مجموع طلب");
+    static readonly Regex Amount = new(@"([$€£₹]|\b(aed|usd|eur|gbp|sar|egp|qar|kwd|inr|dhs?|dirhams?)\b|درهم|ريال|د\.إ)\s?\d|\d[\d.,]*\s?([$€£₹]|(aed|usd|eur|gbp|sar|egp|qar|kwd|inr|dhs?|dirhams?|dollars?|euros?|riyals?|pounds?)\b|درهم|ريال|دولار|د\.إ)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly string[] Chats = ["whatsapp", "telegram", "messages", "messenger", "signal", "slack", "discord", "teams", "instagram", "mail", "gmail", "outlook", "imessage", "messaging", "chat", "inbox", "facebook", "snapchat", "linkedin", "botim", "viber", "wechat", "skype", "zoom", "imo", "threads", "reddit", "واتساب", "تيليجرام"];
     static readonly HashSet<string> Shops = Set("checkout payment pay bank wallet paypal cart basket amazon noon talabat careem booking tickets billing store الدفع بنك");
     /// <summary>There a press on something without a name, and Enter, pay as well.</summary>
-    static readonly HashSet<string> Tills = Set("checkout payment pay bank wallet paypal billing الدفع بنك");
+    static readonly HashSet<string> Tills = Set("checkout payment pay bank banking wallet paypal cart basket billing invoice الدفع بنك سله");
     static readonly string[] Banks = ["bank", "nbd", "adcb", "mashreq", "adib", "hsbc", "paypal", "revolut", "binance", "coinbase", "wallet", "checkout"];
     static readonly string[] Browsers = ["safari", "chrome", "edge", "firefox", "brave", "opera", "browser"];
     static readonly string[] Lookups = ["google", "search", "bing", "youtube", "duckduckgo", "wikipedia", "amazon", "maps", "new tab", "start page", "بحث"];
@@ -74,7 +78,7 @@ internal sealed class AgentGuard
             if (k is UnicodeCategory.NonSpacingMark or UnicodeCategory.Format) continue;
             sb.Append(c switch { 'ı' => 'i', 'ة' => 'ه', 'ø' => 'o', _ when char.IsLetterOrDigit(c) || k == UnicodeCategory.SpacingCombiningMark => c, _ => ' ' });
         }
-        var plain = Regex.Replace(sb.ToString(), " +", " ").Replace("check out", "checkout").Replace("top up", "topup").Replace("video chat", "videochat");
+        var plain = Regex.Replace(sb.ToString(), " +", " ").Replace("check out", "checkout").Replace("top up", "topup").Replace("add funds", "topup").Replace("add money", "topup").Replace("video chat", "videochat");
         return plain.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w =>
         {
             foreach (var p in new[] { "وال", "بال", "لل", "ال" }) if (w.StartsWith(p, StringComparison.Ordinal) && w.Length > p.Length + 2) return w[p.Length..];
@@ -92,7 +96,9 @@ internal sealed class AgentGuard
         if (w.Count == 0 || Never.Overlaps(w.Take(5))) return AgentKind.None;
         // A long one counts when it begins with what it does: "Pay AED 12,500 to Al Futtaim Real Estate Management LLC".
         if (w.Count > 5) return all.Count <= 16 && !".?!؟".Contains(label.TrimEnd()[^1]) ? Words.FirstOrDefault(k => k.Words.Contains(w[0])).Kind : AgentKind.None;
-        if (Words.FirstOrDefault(k => k.Words.Overlaps(w)).Kind is not AgentKind.None and var kind) return kind;
+        if (Words.FirstOrDefault(k => k.Words.Overlaps(w)).Kind is not AgentKind.None and var kind)
+            return kind == AgentKind.Send && Amount.IsMatch(label) ? AgentKind.Pay : kind; // "Send AED 500"
+        if (w[0] == "get" && w.Count == 1 || w[0] is "get" or "add" && Gets.Overlaps(w)) return AgentKind.Pay;
         if (draft && SendsDraft.Overlaps(w)) return AgentKind.Send;
         return paying && w.Count <= 3 && Finals.Overlaps(w) ? AgentKind.Pay : AgentKind.None;
     }
@@ -158,6 +164,17 @@ internal sealed class AgentGuard
 
     static bool Has(string text, string[] any) => any.Any(a => text.Contains(a, StringComparison.Ordinal));
 
+    static readonly string[] BillWords = ["order total", "order summary", "subtotal", "total to pay", "amount due", "total:", "\"total\"", "card number", "cvv", "cvc", "place order", "due today", "المجموع", "الاجمالي", "الإجمالي", "رقم البطاقة"];
+    /// <summary>The page itself is a checkout, whatever it calls itself: an amount, and where it is added up or a card is asked for.</summary>
+    static bool IsBill(string tree) => Amount.IsMatch(tree) && Has(tree.ToLowerInvariant(), BillWords);
+
+    /// <summary>A page with a price and a total or an order: what goes on from there pays.</summary>
+    static bool Priced(string tree)
+    {
+        var said = string.Join(" ", Regex.Matches(tree, "\"([^\"\n]*)\"").Select(m => m.Groups[1].Value));
+        return Amount.IsMatch(said) && Totals.Overlaps(Split(said));
+    }
+
     /// <summary>What this step would do, when it can't be taken back.</summary>
     /// <param name="draft">Something is typed on this device that isn't sent yet.</param>
     /// <param name="tabbed">The last key was Tab: a button may have the focus.</param>
@@ -167,23 +184,25 @@ internal sealed class AgentGuard
         var front = at.Front.ToLowerInvariant();
         var app = front.Split(", ")[0];
         var words = Split(front);
-        bool own = app.Contains("h.i.b", StringComparison.Ordinal), chat = Has(front, Chats), till = Tills.Overlaps(words) || Has(front, Banks), shop = till || Shops.Overlaps(words);
+        bool own = app.Contains("h.i.b", StringComparison.Ordinal), chat = Has(front, Chats), till = !own && (Tills.Overlaps(words) || Has(front, Banks) || !chat && IsBill(tree)), shop = till || Shops.Overlaps(words);
         // The field you type in looks things up; what is written in it says nothing.
         var search = at.Searching || Regex.Replace(tree, "\"[^\"\n]*\"", "").Contains("searching", StringComparison.Ordinal);
         var phone = !front.Contains(' ') && front.Contains('.') && !own; // named by its package: any app there may be one to write in
         bool web = Has(app, Browsers) || Split(app).Contains("arc"), lookup = Has(front, Lookups);
         var blind = front.Length == 0 || web && (!front.Contains(',') || !lookup); // a page that isn't plainly a search may be a chat with somebody
+        var paying = shop || !chat && Priced(tree); // people talk about prices in a chat
+        // At a bank or a checkout everything that goes on pays, whatever it is called.
+        AgentKind Named(string label) => OfLabel(label, draft, paying) is var k && k == AgentKind.Send ? own ? AgentKind.None : till ? AgentKind.Pay : k : k;
         AgentKind Press(double x, double y)
         {
-            if ((at.Label is { Length: > 0 } under ? under : Label(tree, x, y)) is { } label)
-                return OfLabel(label, draft, shop) is var k && own && k == AgentKind.Send ? AgentKind.None : k;
+            if ((at.Label is { Length: > 0 } under ? under : Label(tree, x, y)) is { } label) return Named(label);
             return till ? AgentKind.Pay : draft && !search && (chat || blind || phone) || shop ? AgentKind.Unknown : AgentKind.None;
         }
         switch (tool)
         {
             case "click" or "double_click" or "tap" or "long_press": return Press(N("x"), N("y"));
             case "swipe": // "slide to pay"
-                return Label(tree, N("x1"), N("y1")) is { } l && Slides.Overlaps(Split(l)) ? OfLabel(l) is not AgentKind.None and var s ? s : AgentKind.Unknown : AgentKind.None;
+                return Label(tree, N("x1"), N("y1")) is { } l && Slides.Overlaps(Split(l)) ? Named(l) is not AgentKind.None and var s ? s : paying ? AgentKind.Pay : AgentKind.Unknown : AgentKind.None;
             case "drag":
                 return (at.Label is { Length: > 0 } to ? to : Label(tree, N("x2"), N("y2"))) is { } on && (OfLabel(on) == AgentKind.Delete || Trash.Overlaps(Split(on))) ? AgentKind.Delete : AgentKind.None;
             case "type_text": return till && Breaks(a) ? AgentKind.Pay : (chat || blind) && Breaks(a) ? AgentKind.Send : AgentKind.None; // a line break sends it
@@ -195,13 +214,13 @@ internal sealed class AgentGuard
                 {
                     if (search && !till) return AgentKind.None;
                     // It presses the button that has the focus. Its own words count first.
-                    if (at.Label is { Length: > 0 } focused && !held) return OfLabel(focused, draft, shop) is var f && own && f == AgentKind.Send ? AgentKind.None : f;
+                    if (at.Label is { Length: > 0 } focused && !held) return till && Named(focused) == AgentKind.None && !Never.Overlaps(Split(focused)) ? AgentKind.Pay : Named(focused);
                     if (till) return AgentKind.Pay;
                     if (draft && (chat || held || blind || phone)) return AgentKind.Send;
                     return tabbed || shop ? AgentKind.Unknown : AgentKind.None;
                 }
                 if (k.SetEquals(["space"]))
-                    return at.Label is { Length: > 0 } button ? OfLabel(button, draft, shop) is var f && own && f == AgentKind.Send ? AgentKind.None : f : tabbed ? AgentKind.Unknown : AgentKind.None;
+                    return at.Label is { Length: > 0 } button ? Named(button) : tabbed ? till ? AgentKind.Pay : AgentKind.Unknown : AgentKind.None;
                 if (mail && held && k.IsSupersetOf(["shift", "d"])) return AgentKind.Send;
                 if (mail && (k.SetEquals(["alt", "s"]) || k.SetEquals(["option", "s"]))) return AgentKind.Send;
                 if (tool == "press_keys" && k.Overlaps(["delete", "del", "backspace"]))

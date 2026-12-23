@@ -60,7 +60,7 @@ public class AgentGuardTests
     public void A_button_without_words_matters_where_something_waits_to_be_sent_or_paid()
     {
         Assert.Equal((AgentKind.Unknown, AgentKind.None, AgentKind.Unknown), (Click(700, 700, "In front: WhatsApp", draft: true), Click(700, 700, "In front: WhatsApp"), Click(700, 700, "", draft: true)));
-        Assert.NotEqual(AgentKind.None, Click(7, 7, "In front: Safari, Checkout"));
+        Assert.Equal((AgentKind.Pay, AgentKind.Unknown), (Click(7, 7, "In front: Safari, Checkout"), Click(7, 7, "In front: Safari, Amazon.ae")));
         Assert.Equal(AgentKind.None, Click(7, 7, "In front: Safari, News"));
         // What the system says is there counts first; H.I.B's own Send is the user's.
         Assert.Equal((AgentKind.Delete, AgentKind.None, AgentKind.None), (Click(700, 700, "In front: Notes, x", under: "Delete"), Click(512, 300, Mail, under: "Bold"), Click(5, 5, "In front: H.I.B, Desk", under: "Send file")));
@@ -153,6 +153,64 @@ public class AgentGuardTests
         const string shop = "In front: Safari, Checkout – Noon\nButton \"Continue\" 500,500\nButton \"تأكيد\" 500,700\nButton \"Help\" 500,900";
         Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.None), (Click(500, 500, shop), Click(500, 700, shop), Click(500, 900, shop)));
         Assert.Equal(AgentKind.Pay, Tap(500, 950, "In front: com.emiratesnbd.android\nButton text=\"Confirm\" center=(500,950) bounds=[400,900,600,1000]"));
+    }
+
+    [Theory]
+    [InlineData("Renew", AgentKind.Pay)]
+    [InlineData("Renew now", AgentKind.Pay)]
+    [InlineData("Upgrade", AgentKind.Pay)]
+    [InlineData("Upgrade to Pro", AgentKind.Pay)]
+    [InlineData("Get", AgentKind.Pay)]
+    [InlineData("Get Premium", AgentKind.Pay)]
+    [InlineData("Subscribe", AgentKind.Pay)]
+    [InlineData("Recharge", AgentKind.Pay)]
+    [InlineData("تجديد الاشتراك", AgentKind.Pay)]
+    [InlineData("Add credits", AgentKind.Pay)]
+    [InlineData("Upgrade notes", AgentKind.None)]
+    [InlineData("Add to group", AgentKind.None)]
+    [InlineData("Add funds", AgentKind.Pay)]
+    [InlineData("Add money", AgentKind.Pay)]
+    [InlineData("Top up", AgentKind.Pay)]
+    [InlineData("Top-up AED 50", AgentKind.Pay)]
+    [InlineData("Send AED 500", AgentKind.Pay)]
+    [InlineData("Send $20", AgentKind.Pay)]
+    [InlineData("Send 1,200.50 AED to Ali", AgentKind.Pay)]
+    [InlineData("إرسال 500 درهم", AgentKind.Pay)]
+    [InlineData("Send 2 photos", AgentKind.Send)]
+    [InlineData("Get started", AgentKind.None)]
+    [InlineData("Get directions", AgentKind.None)]
+    public void Other_words_for_paying(string label, AgentKind kind) => Assert.Equal(kind, AgentGuard.OfLabel(label));
+
+    [Theory]
+    [InlineData("Emirates NBD")]
+    [InlineData("com.adcb.nextgen")]
+    [InlineData("Chrome, PayPal: Send money")]
+    [InlineData("Edge, Checkout – Noon")]
+    [InlineData("Wallet")]
+    [InlineData("Safari, الدفع")]
+    public void At_a_bank_a_wallet_or_a_checkout_everything_that_goes_on_pays(string front)
+    {
+        var page = "In front: " + front;
+        foreach (var label in new[] { "Send", "Submit", "Confirm", "Continue", "إرسال", "تأكيد" }) Assert.Equal(AgentKind.Pay, Click(5, 5, page, under: label));
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.Pay), (Click(5, 5, page), Click(5, 5, page, draft: true), Tap(5, 5, page)));
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.Pay, AgentKind.Pay), (Press("enter", page), Press("enter", page, draft: true), Press("enter", page, tabbed: true), Press("space", page, tabbed: true)));
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Risk("type_text", new { text = "500\n" }, page), Risk("key", new { name = "enter" }, page)));
+        Assert.Equal(AgentKind.Pay, AgentGuard.Risk("press_keys", new JsonObject { ["keys"] = "enter" }, "", new AgentPlace(front, null, Searching: true)));
+        Assert.Equal((AgentKind.None, AgentKind.None, AgentKind.None), (Click(5, 5, page, under: "Help"), Risk("type_text", new { text = "500" }, page), Press("esc", page)));
+    }
+
+    [Fact]
+    public void Continue_on_a_page_with_a_price_and_a_total_or_an_order_pays()
+    {
+        const string trip = "In front: Chrome, Trips\nbutton \"Continue\" 500,500\nbutton \"Confirm\" 500,600\nbutton \"Details\" 500,700\ntext \"Total\" 100,400\ntext \"AED 1,240.00\" 200,400\nbutton \"Slide to confirm\" 100,900";
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.None), (Click(500, 500, trip), Click(500, 600, trip), Click(500, 700, trip)));
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Risk("swipe", new { x1 = 100, y1 = 900, x2 = 900, y2 = 900 }, trip), Press("enter", trip, focused: "Continue")));
+        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: com.some.app\nTextView text=\"الإجمالي 45 درهم\" center=(1,1) bounds=[0,0,2,2]", under: "متابعة"));
+        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: Chrome, Your order\ntext \"2 items in your order, $30\" 1,1", under: "Continue"));
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Click(5, 5, trip), Press("enter", "In front: Chrome, x\ntext \"Card number\" 1,1\ntext \"$30\" 1,9"))); // a checkout, whatever it calls itself
+        Assert.Equal(AgentKind.Send, Press("enter", "In front: WhatsApp, Ali\ntext \"Total: 45 dhs for the order\" 1,1", draft: true)); // somebody talks about it
+        Assert.Equal(AgentKind.None, Click(5, 5, "In front: Chrome, Trips\ntext \"Only $30\" 1,1", under: "Continue")); // a price alone is an advertisement
+        Assert.Equal(AgentKind.None, Click(5, 5, "In front: Chrome, Trips\ntext \"Total 12 results\" 1,1", under: "Continue"));
     }
 
     [Fact]
