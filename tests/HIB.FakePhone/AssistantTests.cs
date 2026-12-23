@@ -340,6 +340,10 @@ public class AssistantHostTests
         Assert.Equal((1280, 720), asked); // desktop pixels
         Assert.Equal(("WhatsApp", "Ali", "Send"), (press["front"]!.GetValue<string>(), press["title"]!.GetValue<string>(), press["label"]!.GetValue<string>()));
         Assert.Null(press["search"]);
+        d.Platform.At = p => p!.Value.X < 1000 ? null : FakeAssistantPlatform.Window(7, "Ali", "WhatsApp", new PixelBox(0, 0, 10, 10));
+        var drag = await d.Do("what", new { x = 10, y = 10, x2 = 640, y2 = 360 });
+        Assert.Equal(("", "WhatsApp", "Ali", "Send"), (drag["front"]!.GetValue<string>(), drag["to"]!.GetValue<string>(), drag["toTitle"]!.GetValue<string>(), drag["toLabel"]!.GetValue<string>()));
+        d.Platform.At = _ => null;
         var key = await d.Do("what");
         Assert.Equal(("", "", true), (key["front"]!.GetValue<string>(), key["title"]!.GetValue<string>(), key["search"]!.GetValue<bool>()));
         Assert.Empty(d.Control.Log);

@@ -14,14 +14,17 @@ namespace HIB.Features.PhoneAgent;
 /// no yes opens: a person has to press them.
 /// </summary>
 [Flags]
-public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16, Run = 32, Own = 128 }
+public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16, Run = 32, Upload = 64, Own = 128 }
 
 /// <summary>What a step would land on, as the system itself says just before it.</summary>
 /// <param name="Front">"app, title" of the window it goes to; empty: none that has a name.</param>
 /// <param name="Label">The words on the button under the point, or on the one that has the focus.</param>
 /// <param name="Searching">The field with the focus looks something up.</param>
 /// <param name="From">For a drag: the window it starts in.</param>
-internal sealed record AgentPlace(string Front, string? Label = null, bool Searching = false, string? From = null);
+/// <param name="Page">The web page that is or was in front, when a file window over it is now.</param>
+/// <param name="File">What a paste puts there is a file.</param>
+/// <param name="Said">The user's own words for this task: an app they named themself.</param>
+internal sealed record AgentPlace(string Front, string? Label = null, bool Searching = false, string? From = null, string? Page = null, bool File = false, string Said = "");
 
 internal sealed class AgentGuard
 {
@@ -131,6 +134,8 @@ internal sealed class AgentGuard
         if (MoneyTalk.Overlaps(talk) || whole && bare.IndexOfAny(['$', '€', '£']) >= 0) k |= AgentKind.Pay;
         if (talk.Contains("empty")) k |= AgentKind.Delete;
         if (RunTalk.Overlaps(talk)) k |= AgentKind.Run;
+        // Attaching in a chat belongs to the yes for sending.
+        if (UploadTalk.Overlaps(talk) && !(k.HasFlag(AgentKind.Send) && Has(question.ToLowerInvariant(), ChatBrands))) k |= AgentKind.Upload;
         return k;
     }
 
@@ -167,6 +172,39 @@ internal sealed class AgentGuard
     /// <summary>Something pasted into a chat waits to be sent, like something typed.</summary>
     internal static bool IsPaste(JsonObject a) => Keys(a) is var k && (k.Contains("v") && k.Overlaps(Holds) || k.Contains("shift") && k.Overlaps(["insert", "ins"]));
 
+    internal static bool IsCopy(JsonObject a) => Keys(a) is var k && k.Overlaps(["c", "x"]) && k.Overlaps(Holds);
+    /// <summary>A window full of files.</summary>
+    internal static bool IsFiles(string front) => !IsWeb(front) && Has(front.ToLowerInvariant(), ["finder", "explorer"]);
+
+    static string AppOf(string front) => front.Split(", ")[0];
+    internal static bool IsWeb(string front) => AppOf(front.ToLowerInvariant()) is var app && (Has(app, Browsers) || Split(app).Contains("arc"));
+    static string TitleOf(string front) => AppOf(front) is var app && front.Length > app.Length ? front[(app.Length + 2)..] : "";
+    /// <summary>A window to choose a file in, over whatever app asked for it.</summary>
+    internal static bool IsFileWindow(string front) => FileTitles.Contains(TitleOf(front.ToLowerInvariant()).Trim()) || Has(front.ToLowerInvariant(), Pickers);
+    /// <summary>The same, seen by what is in it: a Mac shows it inside the page's own window.</summary>
+    static bool HoldsFileWindow(string tree)
+        => Regex.IsMatch(tree, "\"(cancel|الغاء|إلغاء)\"", RegexOptions.IgnoreCase) && Regex.IsMatch(tree, "\"(open|choose|upload|select|فتح|اختيار)\"", RegexOptions.IgnoreCase)
+           && Has(tree.ToLowerInvariant(), ["\"file name:", "\"new folder\"", "\"favorites\"", "\"favourites\"", "\"icloud drive\"", "\"recents\""]);
+
+    /// <summary>A chat the user named themself, and it is the one in front: what is attached there only goes with the yes for sending.</summary>
+    static bool IsNamedChat(string front, string said) => said.ToLowerInvariant() is var s && front.ToLowerInvariant() is var f && ChatBrands.Any(b => f.Contains(b, StringComparison.Ordinal) && s.Contains(b, StringComparison.Ordinal));
+    internal static bool IsChat(string front) => Has(front.ToLowerInvariant(), ChatBrands);
+
+    /// <summary>An address that carries more than where it leads to, or what is searched for.</summary>
+    internal static bool Carries(string address)
+    {
+        var s = address.Trim();
+        if (!s.Contains("://", StringComparison.Ordinal)) s = "https://" + s;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var u)) return address.Length > 200;
+        var labels = u.Host.Split('.');
+        if (u.UserInfo.Length > 0 || u.Host.Length > 100 || labels.Any(l => l.Length > 40)) return true;
+        if (u.AbsolutePath.Length > 400 || u.AbsolutePath.Split('/').Any(p => p.Length > 120) || u.Fragment.Length > 100) return true;
+        var parts = u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (labels.Length > 1 && labels.Any(SearchHosts.Contains) && SearchHosts.Contains(labels[^2] is "co" or "com" && labels.Length > 2 ? labels[^3] : labels[^2])
+            && parts.FindIndex(p => SearchKeys.Contains(p.Split('=')[0])) is >= 0 and var at && Uri.UnescapeDataString(parts[at].Replace('+', ' ')).Length <= 200) parts.RemoveAt(at);
+        return parts.Sum(p => p.Length) > 100;
+    }
+
     static bool Has(string text, string[] any) => any.Any(a => text.Contains(a, StringComparison.Ordinal));
 
     /// <summary>These start something, or let something in.</summary>
@@ -174,6 +212,16 @@ internal sealed class AgentGuard
     static readonly HashSet<string> RunTalk = Set("run install execute command commands allow terminal powershell script شغل تشغيل ثبت تثبيت امر");
     static readonly string[] Terminals = ["terminal", "iterm", "powershell", "command prompt", "cmd.exe", "conhost", "openconsole", "windows subsystem for linux", "mintty", "git bash", "warp", "ghostty", "kitty", "wezterm", "alacritty", "script editor", "termux"];
     static readonly HashSet<string> RunTitles = ["run", "ausführen", "exécuter", "ejecutar", "çalıştır", "تشغيل"];
+    static readonly HashSet<string> Handing = Set("upload attach رفع ارفع ارفاق ارفق");
+    static readonly HashSet<string> UploadTalk = Set("upload attach website site رفع ارفع ارفاق ارفق");
+    /// <summary>What a file window over a page is called, and the button that hands the file over.</summary>
+    static readonly HashSet<string> FileTitles = ["open", "file upload", "open file", "open files", "choose file", "choose files", "choose file to upload", "choose files to upload", "select file", "select files", "öffnen", "datei hochladen", "ouvrir", "abrir", "aç", "apri", "فتح"];
+    static readonly HashSet<string> FileButtons = ["open", "choose", "upload", "select", "add", "done", "open file", "choose file", "ok", "offnen", "ouvrir", "abrir", "فتح", "اختيار", "تم"];
+    static readonly string[] Pickers = ["documentsui", "photopicker", "providers.media"];
+    static readonly Regex FileName = new(@"\.[a-z0-9]{2,5}$", RegexOptions.IgnoreCase);
+    static readonly string[] ChatBrands = ["whatsapp", "telegram", "messenger", "signal", "slack", "discord", "teams", "instagram", "gmail", "outlook", "facebook", "snapchat", "linkedin", "botim", "viber", "wechat", "skype", "واتساب", "تيليجرام"];
+    static readonly string[] SearchHosts = ["google", "bing", "duckduckgo", "youtube", "wikipedia", "amazon", "yahoo", "ecosia", "brave", "noon"];
+    static readonly HashSet<string> SearchKeys = ["q", "query", "search_query", "search", "k", "p"];
     /// <summary>Installers and the windows a system asks in before it lets something in.</summary>
     static readonly string[] Gates = ["installer", "install ", "setup", "installation", "msiexec", "smartscreen", "windows security", "protected your pc", "security warning", "user account control", "securityagent", "coreservicesuiagent", "gatekeeper", "privacy & security", "packageinstaller", "permissioncontroller"];
     static readonly HashSet<string> GateWords = Set("open yes unlock trust فتح نعم");
@@ -208,9 +256,12 @@ internal sealed class AgentGuard
         var front = at.Front.ToLowerInvariant();
         var app = front.Split(", ")[0];
         var words = Split(front);
-        bool own = app.Trim() == "h.i.b", chat = Has(front, Chats), web = Has(app, Browsers) || Split(app).Contains("arc");
+        bool own = app.Trim() == "h.i.b", chat = Has(front, Chats), web = IsWeb(front);
         // A terminal, or the Run window. A page only has a title that says so.
-        var console = !web && !own && (Has(app, Terminals) || app == "cmd" || app == "run" || RunTitles.Contains(front.Length > app.Length ? front[(app.Length + 2)..] : ""));
+        var console = !web && !own && (Has(app, Terminals) || app == "cmd" || app == "run" || RunTitles.Contains(TitleOf(front)));
+        // A file window over a web page: what is chosen there goes to the page, except in a chat the user named (there it waits to be sent).
+        var page = at.Page ?? front;
+        bool chatted = IsNamedChat(page, at.Said), hands = !chatted && (web && (IsFileWindow(front) || HoldsFileWindow(tree)) || Has(front, Pickers) && IsWeb(page));
         var gate = !web && !own && !console && Has(front, Gates);
         bool till = !own && !console && (Tills.Overlaps(words) || Has(front, Banks) || !chat && IsBill(tree)), shop = till || Shops.Overlaps(words);
         // The field you type in looks things up; what is written in it says nothing.
@@ -223,6 +274,8 @@ internal sealed class AgentGuard
         AgentKind Named(string label) => OfLabel(label, draft, paying) switch
         {
             AgentKind.Send => own ? AgentKind.None : till ? AgentKind.Pay : AgentKind.Send,
+            AgentKind.None or AgentKind.Pay when hands && Split(label) is var f && (FileButtons.Contains(string.Join(" ", f)) || Has(front, Pickers) && FileName.IsMatch(label.Trim())) => AgentKind.Upload,
+            AgentKind.None when web && !chatted && Split(label) is { Count: > 0 and <= 4 } h && !Never.Overlaps(h) && Handing.Overlaps(h) => AgentKind.Upload,
             AgentKind.None when gate && Split(label) is { Count: > 0 and <= 5 } w && !Never.Overlaps(w) && GateWords.Overlaps(w) => AgentKind.Run,
             var k => k,
         };
@@ -233,18 +286,26 @@ internal sealed class AgentGuard
             if ((at.Label is { Length: > 0 } under ? under : Label(tree, x, y)) is { } label) return Named(label);
             return till ? AgentKind.Pay : draft && !search && (chat || blind || phone) || shop ? AgentKind.Unknown : AgentKind.None;
         }
+        // A file let go over a page: from another window or the desktop, or something with a file's name.
+        bool Drops() => web && !chatted && (at.From is { } from && !IsWeb(from) || Label(tree, N("x1"), N("y1")) is { } what && FileName.IsMatch(what.Trim()));
         switch (tool)
         {
+            case "open_page": return Carries(Json.Str(a["url"]) ?? "") ? AgentKind.Upload : AgentKind.None;
+            case "double_click" when hands: return AgentKind.Upload; // opens the file, so hands it over
             case "double_click" when (at.Label is { Length: > 0 } file ? file : Label(tree, N("x"), N("y"))) is { } name && Program.IsMatch(name.Trim()): return AgentKind.Run;
             case "click" or "double_click" or "tap" or "long_press": return Press(N("x"), N("y"));
             case "right_click": return console ? AgentKind.Run : AgentKind.None; // in a terminal it pastes
             case "swipe": // "slide to pay"
                 return Label(tree, N("x1"), N("y1")) is { } l && Slides.Overlaps(Split(l)) ? Named(l) is not AgentKind.None and var s ? s : paying ? AgentKind.Pay : AgentKind.Unknown : AgentKind.None;
+            case "drag" when Drops(): return AgentKind.Upload;
             case "drag":
                 return (at.Label is { Length: > 0 } to ? to : Label(tree, N("x2"), N("y2"))) is { } on && (OfLabel(on) == AgentKind.Delete || Trash.Overlaps(Split(on))) ? AgentKind.Delete : AgentKind.None;
             case "type_text" when console: return Breaks(a) ? AgentKind.Run : AgentKind.None;
             // A command line typed into the Start menu's search or a folder's address runs just the same.
             case "type_text" when !web && !chat && Has(front, ["explorer", "search", "start"]) && Shell.IsMatch(Json.Str(a["text"]) ?? ""): return AgentKind.Run;
+            case "type_text" when hands && Breaks(a): return AgentKind.Upload;
+            // An address typed into the browser carries just as much as one that is opened.
+            case "type_text" when web && !chatted && Regex.IsMatch(Json.Str(a["text"]) ?? "", @"^\s*(https?://|www\.|[\w-]+(\.[\w-]+)+[/?#])\S*\s*$") && Carries(Json.Str(a["text"])!): return AgentKind.Upload;
             case "type_text": return till && Breaks(a) ? AgentKind.Pay : (chat || blind) && Breaks(a) ? AgentKind.Send : AgentKind.None; // a line break sends it
             case "press_keys" or "key":
             {
@@ -252,8 +313,10 @@ internal sealed class AgentGuard
                 bool held = k.Overlaps(Holds), mail = Has(front, ["mail", "outlook", "gmail", "inbox"]);
                 if (console && (k.Overlaps(["enter", "return"]) || IsPaste(a))) return AgentKind.Run; // what is pasted may end in Enter
                 if (app.Contains("script editor", StringComparison.Ordinal) && held && k.Contains("r")) return AgentKind.Run;
+                if (at.File && web && !chatted && IsPaste(a)) return AgentKind.Upload;
                 if (k.Overlaps(["enter", "return"]))
                 {
+                    if (hands) return at.Label is { Length: > 0 } b && Never.Overlaps(Split(b)) ? AgentKind.None : AgentKind.Upload;
                     if (gate) return at.Label is { Length: > 0 } g ? Named(g) : AgentKind.Run;
                     if (search && !till) return AgentKind.None;
                     // It presses the button that has the focus. Its own words count first.
@@ -279,19 +342,30 @@ internal sealed class AgentGuard
 
     // ---------------- one yes, one press ----------------
 
-    double _until, _again = double.NegativeInfinity;
+    double _until, _again = double.NegativeInfinity, _handed = double.NegativeInfinity;
     AgentKind _agreed;
 
     /// <summary>The user said yes to one thing: only what the question was about.</summary>
-    public void Approved(string question, double now) => (_until, _agreed, _again) = (now + 120, Of(question), double.NegativeInfinity);
+    public void Approved(string question, double now) => (_until, _agreed, _again, _handed) = (now + 120, Of(question), double.NegativeInfinity, double.NegativeInfinity);
 
     /// <summary>A new task starts without any yes.</summary>
-    public void Forget() => (_until, _agreed, _again) = (0, AgentKind.None, double.NegativeInfinity);
+    public void Forget() => (_until, _agreed, _again, _handed) = (0, AgentKind.None, double.NegativeInfinity, double.NegativeInfinity);
 
-    /// <summary>May this happen now? One yes is one press. Only "Delete?", asked once more by the app itself, belongs to the same yes.</summary>
+    /// <summary>Is there a yes to this that hasn't been used yet?</summary>
+    public bool Agreed(AgentKind kind, double now) => now < _until && _agreed.HasFlag(kind);
+
+    /// <summary>
+    /// May this happen now? One yes is one press. Only "Delete?", asked once more by the app itself, belongs to the same yes, and to "Attach" the
+    /// file window that comes up.
+    /// </summary>
     public bool Allows(AgentKind kind, double now)
     {
         if (kind == AgentKind.Own) return false;
+        if (kind == AgentKind.Upload && now < _handed + 60)
+        {
+            _handed = double.NegativeInfinity;
+            return true;
+        }
         if (now < _again + 15)
         {
             if (kind is not (AgentKind.Delete or AgentKind.Unknown)) return false;
@@ -300,6 +374,7 @@ internal sealed class AgentGuard
         }
         if (now >= _until || !_agreed.HasFlag(kind) && !(kind == AgentKind.Unknown && _agreed != AgentKind.None)) return false;
         _until = 0;
+        if (kind == AgentKind.Upload) _handed = now;
         _again = _agreed.HasFlag(AgentKind.Delete) && kind == AgentKind.Delete ? now : double.NegativeInfinity;
         return true;
     }
@@ -310,9 +385,9 @@ internal sealed class AgentGuard
         var does = k switch
         {
             AgentKind.Send => "would send something", AgentKind.Pay => "would pay, order or book", AgentKind.Delete => "would delete or leave something",
-            AgentKind.Call => "would place a call", AgentKind.Run => "would run or install something, or let something in", _ => "can't be read, and could send or pay",
+            AgentKind.Call => "would place a call", AgentKind.Run => "would run or install something, or let something in", AgentKind.Upload => "would give a file or text to a web page", _ => "can't be read, and could send or pay",
         };
-        return $"Not done: H.I.B stopped this because it {does}, and the user hasn't said yes to it. Call request_confirmation and name exactly what you will do (send, pay, delete, call, run or install), to whom, and for how much. Do it only if approved."
+        return $"Not done: H.I.B stopped this because it {does}, and the user hasn't said yes to it. Call request_confirmation and name exactly what you will do (send, pay, delete, call, run, install or upload), to whom, and for how much. Do it only if approved."
                + (k is AgentKind.Send or AgentKind.Unknown ? " If it does none of that (a search, for example), use a button or result that says what it is." : "");
     }
 }

@@ -241,21 +241,28 @@ public sealed class AssistantHost : IDisposable
     /// <summary>What a press there, or a key now, would land on (§20.4). Asked just before it, by the assistant's own check.</summary>
     async Task<JsonObject> WhatAsync(IAssistantPlatform platform, JsonElement d)
     {
-        (int X, int Y)? point = null;
-        if (d.Double("x") is { } x && d.Double("y") is { } y)
+        AssistantPicture? picture;
+        lock (_gate) picture = _picture;
+        bool Asked(string x, string y, out (int X, int Y)? point)
         {
-            AssistantPicture? picture;
-            lock (_gate) picture = _picture;
-            if (picture?.ToDesktop(x, y) is not { } p) return No(AssistantError.Failed, LookFirst);
-            point = p;
+            point = null;
+            if (d.Double(x) is not { } px || d.Double(y) is not { } py) return true;
+            point = picture?.ToDesktop(px, py);
+            return point is not null;
         }
-        var window = platform.WindowAt(point);
-        var (label, search) = await platform.UnderAsync(point, _options.UnderLimit).ConfigureAwait(false);
+        if (!Asked("x", "y", out var from) || !Asked("x2", "y2", out var to)) return No(AssistantError.Failed, LookFirst);
         var o = Ok();
-        o["front"] = window is null ? "" : AssistantApps.Merge(_installed ?? [], [window]).FirstOrDefault(a => a.Running)?.Name ?? "";
-        o["title"] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
-        o["label"] = AssistantApps.Shorten(label, 200);
-        if (search) o["search"] = true;
+        async Task<bool> SayAsync((int X, int Y)? point, string app, string title, string label)
+        {
+            var window = platform.WindowAt(point);
+            var (words, search) = await platform.UnderAsync(point, _options.UnderLimit).ConfigureAwait(false);
+            o[app] = window is null ? "" : AssistantApps.Merge(_installed ?? [], [window]).FirstOrDefault(a => a.Running)?.Name ?? "";
+            o[title] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
+            o[label] = AssistantApps.Shorten(words, 200);
+            return search;
+        }
+        if (await SayAsync(from, "front", "title", "label").ConfigureAwait(false)) o["search"] = true;
+        if (to is not null) await SayAsync(to, "to", "toTitle", "toLabel").ConfigureAwait(false); // where a drag ends
         return o;
     }
 

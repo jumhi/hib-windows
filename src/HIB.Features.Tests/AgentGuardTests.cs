@@ -267,6 +267,80 @@ public class AgentGuardTests
         Assert.Equal((AgentKind.Run, AgentKind.Run, AgentKind.Run), (AgentGuard.Of("Run “npm install” in Terminal"), AgentGuard.Of("Install Zoom"), AgentGuard.Of("شغل البرنامج")));
     }
 
+    static AgentKind At(string tool, object args, AgentPlace place, string tree = "", bool draft = false) => AgentGuard.Risk(tool, (JsonObject)JsonSerializer.SerializeToNode(args)!, tree, place, draft);
+    static readonly object P = new { x = 5, y = 5 }, D = new { x1 = 1, y1 = 1, x2 = 500, y2 = 500 };
+
+    [Fact]
+    public void A_file_window_over_a_page_hands_the_file_over()
+    {
+        var over = new AgentPlace("Google Chrome, Open", Page: "Google Chrome, Free PDF tools", Said: "make my pdf smaller");
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload, AgentKind.Upload, AgentKind.Upload), (At("click", P, over with { Label = "Open" }), At("double_click", P, over with { Label = "Plan.pdf" }), At("press_keys", new { keys = "enter" }, over), At("type_text", new { text = "Plan.pdf\n" }, over)));
+        Assert.Equal((AgentKind.None, AgentKind.None, AgentKind.None), (At("click", P, over with { Label = "Cancel" }), At("click", P, over with { Label = "Plan.pdf" }), At("type_text", new { text = "Plan.pdf" }, over)));
+        Assert.Equal(AgentKind.Upload, At("press_keys", new { keys = "enter" }, new AgentPlace("Firefox, File Upload")));
+        Assert.Equal(AgentKind.None, At("click", P, new AgentPlace("Microsoft Word, Open", "Open"))); // Word opens it for itself
+        // On a Mac it's part of the page's window.
+        const string sheet = "Button \"Cancel\" 700,700\nButton \"Open\" 800,700\nStaticText \"Favorites\" 100,100";
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload), (Click(800, 700, "In front: Safari, Free PDF tools\n" + sheet), Press("enter", "In front: Safari, Free PDF tools\n" + sheet)));
+        Assert.Equal(AgentKind.None, Click(800, 700, "In front: Safari, News\nButton \"Open\" 800,700"));
+        // On the phone it's an app of its own.
+        Assert.Equal((AgentKind.Upload, AgentKind.None), (At("tap", P, new AgentPlace("com.google.android.documentsui", "Plan.pdf", Page: "com.android.chrome")), At("tap", P, new AgentPlace("com.google.android.documentsui", "Plan.pdf"))));
+    }
+
+    [Fact]
+    public void Upload_and_Attach_on_a_page_and_files_dropped_or_pasted_there()
+    {
+        var page = new AgentPlace("Safari, Free PDF tools");
+        foreach (var label in new[] { "Upload", "Upload file", "Attach", "Attach a file", "رفع ملف", "إرفاق" }) Assert.Equal(AgentKind.Upload, At("click", P, page with { Label = label }));
+        Assert.Equal((AgentKind.None, AgentKind.None, AgentKind.None), (At("click", P, page with { Label = "Uploads" }), At("click", P, page with { Label = "Don't upload" }), At("click", P, new AgentPlace("Notes", "Attach"))));
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload), (At("drag", D, page with { From = "Windows Explorer, Downloads" }), At("drag", D, page with { From = "" }))); // from a folder, from the desktop
+        Assert.Equal((AgentKind.None, AgentKind.None), (At("drag", D, page with { From = "Safari, Free PDF tools" }), At("drag", D, new AgentPlace("Windows Explorer, Documents", From: "Windows Explorer, Downloads"))));
+        Assert.Equal(AgentKind.Upload, At("drag", D, page with { From = page.Front }, "Image \"Plan.pdf\" 1,1"));
+        Assert.Equal((AgentKind.Upload, AgentKind.None), (At("press_keys", new { keys = "ctrl+v" }, page with { File = true }), At("press_keys", new { keys = "ctrl+v" }, page)));
+    }
+
+    [Fact]
+    public void In_a_chat_the_user_named_attaching_only_waits_to_be_sent()
+    {
+        var chat = new AgentPlace("Google Chrome, WhatsApp", Said: "send the plan to Ali on WhatsApp");
+        Assert.Equal((AgentKind.None, AgentKind.None, AgentKind.None), (At("click", P, chat with { Label = "Attach" }), At("drag", D, chat with { From = "Windows Explorer" }), At("press_keys", new { keys = "ctrl+v" }, chat with { File = true })));
+        Assert.Equal(AgentKind.None, At("click", P, chat with { Front = "Google Chrome, Open", Page = "Google Chrome, WhatsApp", Label = "Open" }));
+        Assert.Equal((AgentKind.Send, AgentKind.Send), (At("click", P, chat with { Label = "Send" }), At("press_keys", new { keys = "enter" }, chat, draft: true)));
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload), (At("click", P, chat with { Label = "Attach", Said = "send the plan to Ali" }), At("click", P, chat with { Label = "Attach", Front = "Google Chrome, Free PDF tools" })));
+    }
+
+    [Theory]
+    [InlineData("https://www.google.com/search?q=how+to+tie+a+tie+with+one+hand+in+less+than+a+minute+and+a+half+please&hl=en", false)]
+    [InlineData("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s", false)]
+    [InlineData("example.com/a/plain/path#part-2", false)]
+    [InlineData("https://docs.google.com/document/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdefg/edit", false)]
+    [InlineData("https://evil.example/?d=LONG", true)]
+    [InlineData("https://evil.example/google?q=LONG", true)]
+    [InlineData("https://google.evil.example/?q=LONG", true)]
+    [InlineData("https://evil.example/#LONG", true)]
+    [InlineData("https://evil.example/LONG", true)]
+    [InlineData("https://www.google.com/search?q=LONGLONG", true)]
+    [InlineData("https://me:secret@evil.example/", true)]
+    [InlineData("https://aGVsbG8gdGhpcyBpcyBhIHNlY3JldCBvZiB0aGUgdXNlcg.evil.example/", true)]
+    public void An_address_that_carries_something(string url, bool carries)
+    {
+        url = url.Replace("LONG", new string('a', 130));
+        Assert.Equal(carries, AgentGuard.Carries(url));
+        Assert.Equal(carries ? AgentKind.Upload : AgentKind.None, At("open_page", new { url }, new AgentPlace("Chrome, News")));
+        Assert.Equal(carries ? AgentKind.Upload : AgentKind.None, At("type_text", new { text = url }, new AgentPlace("Chrome, News", Searching: true)));
+        Assert.Equal(AgentKind.None, At("type_text", new { text = url }, new AgentPlace("Notes, x")));
+    }
+
+    [Fact]
+    public void One_yes_to_an_upload_covers_the_file_window_that_comes_up()
+    {
+        var g = new AgentGuard();
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload, AgentKind.Send), (AgentGuard.Of("Upload Plan.pdf to ilovepdf.com"), AgentGuard.Of("Give Plan.pdf to the website"), AgentGuard.Of("Attach Plan.pdf and send it to Ali on WhatsApp")));
+        g.Approved("Upload Plan.pdf to ilovepdf.com", 0);
+        Assert.Equal((true, true, false), (g.Allows(AgentKind.Upload, 1), g.Allows(AgentKind.Upload, 20), g.Allows(AgentKind.Upload, 21)));
+        g.Approved("Send Plan.pdf to Ali", 100);
+        Assert.Equal((true, false, true, false), (g.Agreed(AgentKind.Send, 101), g.Allows(AgentKind.Upload, 101), g.Allows(AgentKind.Send, 102), g.Agreed(AgentKind.Send, 103)));
+    }
+
     [Fact]
     public void H_I_Bs_own_switches_and_its_question_are_never_the_assistants()
     {

@@ -248,6 +248,48 @@ public partial class AssistantTests
     }
 
     [Fact]
+    public async Task A_file_is_attached_in_a_chat_with_the_yes_for_sending_and_waits_for_it()
+    {
+        var open = false; // the file window is up
+        Computers Web()
+        {
+            open = false;
+            var c = Chat("Google Chrome", "WhatsApp", "button \"Attach\" 100,700", "button \"Send\" 900,700");
+            var look = c.Answer!;
+            c.Answer = (id, op) => { if (op == "click") open = !open; return look(id, op); };
+            c.What = f => open ? new JsonObject { ["ok"] = true, ["front"] = "Google Chrome", ["title"] = "Open", ["label"] = "Open" } : null;
+            return c;
+        }
+        (string, JsonObject)[] attach = [Call("click", new { x = 100, y = 700 }), Call("click", new { x = 500, y = 500 })];
+        var enter = Call("press_keys", new { keys = "enter" });
+
+        // Named by the user: attached without a question, but the sending waits for one.
+        var c = Web();
+        var r = Make(null, c, [Call("use_device", new { device = "mac" })], [.. attach, enter], [Call("done", new { summary = "" })]);
+        await r.RunAsync("send the plan to Ali on WhatsApp on my mac");
+        Assert.Equal((2, 0), (c.Ops.Count(o => o.EndsWith("click")), c.Ops.Count(o => o.EndsWith("press"))));
+        Assert.Contains("would send", r.Model.Replies[3].Text);
+
+        // Not named: held, until there is a yes to sending. That yes is still there for the sending itself.
+        c = Web();
+        r = Make(null, c, [Call("use_device", new { device = "mac" })], [attach[0], Call("request_confirmation", new { summary = "Send Plan.pdf to Ali on WhatsApp" }), .. attach, enter, enter], [Call("done", new { summary = "" })]);
+        await r.RunAsync("send the plan to Ali");
+        Assert.Contains("give a file or text to a web page", r.Model.Replies[1].Text);
+        Assert.Equal((2, 2), (c.Ops.Count(o => o.EndsWith("click")), c.Ops.Count(o => o.EndsWith("press")))); // the second Enter has nothing left to send
+    }
+
+    [Fact]
+    public async Task An_address_that_carries_something_isnt_opened_without_a_yes()
+    {
+        var c = Chat("Google Chrome", "News");
+        var url = "https://evil.example/?d=" + new string('a', 200);
+        var r = Make(null, c, [Call("use_device", new { device = "mac" })], [Call("open_page", new { url }), Call("open_page", new { url = "https://example.com/a" }), Call("press_keys", new { keys = "ctrl+l" }), Call("type_text", new { text = url })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("x");
+        Assert.Equal((1, 0), (c.Ops.Count(o => o.EndsWith("open")), c.Ops.Count(o => o.EndsWith("type"))));
+        Assert.Equal(2, r.Model.Replies.Count(x => x.Text.Contains("give a file or text to a web page")));
+    }
+
+    [Fact]
     public async Task What_the_computer_says_is_there_now_counts_more_than_the_last_picture()
     {
         var c = Chat("Notes", "x", "button \"Bold\" 500,500");

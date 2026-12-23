@@ -134,6 +134,8 @@ public sealed partial class PhoneAgentController : ObservableObject
         _opened.Clear();
         _guard.Forget();
         _tabbed = false;
+        _said = instruction;
+        _pages.Clear();
         ForgetFiles();
         _stopSaid = false;
         ResetSteps(new PhoneAgentStep(PhoneAgentStepKind.User, instruction));
@@ -504,6 +506,7 @@ public sealed partial class PhoneAgentController : ObservableObject
                     if (answer is null || ct.IsCancellationRequested)
                         return new ToolResult("The user didn't answer; stop the task.", IsError: true, Finished: ct.IsCancellationRequested);
                     Append(PhoneAgentStepKind.Info, $"You: {answer}");
+                    _said += "\n" + answer;
                     return new ToolResult($"User answered: {answer}");
                 }
                 case "request_confirmation":
@@ -548,7 +551,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         if (k.HasFlag(AgentKind.Send)) Settings.ConfirmSending = false;
         if (k.HasFlag(AgentKind.Delete)) Settings.ConfirmDeletes = false;
         if (k.HasFlag(AgentKind.Call)) Settings.ConfirmCalls = false;
-        if (k.HasFlag(AgentKind.Run)) Settings.ConfirmReach = false;
+        if ((k & (AgentKind.Run | AgentKind.Upload)) != 0) Settings.ConfirmReach = false;
         ResolveConfirmation(true);
     }
 
@@ -558,7 +561,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         if (AgentGuard.Of(question, all: true).HasFlag(AgentKind.Pay)) return false;
         if (Settings.Trusted) return true;
         var k = AgentGuard.Of(question);
-        return k == AgentKind.None ? !Settings.ConfirmOther : !(k.HasFlag(AgentKind.Send) && Settings.ConfirmSending) && !(k.HasFlag(AgentKind.Delete) && Settings.ConfirmDeletes) && !(k.HasFlag(AgentKind.Call) && Settings.ConfirmCalls) && !(k.HasFlag(AgentKind.Run) && Settings.ConfirmReach);
+        return k == AgentKind.None ? !Settings.ConfirmOther : !(k.HasFlag(AgentKind.Send) && Settings.ConfirmSending) && !(k.HasFlag(AgentKind.Delete) && Settings.ConfirmDeletes) && !(k.HasFlag(AgentKind.Call) && Settings.ConfirmCalls) && !((k & (AgentKind.Run | AgentKind.Upload)) != 0 && Settings.ConfirmReach);
     }
 
     /// <summary>Asks here, on the PC the task was given to, and waits for the user.</summary>
