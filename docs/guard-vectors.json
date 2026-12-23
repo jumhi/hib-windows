@@ -1,0 +1,78 @@
+{
+  "WARNING": "TEST KEYS. Everybody can read them: never use one for a real device or a real PC.",
+  "about": "SPACE.md 23.2 and 23.3. All bytes are base64. private = the 32-byte number, public = 04, X, Y. body1 and body2 are hashed exactly as they are on the wire.",
+  "keys": {
+    "D": {
+      "private": "sIr9iDmbBSQinGGqUluHe54r50Tb06xYNpF0tYKQ+Aw=",
+      "public": "BFl6dc5ORjiFZJbI6yNH0B+DVusDvlJGimUUr7dnVVYo0ZDNGoC2ToNtHhyXfskp2NVXA2xei1ax+GGEfnV2dQ0="
+    },
+    "G": {
+      "private": "MOd8bQaluN+iMvWtPPH+JCHWoxnOLTtdKyu+4qAMRAQ=",
+      "public": "BI6Ghkbe2Pr1osLTJwTWRKzShZUOD8orduf4dz86r4Z0GBDY71WRgtfR8z2ufPXHMVf+KMe+XSEY3zl33IPzWnQ="
+    },
+    "eD": {
+      "private": "JwSIFS21YAV7cnW/0/zZd0tyz286QiWK/OPJbuaT8rw=",
+      "public": "BGQEEwSBVp4LtMQ7yuwmDeYaoectrw6SEKISxQ4Zbl1lY0Sq205EHeqFNaRxHTlbFMs55std3QHniys5ccNWRyk="
+    },
+    "eG": {
+      "private": "nx8rw3oaCxKWrLbTanb3FRHfmHRI8kJpYh0VrXvqToI=",
+      "public": "BGqEVAuohLbdjO4rHiHij+iWASyjF/vxjbH9djC3AVrtTeFSgH5EjVzjoIz+84T/2i+iiNXVjuLlPsRkH2i9CqQ="
+    }
+  },
+  "body1": "{\"v\":1,\"device\":\"Test phone \\u00E9\",\"e\":\"BGQEEwSBVp4LtMQ7yuwmDeYaoectrw6SEKISxQ4Zbl1lY0Sq205EHeqFNaRxHTlbFMs55std3QHniys5ccNWRyk=\",\"n\":\"O+7FHFu8mqExP+22iO3rlw==\"}",
+  "body1Bytes": "eyJ2IjoxLCJkZXZpY2UiOiJUZXN0IHBob25lIFx1MDBFOSIsImUiOiJCR1FFRXdTQlZwNEx0TVE3eXV3bURlWWFvZWN0cnc2U0VLSVN4UTRaYmwxbFkwU3EyMDVFSGVxRk5hUnhIVGxiRk1zNTVzdGQzUUhuaXlzNWNjTldSeWs9IiwibiI6Ik8rN0ZIRnU4bXFFeFArMjJpTzNybHc9PSJ9",
+  "body2": "{\"v\":1,\"e\":\"BGqEVAuohLbdjO4rHiHij+iWASyjF/vxjbH9djC3AVrtTeFSgH5EjVzjoIz+84T/2i+iiNXVjuLlPsRkH2i9CqQ=\",\"n\":\"rY10sn+q9g04xL/hzr2UOg==\"}",
+  "body2Bytes": "eyJ2IjoxLCJlIjoiQkdxRVZBdW9oTGJkak80ckhpSGlqK2lXQVN5akYvdnhqYkg5ZGpDM0FWcnRUZUZTZ0g1RWpWempvSXorODRULzJpK2lpTlhWanVMbFBzUmtIMmk5Q3FRPSIsIm4iOiJyWTEwc24rcTlnMDR4TC9oenIyVU9nPT0ifQ==",
+  "agreements": {
+    "eD_eG": "5F7xqHLY/3myWYlTceWIKtlwjUUKViLQ2YbeNGkB6X8=",
+    "D_eG": "5YFwdlmC0P+ah+U2Ztt2afKeGpLCaalEgSM02qsnc9s=",
+    "eD_G": "L64fIIpsf8OfWGxzIzK7PQyPzE4U6Gr5j2xEvqy5Sg8="
+  },
+  "salt": "ZbcbxaBH9hFjJ5eWTsxY62AiYMQ/Pv+bbeYHtZgNjR0=",
+  "keyDeviceToGuard": "ijmryTexc1oMmYA/IsJyk+0i4aoaNn+xnO3utswRM0w=",
+  "keyGuardToDevice": "pmxH5EnuAUZwvcZypEMiVYQRfM/xKXQjX0TKyJ1qo58=",
+  "deviceToGuard": [
+    {
+      "counter": 0,
+      "text": "{\"t\":\"hi\",\"name\":\"Test phone é\"}",
+      "plain": "eyJ0IjoiaGkiLCJuYW1lIjoiVGVzdCBwaG9uZSDDqSJ9",
+      "onTheWire": "MQAAAC3/5B+6mXfhJZZfWMpHnf7AULO9MHw8dvmnSDcSqgkYXqCcxNTHeeDz8pAbJrID/nE="
+    },
+    {
+      "counter": 1,
+      "text": "{\"t\":\"drive\",\"on\":true}",
+      "plain": "eyJ0IjoiZHJpdmUiLCJvbiI6dHJ1ZX0=",
+      "onTheWire": "JwAAAOOTzsqlTQTaYsRNWRjG9BitprIGZh2ZkXMLyfHqzprrQmFsK65sbA=="
+    },
+    {
+      "counter": 2,
+      "text": "{\"t\":\"text\",\"s\":\"Grüße مرحبا \uD83D\uDC4B\"}",
+      "plain": "eyJ0IjoidGV4dCIsInMiOiJHcsO8w59lINmF2LHYrdio2Kcg8J+RiyJ9",
+      "onTheWire": "OgAAAB4IYl+SJBEHALOpdzhNsV7NeK+aTvsXtQDOYJFK7mqdIG3p0Q2SBvF2RoV4IU6tWRPdW/X8BhTbWGs="
+    }
+  ],
+  "guardToDevice": [
+    {
+      "counter": 0,
+      "text": "{\"t\":\"state\",\"desk\":\"lock\",\"admin\":false,\"user\":\"Test\",\"screens\":[{\"id\":\"1\",\"x\":0,\"y\":0,\"w\":1920,\"h\":1080,\"main\":true}],\"unlock\":false}",
+      "plain": "eyJ0Ijoic3RhdGUiLCJkZXNrIjoibG9jayIsImFkbWluIjpmYWxzZSwidXNlciI6IlRlc3QiLCJzY3JlZW5zIjpbeyJpZCI6IjEiLCJ4IjowLCJ5IjowLCJ3IjoxOTIwLCJoIjoxMDgwLCJtYWluIjp0cnVlfV0sInVubG9jayI6ZmFsc2V9",
+      "onTheWire": "lwAAAP9gettF02KnJFAje9H79R2QTiufucyRQ4baFRsthF8IsBhusRf9/+aQ+Px3Dqz9WUwS28eyw7a/NQvJHtZPQq3XDybR8DpovBFVRGtfQhntZWj4/tRA2okCg5pXsHgyEn2uNY6myDlyp2cV6ftgjGii0+JhbJYh6FRDaJ5k6RjB0wFG3nhYQ/CaqhNGkWg+HXUbV+WXxbo="
+    },
+    {
+      "counter": 1,
+      "plain": "AQcAAABABoQDAACAPgAAAD//2P/gAAD/2Q==",
+      "onTheWire": "KQAAAM2d2TZ+xdWBsMcFFR+OU1GEwMI2Lat2rUSXY4Q0Ed7hdJB6oUiKKyPK"
+    },
+    {
+      "counter": 2,
+      "text": "{\"t\":\"pong\",\"n\":1}",
+      "plain": "eyJ0IjoicG9uZyIsIm4iOjF9",
+      "onTheWire": "IgAAANojolerVMqbebrXK11WrpAAk4aitEoI83EajwMlUm+30Qs="
+    }
+  ],
+  "allowing": {
+    "r": "54UbQSipHTKvzFVduW6SvXbz+BJmF/ODxC2npi1BEhY=",
+    "commit": "vJS9C+UoTt4YmuGBMF5fVH8A/bvan/pBomwMTcCStzE=",
+    "digits": "045700"
+  }
+}

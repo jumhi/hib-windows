@@ -1570,6 +1570,8 @@ DPAPI machine scope), `D` = the device's long-term key (Mac: Keychain; phone: Ke
    per direction from 0, no gaps. First frame of the device: `{"t":"hi","name":"<device name>"}`; of the guard: `state` (below).
 - 5 s for the handshake, 8 open handshakes at most, after 5 failures from an address 30 s of silence. Test vectors: `docs/guard-vectors.json` (made by
   Windows, checked by all three apps).
+- Both sides check that every point they get is 04 ‖ X ‖ Y and on the curve. Until `hi` has opened, a frame is ≤ 4096 bytes and nothing is acted on; body1 and body2 are hashed
+  exactly as they came. One frame that doesn't open (changed, sent twice, left out) ends the line. The name on the PC is the one the device had when it was allowed, not the one in `hi`.
 
 ### 23.3 Allowing a device (once, at the PC)
 1. In H.I.B on the PC, "Set up" starts the elevated window. Per linked device it wants: PC → device over the existing encrypted link
@@ -1587,7 +1589,7 @@ D→G {"t":"drive","on":true}                       // from here this device's i
 D→G {"t":"move","x":,"y":} {"t":"rel","dx":,"dy":} {"t":"button","b":"left","down":true} {"t":"wheel","dx":,"dy":} {"t":"key","usage":4,"down":true}   // as ctl* in §9.3
 D→G {"t":"text","s":"…"}                          // Unicode typing (phone keyboard, password field); ≤ 512 characters; never logged, buffers wiped
 D→G {"t":"see","on":true,"maxW":1600}             // pictures of the desk while it isn't "user"
-G→D 0x01 ‖ u32 seq ‖ u16 w ‖ u16 h ‖ f32 cursorX ‖ f32 cursorY ‖ JPEG     // only when something changed, ≤ 8 a second, newest wins
+G→D 0x01 ‖ u32 seq ‖ u16 w ‖ u16 h ‖ f32 cursorX ‖ f32 cursorY ‖ JPEG     // little-endian; only when something changed, ≤ 8 a second, newest wins
 D→G {"t":"wakeScreen"}                            // lifts the curtain: display on, one harmless key
 D→G {"t":"cad"}                                   // Ctrl+Alt+Del, only while the PC asks for it
 D→G {"t":"ping","n":1} / G→D {"t":"pong","n":1}   // every 5 s; 15 s of silence closes; all held keys and buttons are let go on close
