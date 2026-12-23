@@ -43,6 +43,7 @@ public class AssistantAskTests
             Assert.NotNull(Shown("No"));
         }
         await Asked("Send");
+        Assert.True(h.Main.ShowsPermissions); // no assistant answers its own question
         h.Shot("assistant-asks");
         Shown("Always")!.Command!.Execute(null);
         await Asked("Pay");
@@ -53,6 +54,7 @@ public class AssistantAskTests
         Assert.NotNull(Shown("Always"));
         Shown("Yes, do it")!.Command!.Execute(null);
         await RoamUiTests.PumpUntil(() => !agent.IsRunning);
+        Assert.False(h.Main.ShowsPermissions);
         Assert.Equal((false, true, false), (agent.Settings.ConfirmSending, agent.Settings.ConfirmCalls, agent.Settings.Trusted));
 
         h.Go("s.assistant");
@@ -64,7 +66,17 @@ public class AssistantAskTests
         Assert.False(row.IsOn); // off unless switched on
         row.IsOn = true;
         h.Go("desk");
+        Assert.False(h.Main.ShowsPermissions);
+        h.Go("s.general");
+        h.Main.SettingsQuery = "clipboard";
+        Assert.False(h.Main.ShowsPermissions);
+        h.Main.SettingsQuery = "without asking"; // the search brings the switch up as well
+        Assert.True(h.Main.ShowsPermissions);
+        h.Main.SettingsQuery = "";
+        h.Go("agent.key");
+        Assert.True(h.Main.ShowsPermissions);
         h.Go("s.assistant");
+        Assert.True(h.Main.ShowsPermissions);
         h.Settle();
         Assert.DoesNotContain("Placing calls", Text());
         Assert.Contains("It still asks before it pays for anything.", Text());

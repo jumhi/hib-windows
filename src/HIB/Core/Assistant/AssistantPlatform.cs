@@ -36,6 +36,8 @@ public interface IAssistantPlatform : IDisposable
     /// looks something up. What is written in a field is never read. Empty when it takes longer than <paramref name="limit"/>.
     /// </summary>
     Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit) => Task.FromResult(("", false));
+    /// <summary>Is the window at this desktop pixel, or the one the keyboard goes to (null), one of H.I.B's own?</summary>
+    bool IsOwn((int X, int Y)? point) => false;
     bool Launch(InstalledApp app);
     bool Activate(AssistantWindow window);
     bool OpenPage(string url);

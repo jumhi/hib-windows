@@ -23,6 +23,7 @@ public sealed class AssistantHost : IDisposable
     public const string LookFirst = "Look at the screen first.";
     public const string NoKey = "There is no such key.";
     public const string AdminApp = "That app runs as administrator, so Windows doesn't let H.I.B use it.";
+    public const string OwnPermissions = "These are H.I.B's own permissions. Only the user may change them, with their own hand: Settings, Assistant.";
     public const string NoSupport = "The assistant can't use this computer.";
 
     readonly AssistantOptions _options;
@@ -59,6 +60,14 @@ public sealed class AssistantHost : IDisposable
 
     /// <summary>Is that computer still linked? (Its run ends when it stays away.)</summary>
     public Func<string, bool> OwnerLinked { get; set; } = _ => true;
+
+    /// <summary>
+    /// H.I.B's window here shows the assistant's own switches, or a question it asks: no assistant, from here or from another computer,
+    /// presses, types or drags in H.I.B's windows then. Set by the app; asked right before every press, from any thread.
+    /// </summary>
+    public Func<bool> ShowsPermissions { get; set; } = () => false;
+
+    bool IsOffLimits(IAssistantPlatform platform, (int X, int Y)? point) => platform.IsOwn(point) && ShowsPermissions();
 
     /// <summary>A run is on: the pill shows.</summary>
     public bool IsActive { get { lock (_gate) return _runs.Current is not null; } }
@@ -311,12 +320,14 @@ public sealed class AssistantHost : IDisposable
             {
                 if (At("x", "y") is not { } p) return No(AssistantError.Failed, LookFirst);
                 if (!platform.CanReach(p)) return No(AssistantError.Permission, AdminApp);
+                if (IsOffLimits(platform, p)) return No(AssistantError.Failed, OwnPermissions);
                 var button = d.Str("button") == "right" ? RoamButton.Right : RoamButton.Left;
                 MoveTo(c, p.X, p.Y);
                 await _options.Pause(60).ConfigureAwait(false);
                 for (var i = 0; i < Math.Clamp(d.Int("count") ?? 1, 1, 2); i++)
                 {
                     if (Use(owner, run) is { } e) return No(e);
+                    if (i > 0 && IsOffLimits(platform, p)) return No(AssistantError.Failed, OwnPermissions); // the first click led there
                     c.MouseButton(button, true);
                     try { await _options.Pause(40).ConfigureAwait(false); }
                     finally { c.MouseButton(button, false); }
@@ -328,6 +339,7 @@ public sealed class AssistantHost : IDisposable
             {
                 if (At("x1", "y1") is not { } a || At("x2", "y2") is not { } z) return No(AssistantError.Failed, LookFirst);
                 if (!platform.CanReach(a) || !platform.CanReach(z)) return No(AssistantError.Permission, AdminApp);
+                if (IsOffLimits(platform, a) || IsOffLimits(platform, z)) return No(AssistantError.Failed, OwnPermissions);
                 MoveTo(c, a.X, a.Y);
                 await _options.Pause(80).ConfigureAwait(false);
                 if (Use(owner, run) is { } e) return No(e);
@@ -374,6 +386,7 @@ public sealed class AssistantHost : IDisposable
                         await _options.Pause(150).ConfigureAwait(false);
                         if (await platform.PasswordFocusedAsync(_options.PasswordLimit).ConfigureAwait(false) == true) return No(AssistantError.Secure);
                     }
+                    if (IsOffLimits(platform, null)) return No(AssistantError.Failed, OwnPermissions); // what was typed before may have led there
                     c.Text(piece);
                     moved = AssistantText.MovesFocus(piece);
                     await _options.Pause(Math.Max(10, piece.Length * 3)).ConfigureAwait(false);
@@ -384,6 +397,7 @@ public sealed class AssistantHost : IDisposable
             {
                 if (AssistantKeys.Parse(d.Str("keys")) is not { } k) return No(AssistantError.Failed, NoKey);
                 if (!platform.CanReach(null)) return No(AssistantError.Permission, AdminApp);
+                if (IsOffLimits(platform, null)) return No(AssistantError.Failed, OwnPermissions);
                 if (AssistantKeys.Types(k.Hold, k.Key) && await platform.PasswordFocusedAsync(_options.PasswordLimit).ConfigureAwait(false) == true)
                     return No(AssistantError.Secure);
                 if (Use(owner, run) is { } e) return No(e);

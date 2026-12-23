@@ -32,6 +32,9 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
         };
     }
 
+    /// <summary>Does H.I.B show the assistant's own switches or its question? Set by the window's view model.</summary>
+    public Func<bool> ShowsPermissions { set => _computers.Host.ShowsPermissions = value; }
+
     // ---------------- the pill ----------------
 
     /// <summary>The pill on screen (UI thread), or null.</summary>

@@ -91,6 +91,7 @@ public partial class MainViewModel : ViewModelBase
         Home.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(HomeViewModel.IsSilenced)) Settings.NotificationToasts = !Home.IsSilenced; };
         Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SettingsViewModel.NotificationToasts)) Home.IsSilenced = !Settings.NotificationToasts; };
         Desk = new DeskViewModel(app, Navigate);
+        app.Assistant.ShowsPermissions = () => ShowsPermissions;
         Catalog = new SettingsCatalog(app, Settings, Notifications, Navigate, t => Say(t));
         Anywhere = new AnywhereViewModel(app, this);
 
@@ -166,6 +167,11 @@ public partial class MainViewModel : ViewModelBase
     public string VersionText => "H.I.B v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?");
 
     public string Place => _place;
+    /// <summary>
+    /// What the assistant may do, or its question, is on screen: only a person's own hand counts then (SPACE.md §20.4). Read from any thread.
+    /// </summary>
+    public bool ShowsPermissions => _app.Features is { Agent.PendingConfirmation: not null } || _place is "s.assistant" or "agent.key"
+                                    || CurrentContent is FoundViewModel f && f.Groups.Any(g => g.Title == ViewModels.Area.Of(AreaId.Assistant).Title);
     public bool IsDesk => Stand == Stand.Desk;
     public bool IsBeside => Stand == Stand.Beside;
     public bool IsWide => Stand == Stand.Wide;

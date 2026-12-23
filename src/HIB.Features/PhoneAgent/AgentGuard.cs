@@ -9,9 +9,12 @@ using System.Text.RegularExpressions;
 
 namespace HIB.Features.PhoneAgent;
 
-/// <summary>What can't be taken back. <see cref="Unknown"/>: it can't be read, and could be one of them.</summary>
+/// <summary>
+/// What can't be taken back. <see cref="Unknown"/>: it can't be read, and could be one of them. <see cref="Own"/>: H.I.B's own permissions, which
+/// no yes opens: a person has to press them.
+/// </summary>
 [Flags]
-public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16 }
+public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16, Own = 128 }
 
 /// <summary>What a step would land on, as the system itself says just before it.</summary>
 /// <param name="Front">"app, title" of the window it goes to; empty: none that has a name.</param>
@@ -164,6 +167,14 @@ internal sealed class AgentGuard
 
     static bool Has(string text, string[] any) => any.Any(a => text.Contains(a, StringComparison.Ordinal));
 
+    /// <summary>Words on H.I.B's own switches and on its question.</summary>
+    static readonly HashSet<string> Permissions = new[]
+    {
+        "Do everything without asking me", "Sending messages, emails and posts", "Purchases and payments (always on)", "Deleting things", "Placing calls", "Running commands and uploading files",
+        "Settings and anything else that's hard to undo", "Anything else that's hard to undo", "Let my assistant use this computer", "Yes, do it", "Always",
+    }.Select(l => string.Join(" ", Split(l))).ToHashSet();
+    /// <summary>One of these on the page: it's the assistant's settings, or its question.</summary>
+    static readonly string[] OwnPages = ["\"do everything without asking me", "\"let my assistant use this computer", "\"always require my approval for", "\"may it do this?"];
     static readonly string[] BillWords = ["order total", "order summary", "subtotal", "total to pay", "amount due", "total:", "\"total\"", "card number", "cvv", "cvc", "place order", "due today", "المجموع", "الاجمالي", "الإجمالي", "رقم البطاقة"];
     /// <summary>The page itself is a checkout, whatever it calls itself: an amount, and where it is added up or a card is asked for.</summary>
     static bool IsBill(string tree) => Amount.IsMatch(tree) && Has(tree.ToLowerInvariant(), BillWords);
@@ -193,6 +204,8 @@ internal sealed class AgentGuard
         var paying = shop || !chat && Priced(tree); // people talk about prices in a chat
         // At a bank or a checkout everything that goes on pays, whatever it is called.
         AgentKind Named(string label) => OfLabel(label, draft, paying) is var k && k == AgentKind.Send ? own ? AgentKind.None : till ? AgentKind.Pay : k : k;
+        if (own && tool is not ("swipe" or "scroll") && (Has(tree.ToLowerInvariant(), OwnPages)
+                                                         || at.Label is { Length: > 0 } mine && Permissions.Contains(string.Join(" ", Split(mine))))) return AgentKind.Own;
         AgentKind Press(double x, double y)
         {
             if ((at.Label is { Length: > 0 } under ? under : Label(tree, x, y)) is { } label) return Named(label);
@@ -248,6 +261,7 @@ internal sealed class AgentGuard
     /// <summary>May this happen now? One yes is one press. Only "Delete?", asked once more by the app itself, belongs to the same yes.</summary>
     public bool Allows(AgentKind kind, double now)
     {
+        if (kind == AgentKind.Own) return false;
         if (now < _again + 15)
         {
             if (kind is not (AgentKind.Delete or AgentKind.Unknown)) return false;
@@ -262,6 +276,7 @@ internal sealed class AgentGuard
 
     public static string Refusal(AgentKind k)
     {
+        if (k == AgentKind.Own) return "Not done: these are H.I.B's own permissions. Only the user may change them, with their own hand. Tell them where the switch is: Settings, Assistant.";
         var does = k switch
         {
             AgentKind.Send => "would send something", AgentKind.Pay => "would pay, order or book", AgentKind.Delete => "would delete or leave something",

@@ -268,6 +268,15 @@ public sealed unsafe partial class WindowsAssistantPlatform : IAssistantPlatform
         return hwnd == 0 ? null : Describe(hwnd, true);
     }
 
+    public bool IsOwn((int X, int Y)? point)
+    {
+        using var physical = Physical.Enter();
+        var hwnd = point is { } p ? WindowFromPoint(new POINT { X = p.X, Y = p.Y }) : GetForegroundWindow();
+        if (hwnd == 0) return false;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        return pid == _ownPid;
+    }
+
     public Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit) => _uia.UnderAsync(point, limit);
 
     public bool Activate(AssistantWindow window)

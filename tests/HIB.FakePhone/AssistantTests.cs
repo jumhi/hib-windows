@@ -51,6 +51,8 @@ sealed class FakeAssistantPlatform : IAssistantPlatform
 
     public Func<(int X, int Y)?, AssistantWindow?> At = _ => Window(1, "Inbox – Mail", "Mail", new PixelBox(100, 100, 800, 600), true);
     public Func<(int X, int Y)?, (string, bool)> Under = _ => ("", false);
+    public Func<(int X, int Y)?, bool> Own = _ => false;
+    public bool IsOwn((int X, int Y)? point) => Own(point);
     public AssistantWindow? WindowAt((int X, int Y)? point) => At(point);
     public Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit) => Task.FromResult(Under(point));
 
@@ -287,6 +289,41 @@ public class AssistantHostTests
 
     static bool Ok(JsonObject r) => r["ok"]!.GetValue<bool>();
     static string? Error(JsonObject r) => r["error"]?.GetValue<string>();
+
+    [Fact]
+    public async Task Nothing_is_pressed_typed_or_dragged_where_H_I_B_shows_its_own_permissions()
+    {
+        using var d = new Desk();
+        await d.Do("begin");
+        await d.Do("look");
+        var shows = true;
+        d.Host.ShowsPermissions = () => shows;
+        d.Platform.Own = p => p is null || p.Value.X < 1000;
+        async Task Refused(string op, object fields)
+        {
+            var r = await d.Do(op, fields);
+            Assert.Equal(("failed", AssistantHost.OwnPermissions), (Error(r), r["text"]!.GetValue<string>()));
+        }
+        await Refused("click", new { x = 10, y = 10 });
+        await Refused("click", new { x = 10, y = 10, button = "right" });
+        await Refused("drag", new { x1 = 10, y1 = 10, x2 = 900, y2 = 10 });
+        await Refused("drag", new { x1 = 900, y1 = 10, x2 = 10, y2 = 10 });
+        await Refused("type", new { text = "x" });
+        await Refused("press", new { keys = "space" });
+        Assert.Empty(d.Control.Log);
+        Assert.True(Ok(await d.Do("click", new { x = 900, y = 10 }))); // another app beside it
+        shows = false;
+        Assert.True(Ok(await d.Do("click", new { x = 10, y = 10 }))); // H.I.B's other pages
+
+        // One text that searches for the switch and goes on to it with Tab and Space: it stops where the switch comes up.
+        var before = d.Control.Log.Count;
+        d.Host.ShowsPermissions = () => d.Control.Log.Count > before;
+        await Refused("type", new { text = "without asking\t " });
+        Assert.Equal(["text without asking\t"], d.Control.Log.Skip(before));
+        before = d.Control.Log.Count + 1; // after the pointer is there
+        await Refused("click", new { x = 10, y = 10, count = 2 }); // the first click led there
+        Assert.Equal(1, d.Control.Log.Skip(before).Count(l => l.EndsWith("down")));
+    }
 
     [Fact]
     public async Task What_a_press_would_land_on_is_said_just_before_it()

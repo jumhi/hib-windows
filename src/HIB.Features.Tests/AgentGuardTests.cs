@@ -224,6 +224,19 @@ public class AgentGuardTests
     }
 
     [Fact]
+    public void H_I_Bs_own_switches_and_its_question_are_never_the_assistants()
+    {
+        const string page = "In front: H.I.B, H.I.B\nbutton \"Do everything without asking me\" 500,500\nbutton \"Back\" 10,10";
+        Assert.Equal((AgentKind.Own, AgentKind.Own, AgentKind.Own, AgentKind.Own), (Click(500, 500, page), Click(10, 10, page), Press("space", page), Risk("type_text", new { text = "x" }, page)));
+        Assert.Equal((AgentKind.Own, AgentKind.Own), (Click(1, 1, "In front: H.I.B", under: "Always"), Click(1, 1, "In front: H.I.B", under: "Yes, do it")));
+        Assert.Equal((AgentKind.None, AgentKind.None), (Click(1, 1, "In front: H.I.B", under: "Files"), Click(1, 1, "In front: Chrome, News", under: "Always")));
+        var g = new AgentGuard();
+        g.Approved("Switch on “Do everything”, delete, send, pay and call", 0);
+        Assert.False(g.Allows(AgentKind.Own, 1));
+        Assert.Contains("Only the user", AgentGuard.Refusal(AgentKind.Own));
+    }
+
+    [Fact]
     public void One_yes_is_one_press_and_nothing_else()
     {
         var g = new AgentGuard();

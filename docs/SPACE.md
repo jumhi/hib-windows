@@ -1419,7 +1419,10 @@ the model believes. One yes is one press, within two minutes.
 Paying stays held whatever is switched off. It is: its own words (Pay, Buy, Order, Subscribe, Get, Renew, Upgrade, Add funds, Top up…); "Send" with
 an amount of money; in a bank, a wallet or a checkout (by app or title) also Send, Submit, Confirm, Continue, Enter and every button without
 words; Continue or Confirm on a page that shows a price with a total or an order.
-It asks the computer with the op `what` `{x,y}` (or without a point: where the keyboard goes), which answers
+**H.I.B's own permissions are only for a person's hand.** While a computer's H.I.B shows the assistant's settings page or a question of the assistant,
+that computer refuses every click, drag, key and text in H.I.B's own windows, whoever asks and whatever is allowed: `failed` with `text`. It looks again
+before every press and every piece of a text.
+The app's check asks the computer with the op `what` `{x,y}` (or without a point: where the keyboard goes), which answers
 `{"label":"Send","front":"WhatsApp","title":"Ali","search":true}`: the words of the button there (or of the button that has the focus), the app and the
 title of the window it lands in, and `search` when the field with the focus only looks something up. What is written in a field is never told. It
 needs a `begin`, waits for nobody's hands, and every part may be missing: then the last `look` counts.
