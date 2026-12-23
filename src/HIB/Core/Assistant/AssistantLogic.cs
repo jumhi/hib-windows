@@ -187,6 +187,8 @@ public sealed class AssistantRunGate
         return true;
     }
 
+    public bool WasStopped(string owner, string run) => _stopped.Contains((owner, run));
+
     public bool Expire(DateTime now)
     {
         if (_run is null || now - _last < _quiet) return false;

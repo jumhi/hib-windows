@@ -88,6 +88,7 @@ public sealed class AssistantHost : IDisposable
         lock (_gate)
         {
             run = _runs.Current;
+            foreach (var g in _gives) Cancel(g.Cts); // a file on its way stops too, also one that needed no run
             if (!_runs.Stop()) return;
         }
         Quieted();
@@ -137,7 +138,7 @@ public sealed class AssistantHost : IDisposable
                 End(owner, run);
                 result = Ok();
             }
-            else if (op is "files" or "give" or "openFile" or "copyFile") result = await FilesAsync(op, d, ct).ConfigureAwait(false);
+            else if (op is "files" or "give" or "openFile" or "copyFile") result = await FilesAsync(owner, run, op, d, ct).ConfigureAwait(false);
             else
             {
                 await _one.WaitAsync(ct).ConfigureAwait(false);
@@ -151,11 +152,38 @@ public sealed class AssistantHost : IDisposable
     }
 
     /// <summary>Files need neither the screen nor the hands: no run, no pill, and nobody waits for a long one to arrive.</summary>
-    async Task<JsonObject> FilesAsync(string op, JsonElement d, CancellationToken ct)
+    async Task<JsonObject> FilesAsync(string owner, string run, string op, JsonElement d, CancellationToken ct)
         => !_allowed() ? No(AssistantError.Off)
             : Files is not { } files ? No(AssistantError.Failed, NoSupport)
             : _platform.Value.IsLocked() ? No(AssistantError.Locked)
+            : op == "give" ? await GiveAsync(files, owner, run, d, ct).ConfigureAwait(false)
             : await files.DoAsync(op, d, ct).ConfigureAwait(false);
+
+    /// <summary>Files on their way: each ends with its run (`end`), on Stop here, and when the computer that asked is gone.</summary>
+    readonly List<(string Owner, string Run, CancellationTokenSource Cts)> _gives = [];
+
+    async Task<JsonObject> GiveAsync(AssistantFiles files, string owner, string run, JsonElement d, CancellationToken gone)
+    {
+        // Not disposed: Stop may still hold it, and it owns no timer.
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(gone);
+        var mine = (owner, run, cts);
+        lock (_gate)
+        {
+            if (_disposed || _runs.WasStopped(owner, run)) return No(AssistantError.Stopped);
+            _gives.Add(mine);
+        }
+        JsonObject Ended() => No(gone.IsCancellationRequested ? AssistantError.Away : AssistantError.Stopped);
+        try
+        {
+            var r = await files.DoAsync("give", d, cts.Token).ConfigureAwait(false);
+            return r["ok"]!.GetValue<bool>() || !cts.IsCancellationRequested ? r : Ended();
+        }
+        catch (OperationCanceledException) { return Ended(); }
+        finally { lock (_gate) _gives.Remove(mine); }
+    }
+
+    /// <summary>Whoever waits for it goes on elsewhere, never inside our lock.</summary>
+    static void Cancel(CancellationTokenSource cts) => _ = cts.CancelAsync();
 
     static JsonObject Ok() => new() { ["ok"] = true };
 
@@ -484,7 +512,11 @@ public sealed class AssistantHost : IDisposable
 
     void End(string owner, string run)
     {
-        lock (_gate) if (!_runs.End(owner, run)) return;
+        lock (_gate)
+        {
+            foreach (var g in _gives) if (g.Owner == owner && g.Run == run) Cancel(g.Cts);
+            if (!_runs.End(owner, run)) return;
+        }
         Quieted();
     }
 

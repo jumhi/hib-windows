@@ -1407,6 +1407,8 @@ Four more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting f
 - **A file is only ever named by an id that computer handed out**, never by a path. An id it doesn't know (any more) is `failed` with a `text`.
 - `give` sends the way a dropped file goes. It takes as long as it takes: the asker waits as long as the link is up, up to 30 minutes. When it
   didn't arrive: `failed` with `text`.
+  It ends early, and what is on its way is given up, when the link to the asker goes down, when `end` comes for its `run` (the asker sends it when the
+  user presses Stop during a `give`), and on Stop or with the switch turned off on the asked computer: `stopped`.
 - `openFile` is a double-click, but only for documents, pictures, video and sound. Anything that would run, and anything unknown, is `failed`.
 - `copyFile` puts the file on that computer's clipboard, as if copied in its file window, to be pasted into a chat or a mail there. Any file: pasting doesn't
   run it.

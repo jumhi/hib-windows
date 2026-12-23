@@ -192,6 +192,75 @@ public class AssistantFilesTests
     }
 
     [Fact]
+    public async Task A_give_ends_with_its_run_and_on_Stop()
+    {
+        using var d = new Desk();
+        var began = 0;
+        d.Host.Files!.Send = async (_, _, ct) => { Interlocked.Increment(ref began); await Task.Delay(Timeout.Infinite, ct); return null; };
+        d.Disk.Add("desktop/Film.mp4");
+        var fields = JsonSerializer.SerializeToElement(new { file = (await d.Find(new { place = "desktop" })).Single().Id, to = "phone" });
+        async Task<Task<JsonObject>> Give(string owner, string run, CancellationToken ct = default)
+        {
+            var n = began;
+            var give = d.Host.DoAsync(owner, run, "give", fields, ct);
+            Assert.True(await Eventually.TrueAsync(() => began > n, TimeSpan.FromSeconds(5)));
+            return give;
+        }
+        async Task<string?> Error(Task<JsonObject> give) => S(await give.WaitAsync(TimeSpan.FromSeconds(5)), "error");
+
+        var one = await Give("mac", "r1");
+        var other = await Give("mac", "r2");
+        await d.Host.DoAsync("pc", "r1", "end", default); // another computer's run of the same name
+        await d.Host.DoAsync("mac", "r1", "end", default);
+        Assert.Equal("stopped", await Error(one));
+        Assert.False(other.IsCompleted);
+        d.Host.Stop(); // here, or the switch turned off: also without a run on
+        Assert.Equal("stopped", await Error(other));
+
+        using var gone = new CancellationTokenSource();
+        var left = await Give("mac", "r3", gone.Token);
+        gone.Cancel();
+        Assert.Equal("away", await Error(left));
+
+        // A run the person has stopped here gets nothing more either.
+        await d.Do("begin", new { from = "Mac" });
+        d.Host.Stop();
+        Assert.Equal("stopped", S(await d.Host.DoAsync("mac", "r", "give", fields), "error"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task On_Stop_and_when_the_link_drops_the_other_computer_gives_up(bool stop)
+    {
+        using var disk = new FakeFiles();
+        disk.Add("desktop/Film.mp4");
+        await using var t = await AssistantLinkTests.TwoComputers.StartAsync(o => o.Files = () => disk);
+        var id = S((await t.Do("files", new JsonObject { ["place"] = "desktop" }))["files"]![0]!, "id")!;
+        var (began, ended) = (new TaskCompletionSource(), new TaskCompletionSource());
+        t.B.Core.Assistant.Host.Files!.Send = async (_, _, ct) =>
+        {
+            began.SetResult();
+            try { await Task.Delay(Timeout.Infinite, ct); } finally { ended.SetResult(); }
+            return null;
+        };
+        using var cts = new CancellationTokenSource();
+        var give = t.Do("give", new JsonObject { ["file"] = id, ["to"] = "phone" }, ct: cts.Token);
+        await began.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (stop)
+        {
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => give);
+        }
+        else
+        {
+            t.A.Core.SpaceEngine.Network.Get("Office PC")!.Dispose();
+            Assert.Equal("away", S(await give.WaitAsync(TimeSpan.FromSeconds(5)), "error"));
+        }
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task A_chosen_folder_goes_as_one_zip()
     {
         using var disk = new FakeFiles();
