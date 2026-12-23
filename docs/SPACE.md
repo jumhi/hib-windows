@@ -1595,7 +1595,8 @@ D→G {"t":"cad"}                                   // Ctrl+Alt+Del, only while 
 D→G {"t":"ping","n":1} / G→D {"t":"pong","n":1}   // every 5 s; 15 s of silence closes; all held keys and buttons are let go on close
 ```
 - `drive` in `state`: `on` = this device drives; `off` = nobody or another device does; `stopped` = someone pressed Stop at the PC, `drive` is refused until it says `off` again (60 s).
-  Input of a device that doesn't drive is ignored. A `text` of more than 512 characters is ignored whole, never cut. `see` and `drive` don't need each other.
+  Input of a device that doesn't drive is ignored and answered with a `state` (at most every 300 ms), so it notices; after `stopped` turned to `off`, or after another device took over, it
+  sends `drive` again at the next press. Everything held down is let go when driving ends for any reason and whenever `desk` changes. A `text` of more than 512 characters is ignored whole, never cut. `see` and `drive` don't need each other.
 - `cad` in `state` is true while the lock or sign-in screen says "Press Ctrl+Alt+Delete" first (servers, some managed settings; not a home Windows): offer the button then. `wakeScreen` sends it
   by itself on such a PC. The guard ignores `cad` anywhere but at the lock and sign-in screen.
 - `x`,`y` of `move` are the PC's points like in `screens` (§9.3). `cursorX`,`cursorY` are fractions of the picture = of that one screen, so a tap at (fx, fy) is `move` to
@@ -1604,16 +1605,29 @@ D→G {"t":"ping","n":1} / G→D {"t":"pong","n":1}   // every 5 s; 15 s of sile
 - **Who sends what where:** while `desk` ≠ `user` or `admin` is true, a device that is allowed sends its input over this line **instead of** `ctl*` / `remoteControl`. Otherwise as today.
   Shared mouse: the controller keeps the line open from `ctlEnter` on; crossing onto a locked PC (or one at sign-in, where H.I.B itself doesn't run yet) works, edges and the way home stay as they are.
   Keys are never written to a log, a clipboard or the activity list on any side.
+- **H.I.B on that PC meanwhile:** it still takes `ctlEnter` while the PC is locked, answers pings and sends no `ctlRelease`; when the lock ends in the middle of it, `ctl*` simply goes on. What `ctl*` holds
+  down is let go when the PC locks or only the guard reaches what is in front, because the "up" may come over the other line. What the guard does isn't a hand at the PC: no "used there", not "in use", and
+  lock together (§12.5) stays quiet; a PC that locks while a device uses it by `ctl*` doesn't lock that device.
+- The guard starts with Windows, before anybody signs in and without H.I.B: a device that knows the PC's last address and port may try the line without `guardState`.
 - While `desk` ≠ `user` the phone's Remote and the Mac's window (§23.6) show the pictures of this line instead of the "locked" card.
 
 ### 23.5 Unlocking with a fingerprint on Windows
-With the guard set up, `remoteHello.unlock` is `needsSetup` / `ready` on Windows too and §15.1 applies unchanged, except: the elevated window asks for the Windows password (verified with `LogonUser`),
-the **guard** keeps it (DPAPI machine scope, SYSTEM-only file) and the phone's enrolled public key, makes the nonce and checks the signature **itself**; H.I.B only carries `unlock*`. Then it lifts the curtain,
-picks the password field and types it. Three wrong ones: removed. PIN-only accounts: say so plainly, and that the PIN can be typed over the line.
+With the guard set up, `remoteHello.unlock` is `needsSetup` / `ready` on Windows too. Different from §15.1, all of it goes **over the sealed line only**: the guard then knows which allowed device it is, and
+H.I.B in between can neither send its own key nor read anything.
+1. The elevated window, beside a phone that is allowed: "Unlock with its fingerprint". It asks for the Windows password and gives it to the guard, which checks it (`LogonUser`, and that it belongs to whoever
+   is signed in at the PC). H.I.B wakes the phone with `{"type":"unlockEnrollRequest","data":{"name":"<PC>","via":"guard"}}` over the ordinary link; that message carries nothing else.
+2. The phone makes its key pair (as in §15.1), opens the line and within two minutes sends D→G `{"t":"unlockEnroll","publicKey":"<base64 X.509 SPKI, P-256>"}` → G→D `{"t":"unlockEnrollResult","ok":true}`.
+3. To unlock: D→G `{"t":"unlockRequest"}` → G→D `{"t":"unlockChallenge","nonce":"<base64, 32 bytes>"}` → the finger → D→G `{"t":"unlockApprove","nonce":"…","sig":"<base64, DER>"}` over the UTF-8 bytes of
+   `hib-unlock-v1|<PC's id>|<nonce>`, SHA-256 → G→D `{"t":"unlockResult","ok":true}` or `"ok":false,"error":"notSetUp|notLocked|busy|expired|badSignature|failed"`. A nonce lives 30 s and is good for one try.
+- `unlock` in `state` is true only for the phone it is set up for. One phone at a time.
+- The guard keeps password and public key sealed (DPAPI under the system account, files only SYSTEM reads), sends Ctrl+Alt+Del where it's asked for, lifts the curtain, has Windows show the password box
+  (not the PIN) and types it. Not opened within 12 s counts as wrong; three in a row and it is forgotten. Removing the phone forgets it too.
+- PIN-only accounts have no password to type: the window says so, and that the PIN can be typed over the line.
 
 ### 23.6 Seeing a computer from a computer
 `/screen` (§15.3) also accepts a linked computer: same messages, sealed with that pair's peer key (`"from":"<computer id>"` in the first text frame, outside the seal: `{"from":"…","box":"<sealed screenOpen>"}`).
-Input from that window goes over the peer link as `remoteControl`, or over §23.2. The Mac gets a window "See <PC>": on the PC's device page, the desk and the menu bar.
+`from` must be linked right now. `remoteHelloRequest` works over the peer link too, and "Allow viewing and control" and Stop hold as for the phone.
+Input from that window goes over the peer link as `remoteControl` (only from the computer that is looking), or over §23.2. The Mac gets a window "See <PC>": on the PC's device page, the desk and the menu bar.
 
 ### 23.7 Waking
 - Every computer tells every linked phone and computer, at link-up and on change:
@@ -1623,6 +1637,7 @@ Input from that window goes over the peer link as `remoteControl`, or over §23.
   255.255.255.255, the net's broadcast and the last address; three times in 2 s) **and** asks every device it reaches:
   `{"type":"wakeDevice","data":{"id":"<computer id>"}}` → that one sends the packet from where it is, with the addresses **it** knows, answers `{"type":"wakeSent","data":{"id":"…","ok":true}}`. This is how a phone far away wakes a PC at home:
   through a Mac, PC or phone that is at home and reachable (Tailscale). Not more than once in 5 s per computer.
+  `"after":30` in `wakeDevice` = send it that many seconds later (≤ 60); then `wakeSent` comes at once and says that it will. "Test it" uses that.
 - Then "Waking <name>…" for up to 60 s until its link or its guard answers; else say which it was: nothing at home could send it, or it didn't answer, with the one thing to check.
 - **Windows** reads whether the adapter may wake it (`powercfg /devicequery wake_armed`, the driver's "Wake on Magic Packet"), the elevated set-up offers to switch it on, and says honestly when only the BIOS can. "Stay
   reachable when plugged in" (§15.4) is on by default with the guard: a PC that doesn't sleep needs no waking. **Test it** puts the PC to sleep and lets the other device wake it, after a yes.

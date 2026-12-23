@@ -1,0 +1,118 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:HIB.ViewModels"
+        xmlns:c="using:HIB.Views.Controls"
+        x:Class="HIB.Views.GuardSetupWindow"
+        x:DataType="vm:GuardSetupViewModel"
+        Title="Lock screen and admin windows"
+        Width="560" Height="560" CanResize="False"
+        Background="{StaticResource HibInk}"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="36"
+        WindowStartupLocation="CenterScreen">
+  <!-- H.I.B Guard's elevated window: the same looks as Setup. -->
+  <Panel>
+    <c:AmbientBackground/>
+    <Border x:Name="TitleStrip" Height="36" VerticalAlignment="Top" Background="Transparent"/>
+    <Grid RowDefinitions="Auto,*,Auto" Margin="30,46,30,24">
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Title}" FontSize="23" FontWeight="Bold" TextWrapping="Wrap"/>
+        <TextBlock IsVisible="{Binding IsList}" Classes="caption" TextWrapping="Wrap"
+                   Text="Devices you allow here can see and use this PC while it's locked, at sign-in, and where Windows asks “allow this app?”. They can type your password. Nobody else can."/>
+      </StackPanel>
+
+      <Panel Grid.Row="1" Margin="0,18,0,0">
+        <!-- working -->
+        <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsWorking}">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <c:Icon Classes="spin cyan" Data="{x:Static vm:Icons.LoaderCircle}" Size="16"/>
+            <TextBlock Text="{Binding Status}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+
+        <!-- the devices -->
+        <ScrollViewer IsVisible="{Binding IsList}">
+          <StackPanel Spacing="12">
+            <Border Classes="card" IsVisible="{Binding !HasNoDevices}">
+              <ItemsControl ItemsSource="{Binding Devices}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GuardDeviceItem">
+                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,7">
+                      <c:Icon Data="{Binding Icon}" Classes="cyan" Size="18" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Line}" Classes="faint" TextWrapping="Wrap"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Classes="primary" Content="Allow" Command="{Binding AllowCommand}" IsVisible="{Binding CanAllow}" AutomationProperties.Name="{Binding SpokenAllow}"/>
+                        <Button Content="Unlock with its fingerprint" Command="{Binding FingerCommand}" IsVisible="{Binding CanFinger}"/>
+                        <Button Content="Forget the password" Command="{Binding ForgetFingerCommand}" IsVisible="{Binding CanForgetFinger}"/>
+                        <Button Content="Remove" Command="{Binding RemoveCommand}" IsVisible="{Binding IsAllowed}" AutomationProperties.Name="{Binding SpokenRemove}"/>
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <Border Classes="card" IsVisible="{Binding HasNoDevices}">
+              <TextBlock Text="No device is connected now. Open H.I.B on your phone or your other computer; it shows up here." TextWrapping="Wrap" Classes="muted"/>
+            </Border>
+            <Border Classes="card" IsVisible="{Binding OffersWake}">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2" Margin="0,0,12,0">
+                  <TextBlock Text="Wake it over the network" FontWeight="SemiBold"/>
+                  <TextBlock Text="Windows doesn't let this PC's network adapter wake it yet." Classes="faint" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Switch on" Command="{Binding LetWakeCommand}" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- the six digits -->
+        <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsCompare}">
+          <StackPanel Spacing="14">
+            <TextBlock Text="{Binding Ask}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Digits}" AutomationProperties.Name="{Binding DigitsSpoken}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" LetterSpacing="4"/>
+          </StackPanel>
+        </Border>
+
+        <!-- the password -->
+        <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsPassword}">
+          <StackPanel Spacing="12">
+            <TextBlock TextWrapping="Wrap" Text="The guard keeps it sealed on this PC, where only Windows itself can read it, and types it when your finger says so. It never leaves this PC. If you sign in with a PIN only, this can't work; you can still type the PIN from your phone."/>
+            <TextBox x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="●" MaxLength="256" AutomationProperties.Name="Your Windows password"/>
+            <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" Foreground="{StaticResource HibWarning}"/>
+          </StackPanel>
+        </Border>
+
+        <!-- failed -->
+        <Border Classes="card warn" VerticalAlignment="Top" IsVisible="{Binding IsFailed}">
+          <Grid ColumnDefinitions="Auto,*">
+            <c:Icon Data="{x:Static vm:Icons.TriangleAlert}" Foreground="{StaticResource HibWarning}" Size="20" Margin="0,0,12,0" VerticalAlignment="Top"/>
+            <SelectableTextBlock Grid.Column="1" Text="{Binding Error}" TextWrapping="Wrap"/>
+          </Grid>
+        </Border>
+
+        <!-- off -->
+        <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsGone}">
+          <TextBlock TextWrapping="Wrap" Text="The guard, its keys and its firewall rule are gone from this PC. Your devices can use it while it's unlocked, as before."/>
+        </Border>
+      </Panel>
+
+      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,16,0,0">
+        <Button Classes="danger" Content="Turn off" Command="{Binding TurnOffCommand}" IsVisible="{Binding CanTurnOff}"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+          <Button Content="They don't match" Command="{Binding NoMatchCommand}" IsVisible="{Binding IsCompare}"/>
+          <Button Classes="primary" Content="Allow" Command="{Binding MatchCommand}" IsVisible="{Binding IsCompare}" MinWidth="110" HorizontalContentAlignment="Center"/>
+          <Button Content="Back" Command="{Binding BackCommand}" IsVisible="{Binding IsPassword}"/>
+          <Button Classes="primary" Content="Save" Command="{Binding SavePasswordCommand}" IsVisible="{Binding IsPassword}" IsDefault="{Binding IsPassword}" MinWidth="110" HorizontalContentAlignment="Center"/>
+          <Button Content="Try again" Command="{Binding SetUpCommand}" IsVisible="{Binding IsFailed}"/>
+          <Button Classes="primary" Content="Done" Command="{Binding DoneCommand}" IsVisible="{Binding IsList}" MinWidth="110" HorizontalContentAlignment="Center"/>
+          <Button Classes="primary" Content="Close" Command="{Binding DoneCommand}" IsVisible="{Binding IsGone}" MinWidth="110" HorizontalContentAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Panel>
+</Window>

@@ -35,7 +35,19 @@
             <Button Grid.Column="2" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsViewing}"/>
           </Grid>
 
-          <Border Classes="divider"/>
+          <Border Classes="divider" IsVisible="{Binding HasGuard}"/>
+          <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding HasGuard}">
+            <c:Icon Data="{x:Static vm:Icons.ShieldCheck}" Classes="muted" Margin="0,0,10,0" VerticalAlignment="Top"/>
+            <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,12,0">
+              <TextBlock Text="Lock screen and admin windows" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding GuardText}" Classes="caption" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+              <Button Content="Stop" Command="{Binding StopGuardCommand}" IsVisible="{Binding GuardDrives}"/>
+              <Button Content="{Binding GuardButton}" Command="{Binding OpenGuardCommand}" IsVisible="{Binding CanGuard}"/>
+            </StackPanel>
+          </Grid>
+
           <Grid ColumnDefinitions="Auto,*">
             <c:Icon Data="{x:Static vm:Icons.Lock}" Classes="muted" Margin="0,0,10,0" VerticalAlignment="Top"/>
             <StackPanel Grid.Column="1" Spacing="4">
@@ -47,11 +59,27 @@
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.Power}" Classes="muted" Margin="0,0,10,0" VerticalAlignment="Top"/>
             <StackPanel Grid.Column="1" Spacing="2">
-              <TextBlock Text="Stay reachable when locked"/>
+              <TextBlock Text="Stay reachable when plugged in"/>
               <TextBlock Text="{Binding StayAwakeCaption}" Classes="faint" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding WifiCaption}" Classes="faint" TextWrapping="Wrap"/>
             </StackPanel>
-            <ToggleSwitch AutomationProperties.Name="Stay reachable when locked" Grid.Column="2" IsChecked="{Binding StayReachable}" VerticalAlignment="Top"/>
+            <ToggleSwitch AutomationProperties.Name="Stay reachable when plugged in" Grid.Column="2" IsChecked="{Binding StayReachable}" VerticalAlignment="Top"/>
+          </Grid>
+
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <c:Icon Data="{x:Static vm:Icons.Zap}" Classes="muted" Margin="0,0,10,0" VerticalAlignment="Top"/>
+            <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,12,0">
+              <TextBlock Text="Wake this PC from another device"/>
+              <TextBlock Text="{Binding WakeText}" Classes="faint" TextWrapping="Wrap"/>
+              <StackPanel IsVisible="{Binding AsksToSleep}" Spacing="8" Margin="0,4,0,0">
+                <TextBlock TextWrapping="Wrap" Text="This PC goes to sleep now, and another device wakes it half a minute later. If that doesn't work it wakes up by itself after two and a half minutes. Save your work first."/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Sleep and test" Command="{Binding SleepNowCommand}"/>
+                  <Button Content="Not now" Command="{Binding DontSleepCommand}"/>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="2" Content="Test it" Command="{Binding TestWakeCommand}" IsVisible="{Binding CanTestWake}" VerticalAlignment="Top"/>
           </Grid>
 
           <Border Classes="divider"/>

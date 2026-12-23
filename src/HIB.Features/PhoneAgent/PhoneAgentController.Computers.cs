@@ -105,6 +105,12 @@ public sealed partial class PhoneAgentController
         JsonNode N(string k) => JsonValue.Create(Json.Number(input[k]))!;
 
         if (name == "use_device") return await UseAsync(Str("device"), ct);
+        if (name == "wake_device")
+        {
+            if (_computers is not { } all || AgentWords.Find(Str("device"), PhoneName, AllComputers()).Computer is not { IsThis: false } sleeper) return new ToolResult("That isn't one of the user's other computers.", IsError: true);
+            AppendAction($"Wake {sleeper.Name}");
+            return new ToolResult(await all.WakeAsync(sleeper.Id, ct));
+        }
         if (_using is not { } c)
         {
             if (ForComputers.Contains(name))

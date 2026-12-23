@@ -625,6 +625,12 @@ sealed class FakeScreenClient : IAsyncDisposable
     public Task SendAsync(string type, object? data = null, byte[]? key = null)
         => _ws.SendAsync(Encoding.UTF8.GetBytes(LinkCrypto.Encrypt(LinkServer.BuildEnvelope(type, data), key ?? _key)), WebSocketMessageType.Text, true, CancellationToken.None);
 
+    /// <summary>§23.6: a computer names itself outside the seal.</summary>
+    public Task OpenFromComputerAsync(string from) => _ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        from, box = LinkCrypto.Encrypt(LinkServer.BuildEnvelope("screenOpen", new { display = "", maxW = 1600, maxH = 1080, fps = 30, codec = "h264", view = new { x = 0, y = 0, w = 1, h = 1 } }), _key),
+    }), WebSocketMessageType.Text, true, CancellationToken.None);
+
     public Task OpenAsync(string display = "", string codec = "h264", int maxW = 2400, int maxH = 1080)
         => SendAsync("screenOpen", new { display, maxW, maxH, fps = 60, codec, view = new { x = 0, y = 0, w = 1, h = 1 } });
 

@@ -166,6 +166,24 @@ async Task TryAsync(string exe, string shots)
             Check(phone.Pictures.Count == seen, "no picture of the user's own desktop");
         }
         else { Check(false, "the desk never was the lock screen: " + phone.State); Shot(Path.Combine(shots, "guard-no-lock.png")); }
+
+        Console.WriteLine("With the phone's finger");
+        using var finger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Check((await GuardTalk.AskPasswordAsync(admin, "check", "This PC", "wrong".ToCharArray()))!["ok"]!.GetValue<bool>() == false, "a wrong password is refused");
+        Check((await GuardTalk.AskPasswordAsync(admin, "check", "This PC", password.ToCharArray()))!["ok"]!.GetValue<bool>(), "the right one is taken");
+        await phone.Say(new JsonObject { ["t"] = "unlockEnroll", ["publicKey"] = Convert.ToBase64String(finger.ExportSubjectPublicKeyInfo()) }.ToJsonString());
+        Check(await Until(() => phone.Said("unlockEnrollResult")?["ok"]?.GetValue<bool>() == true), "the phone's key is taken");
+        Check(Native.LockWorkStation() && await Until(() => phone.Desk == "lock", 20), "locked again");
+        await Task.Delay(2000);
+        await phone.Say("{\"t\":\"unlockRequest\"}");
+        Check(await Until(() => phone.Said("unlockChallenge") is not null), "the guard asks for the finger");
+        var nonce = phone.Said("unlockChallenge")?["nonce"]?.GetValue<string>() ?? "";
+        var sig = finger.SignData(Encoding.UTF8.GetBytes("hib-unlock-v1|This PC|" + nonce), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        await phone.Say(new JsonObject { ["t"] = "unlockApprove", ["nonce"] = nonce, ["sig"] = Convert.ToBase64String(sig) }.ToJsonString());
+        Check(await Until(() => phone.Said("unlockResult") is not null, 25) && phone.Said("unlockResult")!["ok"]!.GetValue<bool>(), "the finger unlocks it: " + phone.Said("unlockResult")?.ToJsonString());
+        phone.Keep(Path.Combine(shots, "guard-finger.jpg"));
+        await phone.Say("{\"t\":\"drive\",\"on\":true}");
+        await Until(() => phone.State!["drive"]!.GetValue<string>() == "on");
     }
 
     Console.WriteLine("Stop");
@@ -211,6 +229,8 @@ sealed class Device : IDisposable
     readonly GuardLine _line;
     public readonly ConcurrentQueue<byte[]> Pictures = new();
     public JsonObject? State { get; private set; }
+    readonly ConcurrentDictionary<string, JsonObject> _said = new();
+    public JsonObject? Said(string t) => _said.GetValueOrDefault(t);
     public string Desk => State?["desk"]?.GetValue<string>() ?? "";
 
     Device(GuardLine line, byte[] first)
@@ -225,6 +245,7 @@ sealed class Device : IDisposable
     {
         if (f[0] == GuardPicture.Mark) Pictures.Enqueue(f);
         else if (JsonNode.Parse(f) is JsonObject o && o["t"]?.GetValue<string>() == "state") State = o;
+        else if (JsonNode.Parse(f) is JsonObject other && other["t"]?.GetValue<string>() is { } t) _said[t] = other;
     }
 
     public static async Task<Device> Connect(ECDiffieHellman d, byte[] g)

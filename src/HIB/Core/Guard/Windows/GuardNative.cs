@@ -125,6 +125,9 @@ static unsafe partial class GuardNative
 
     [LibraryImport("kernel32.dll")] public static partial uint WTSGetActiveConsoleSessionId();
     [LibraryImport("wtsapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool WTSQuerySessionInformationW(nint server, uint session, int kind, out nint buffer, out uint bytes);
+    [LibraryImport("wtsapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool WTSQueryUserToken(uint session, out nint token);
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool LogonUserW(string user, string domain, char* password, int kind, int provider, out nint token);
     [LibraryImport("wtsapi32.dll")] public static partial void WTSFreeMemory(nint memory);
     [LibraryImport("kernel32.dll")] public static partial uint GetCurrentProcessId();
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ProcessIdToSessionId(uint pid, out uint session);

@@ -339,7 +339,7 @@ public sealed partial class PhoneAgentController : ObservableObject
     internal static readonly HashSet<string> CountedTools =
         ["tap", "long_press", "swipe", "type_text", "key", "open_app", "list_apps", "wait", "screenshot",
          "find_files", "send_file", "open_file", "copy_file",
-         "use_device", "click", "double_click", "right_click", "drag", "scroll", "press_keys", "open_page"];
+         "use_device", "wake_device", "click", "double_click", "right_click", "drag", "scroll", "press_keys", "open_page"];
 
     /// <summary>Runs every tool call in order and returns all replies for ONE user message.</summary>
     private async Task<ToolOutcome> RunToolsAsync(IReadOnlyList<PhoneAgentToolCall> calls, int maxSteps, CancellationToken ct)
@@ -728,6 +728,7 @@ Safety rules (mandatory):
     public static readonly IReadOnlyList<PhoneAgentToolSpec> Tools =
     [
         Tool("use_device", "Pick the device you see and act on, and get its screen. device: its name from the device list.", ("device", String())),
+        Tool("wake_device", "Wake one of the user's computers that is asleep or away. Takes up to a minute. It may then be locked; only the user can unlock it. device: its name from the device list.", ("device", String())),
         Tool("click", "Computers: click at a point (screenshot pixel coordinates).", ("x", Int()), ("y", Int())),
         Tool("double_click", "Computers: double-click at a point, e.g. to open a file.", ("x", Int()), ("y", Int())),
         Tool("right_click", "Computers: right-click at a point.", ("x", Int()), ("y", Int())),

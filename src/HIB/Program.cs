@@ -37,6 +37,15 @@ sealed class Program
         }
         HIB.Services.Crash.WaitFor(args);
 
+        // H.I.B Guard's elevated window (SPACE.md §23.3): only that window; nothing of the app runs with these rights.
+        if (args is [HIB.Core.Guard.GuardEntry.SetupFlag, var pipe])
+        {
+            if (!OperatingSystem.IsWindows()) return 1;
+            HIB.Core.Guard.Windows.GuardService.Harden(); // a password is typed there
+            App.GuardPipe = pipe;
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+
         // Setup (H.I.B-Setup.exe or --install) and --uninstall: their own small window, no server, no single-instance lock.
         var setup = HIB.Core.Install.SetupRequest.Detect(Environment.ProcessPath, args);
         if (setup.Action != HIB.Core.Install.SetupAction.None)

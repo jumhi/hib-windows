@@ -192,13 +192,7 @@ public sealed class DeskDeck : IDisposable
                 }
                 break;
             case "remoteControl":
-                if (d.ValueKind == JsonValueKind.Object && d.Str("action") is { Length: > 0 } remote)
-                {
-                    var copy = d.Clone();
-                    lock (_queueGate)
-                        _remoteTail = _remoteTail.ContinueWith(_ => RemoteSafely(remote, copy), CancellationToken.None,
-                            TaskContinuationOptions.None, TaskScheduler.Default);
-                }
+                RemoteInput(d);
                 break;
             case "macMediaControl":
                 if (d.ValueKind == JsonValueKind.Object && d.Str("action") is { Length: > 0 } media)
@@ -330,6 +324,16 @@ public sealed class DeskDeck : IDisposable
     }
 
     // ---------------- remoteControl ----------------
+
+    /// <summary>One <c>remoteControl</c>, after those before it.</summary>
+    public void RemoteInput(JsonElement d)
+    {
+        if (d.ValueKind != JsonValueKind.Object || d.Str("action") is not { Length: > 0 } remote) return;
+        var copy = d.Clone();
+        lock (_queueGate)
+            _remoteTail = _remoteTail.ContinueWith(_ => RemoteSafely(remote, copy), CancellationToken.None,
+                TaskContinuationOptions.None, TaskScheduler.Default);
+    }
 
     void RemoteSafely(string action, JsonElement d)
     {

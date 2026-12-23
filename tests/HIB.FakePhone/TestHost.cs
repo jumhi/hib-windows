@@ -96,7 +96,8 @@ public sealed class TestHost : IAsyncDisposable
     public TestHost(TimeSpan? pingInterval = null, TimeSpan? activityTimeout = null, string? name = null,
         HIB.Core.Space.SpaceOptions? space = null, string? root = null, HIB.Core.Roam.RoamOptions? roam = null,
         Func<HIB.Core.Act.IDesktopControl>? desktop = null, Func<HIB.Core.Act.ISystemStats>? stats = null, TimeSpan? deckInterval = null,
-        HIB.Core.Remote.PhoneRemoteOptions? remote = null, HIB.Core.Assistant.AssistantOptions? assistant = null)
+        HIB.Core.Remote.PhoneRemoteOptions? remote = null, HIB.Core.Assistant.AssistantOptions? assistant = null,
+        Func<HIB.Core.Guard.IGuardSystem>? guard = null, HIB.Core.Wake.WakeOptions? wake = null)
     {
         Root = root ?? Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Downloads = Path.Combine(Root, "Downloads");
@@ -124,6 +125,9 @@ public sealed class TestHost : IAsyncDisposable
                 System = () => new HIB.Core.Remote.NullRemoteSystem(),
                 TailscaleAddrs = () => Array.Empty<string>(),
             },
+            // …nor look for a guard, nor send a wake-up call into this network (§23).
+            Guard = guard ?? (() => new HIB.Core.Guard.NoGuardSystem()),
+            Wake = wake ?? new HIB.Core.Wake.WakeOptions { System = () => new FakeWakeSystem { Nets = [] } },
             // …nor does an assistant use the real screen, mouse or keys (SPACE.md §20).
             Assistant = assistant ?? new HIB.Core.Assistant.AssistantOptions { Platform = () => new HIB.Core.Assistant.NullAssistantPlatform(), Files = () => null },
         });

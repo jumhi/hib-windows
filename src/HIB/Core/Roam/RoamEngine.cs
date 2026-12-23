@@ -561,6 +561,8 @@ public sealed partial class RoamEngine : IDisposable
                     continue;
                 }
                 var data = item.Deferred is { } d ? await d.ConfigureAwait(false) : item.Data ?? new JsonObject();
+                // §23.4: a locked PC, or an administrator's window there, takes it over its guard's sealed line.
+                if (GuardLines is { } lines && await lines.SendAsync(p.Id, item.Type, data).ConfigureAwait(false)) continue;
                 var sent = await link.SendAsync(item.Type, data, CancellationToken.None).ConfigureAwait(false);
                 if (item.Type is RoamWire.Enter or RoamWire.Leave) ClipSent(p, sent);
             }
@@ -748,16 +750,21 @@ public sealed partial class RoamEngine : IDisposable
     /// <summary>Not controlled any more: lift every key and button still down from the other computer.</summary>
     void StopControlled()
     {
-        foreach (var k in _injectedKeys.ToList()) _injector.Key(k, false);
-        foreach (var b in _injectedButtons.ToList()) _injector.Button(b, false);
-        _injectedKeys.Clear();
-        _injectedButtons.Clear();
+        LetGoInjected();
         if (_controlledBy is not null) EndControlled();
         _controlledBy = null;
         SetGhost(null);
         UpdateMode();
         After(() => _space.SetRoamInUse(null));
         After(() => Changed?.Invoke());
+    }
+
+    void LetGoInjected()
+    {
+        foreach (var k in _injectedKeys.ToList()) _injector.Key(k, false);
+        foreach (var b in _injectedButtons.ToList()) _injector.Button(b, false);
+        _injectedKeys.Clear();
+        _injectedButtons.Clear();
     }
 
     void SetGhost(RoamGhost? ghost)
@@ -888,6 +895,7 @@ public sealed partial class RoamEngine : IDisposable
         {
             if (_e.PeerFor(peer.PeerId) is not { } p) return;
             _e.WriteLog($"Roam: going to {peer.Name}");
+            _e.After(() => _e.GuardLines?.Open(peer.PeerId));
             p.Outbox.EnqueueDeferred(RoamWire.Enter, Task.Run(() => EnterData(p, x, y))); // the clipboard is read off the lock
             Wake(p);
             p.LastPing = _e._clock();
@@ -925,6 +933,7 @@ public sealed partial class RoamEngine : IDisposable
         public void Leave(RoamNeighbor peer)
         {
             if (_e.PeerFor(peer.PeerId) is not { } p) return;
+            p.Outbox.EnqueueAction("guard", () => { _e.GuardLines?.Close(peer.PeerId); return Task.CompletedTask; });
             if (p.ReleasedByIt) _e.Enqueue(p, RoamWire.Leave, RoamWire.LeaveData(null));
             else p.Outbox.EnqueueDeferred(RoamWire.Leave, Task.Run(() => LeaveData(p)));
             Wake(p);

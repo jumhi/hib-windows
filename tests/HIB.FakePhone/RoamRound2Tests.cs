@@ -634,6 +634,47 @@ public class RoamRound2Tests
         Assert.False(host.Core.Roam.Options.LockTogether);
     }
 
+    // ---------------- §23.4: a locked PC goes on being used ----------------
+
+    [Fact]
+    public async Task A_locked_pc_takes_the_mouse_lets_go_of_held_keys_and_doesnt_lock_who_drives_it()
+    {
+        var pc = new FakeRoamPlatform();
+        var sys = new FakeRoamSystem();
+        await using var host = new TestHost(name: "Office PC", space: RoamTests.FastSpace(), roam: new RoamOptions { Platform = () => pc, System = () => sys });
+        host.Core.SpaceEngine.SetSpaceKey(SpaceKey);
+        host.Core.Roam.SetDisplays(new[] { Pc });
+        await using var mac = await RawMac.DialAsync(host.Core.Link.Port, SpaceKey);
+        await mac.SendRawAsync(RoamUiTests.MacHello);
+        Assert.True(await Eventually.TrueAsync(() => host.Core.Roam.StatusFor("A Mac") is { Ready: true }));
+        await mac.SendRawAsync("""{"type":"ctlEnter","data":{"x":10,"y":10}}""");
+        await mac.SendRawAsync("""{"type":"ctlKey","data":{"usage":225,"down":true}}""");
+        await mac.SendRawAsync("""{"type":"ctlButton","data":{"b":"left","down":true}}""");
+        Assert.True(await Eventually.TrueAsync(() => pc.Keys.Count == 1 && pc.Buttons.Count == 1));
+
+        sys.RaiseLock(true); // it locks under the held key
+        Assert.True(await Eventually.TrueAsync(() => pc.Keys.Last() == (225, false) && pc.Buttons.Last() == (RoamButton.Left, false)));
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.Empty(mac.Of("ctlScreenLock"));
+        Assert.Empty(mac.Of("ctlRelease"));
+        Assert.Equal("A Mac", host.Core.Roam.ControlledById);
+
+        // It goes and comes while the screen is locked.
+        await mac.SendRawAsync("""{"type":"ctlLeave","data":{}}""");
+        Assert.True(await Eventually.TrueAsync(() => host.Core.Roam.ControlledById is null));
+        await mac.SendRawAsync("""{"type":"ctlEnter","data":{"x":10,"y":10}}""");
+        Assert.True(await Eventually.TrueAsync(() => host.Core.Roam.ControlledById == "A Mac"));
+        Assert.Empty(mac.Of("ctlRelease"));
+        // Open again: said once more, and the crossing goes on.
+        var ups = pc.Keys.Count;
+        sys.RaiseLock(false);
+        Assert.True(await Eventually.TrueAsync(() => pc.Keys.Count == ups + 1));
+        await mac.SendRawAsync("""{"type":"ctlKey","data":{"usage":4,"down":true}}""");
+        Assert.True(await Eventually.TrueAsync(() => pc.Keys.Last() == (4, true)));
+        host.Core.Roam.OnlyGuard(true); // "allow this app?" or an administrator's window
+        Assert.True(await Eventually.TrueAsync(() => pc.Keys.Last() == (4, false)));
+    }
+
     // ---------------- §12.5 speeds and natural scrolling ----------------
 
     [Fact]

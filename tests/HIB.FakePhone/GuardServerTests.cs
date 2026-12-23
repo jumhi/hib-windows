@@ -13,7 +13,7 @@ public class GuardServerTests
 {
     static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    sealed class FakeDesk : IGuardDesk
+    internal sealed class FakeDesk : IGuardDesk
     {
         public readonly ConcurrentQueue<(GuardOrderKind Kind, double X, double Y, long Code, bool On, string Text)> Done = new();
         GuardState _state = new(GuardState.AtLock, false, "Test", [new("1", 0, 0, 1920, 1080, true)]);
@@ -27,16 +27,20 @@ public class GuardServerTests
         public bool Has(GuardOrderKind k, string? text = null) => Done.Any(d => d.Kind == k && (text is null || d.Text == text));
     }
 
-    sealed class Setup : IDisposable
+    internal sealed class Setup : IDisposable
     {
         public readonly FakeDesk Desk = new();
         public readonly GuardBook Book = new(new MemoryVault());
         public readonly GuardServer Server;
         public readonly ConcurrentQueue<string> Lines = new();
+        public readonly GuardUnlock Unlock;
+        public readonly MemoryVault Vault = new();
         public Setup(GuardServerOptions? o = null)
         {
-            Server = new(Book, Desk, o ?? Options());
+            Unlock = new(Vault);
+            Server = new(Book, Desk, o ?? Options()) { Unlock = Unlock, OpensWithin = TimeSpan.FromMilliseconds(400) };
             Server.Log += Lines.Enqueue;
+            Unlock.Changed += Server.Tell;
             Server.Start();
         }
         public static GuardServerOptions Options(TimeSpan? quiet = null, TimeSpan? stop = null, Func<DateTime>? clock = null) => new()
@@ -60,7 +64,7 @@ public class GuardServerTests
         public void Dispose() { Server.Dispose(); Book.Dispose(); }
     }
 
-    sealed class Device : IDisposable
+    internal sealed class Device : IDisposable
     {
         readonly GuardLine _line;
         public readonly ConcurrentQueue<byte[]> Got = new();
@@ -72,6 +76,7 @@ public class GuardServerTests
             Reading = Task.Run(async () => { try { while (await line.ReceiveAsync() is { } f) Got.Enqueue(f); } catch { } });
         }
         public Task Say(string json) => _line.SendAsync(Encoding.UTF8.GetBytes(json), Ct);
+        public JsonObject? Said(string t) => Got.Where(f => f[0] == '{').Select(f => (JsonObject)JsonNode.Parse(f)!).LastOrDefault(o => o["t"]!.GetValue<string>() == t);
         public JsonObject? State => Got.Where(f => f[0] == '{').Select(f => (JsonObject)JsonNode.Parse(f)!).LastOrDefault(o => o["t"]!.GetValue<string>() == "state");
         public string? Drive => State?["drive"]?.GetValue<string>();
         public void Dispose() => _line.Dispose();
@@ -182,6 +187,57 @@ public class GuardServerTests
     }
 
     [Fact]
+    public async Task WhoeverIsRefusedHearsItAndMayAskAgainAndNothingStaysHeld()
+    {
+        var now = DateTime.UtcNow;
+        using var s = new Setup(Setup.Options(clock: () => now));
+        using var k1 = s.Allow("Phone"); using var k2 = s.Allow("Mac");
+        using var phone = await s.Connect("Phone", k1);
+        using var mac = await s.Connect("Mac", k2);
+        int LetGo() => s.Desk.Done.Count(o => o.Kind == GuardOrderKind.LetGo);
+        int States() => phone.Got.Count(f => f[0] == '{');
+        await phone.Say("""{"t":"drive","on":true}""");
+        await phone.Say("""{"t":"key","usage":225,"down":true}""");
+        await Until(() => phone.Drive == "on" && s.Desk.Has(GuardOrderKind.Key), "driving");
+
+        // Another takes over: held keys go, the first hears it, and hears it again when it goes on typing.
+        var before = LetGo();
+        await mac.Say("""{"t":"drive","on":true}""");
+        await Until(() => mac.Drive == "on" && phone.Drive == "off" && LetGo() == before + 1, "the other one");
+        var heard = States();
+        var keys = s.Desk.Done.Count(o => o.Kind == GuardOrderKind.Key);
+        await phone.Say("""{"t":"key","usage":4,"down":true}""");
+        await phone.Say("""{"t":"key","usage":4,"down":false}""");
+        await Until(() => States() == heard + 1, "the answer");
+        Assert.Equal(keys, s.Desk.Done.Count(o => o.Kind == GuardOrderKind.Key));
+        await phone.Say("""{"t":"drive","on":true}""");
+        await Until(() => phone.Drive == "on" && mac.Drive == "off", "driving again");
+
+        // The screen locks or opens under a held key.
+        before = LetGo();
+        s.Desk.State = s.Desk.State with { Desk = GuardState.AtUser };
+        Assert.Equal(before + 1, LetGo());
+        s.Desk.State = s.Desk.State with { Admin = true };
+        Assert.Equal(before + 1, LetGo());
+
+        // Stop, and after its minute the same device may ask again.
+        s.Desk.PressStop();
+        await Until(() => phone.Drive == "stopped" && LetGo() == before + 2, "stopped");
+        await phone.Say("""{"t":"drive","on":true}""");
+        await phone.Say("""{"t":"move","x":1,"y":1}""");
+        await Task.Delay(100, Ct);
+        Assert.Null(s.Server.Driver);
+        now += TimeSpan.FromSeconds(61);
+        await phone.Say("""{"t":"move","x":1,"y":1}""");
+        await Until(() => phone.Drive == "off", "free again");
+        await phone.Say("""{"t":"drive","on":true}""");
+        await Until(() => phone.Drive == "on", "driving after Stop");
+        before = LetGo();
+        await phone.Say("""{"t":"drive","on":false}""");
+        await Until(() => LetGo() == before + 1 && s.Server.Driver is null, "off");
+    }
+
+    [Fact]
     public async Task ARemovedDeviceIsOutAtOnceAndAQuietOneToo()
     {
         using var s = new Setup(Setup.Options(quiet: TimeSpan.FromMilliseconds(400)));
@@ -267,28 +323,28 @@ public class GuardServerTests
         var pairing = new GuardPairing(book, () => now);
         using var d = GuardCrypto.NewKey();
         var point = GuardCrypto.Point(d);
-        Assert.Null(pairing.TakeKey("Phone", "x", point));
+        Assert.Null(pairing.TakeKey("Phone", "Phone", "x", point));
         Assert.False(pairing.Allow("Phone"));
 
         var commit = pairing.Offer("Phone")!;
-        Assert.Null(pairing.TakeKey("Other", "x", point));
-        Assert.Null(pairing.TakeKey("Phone", "x", new byte[65]));
-        var (key, r, digits) = pairing.TakeKey("Phone", " My\nphone\u202e ", point)!.Value;
+        Assert.Null(pairing.TakeKey("Other", "Other", "x", point));
+        Assert.Null(pairing.TakeKey("Phone", "Phone", "x", new byte[65]));
+        var (key, r, digits) = pairing.TakeKey("Phone", "Phone", " My\nphone\u202e ", point)!.Value;
         Assert.True(GuardCrypto.Kept(commit, key, r));
         Assert.Equal(GuardCrypto.Digits(key, point, r), digits);
-        Assert.Null(pairing.TakeKey("Phone", "x", point));   // one promise, one key
+        Assert.Null(pairing.TakeKey("Phone", "Phone", "x", point));   // one promise, one key
         Assert.False(pairing.Allow("Other"));
         Assert.False(pairing.Allow("Phone"));                 // a wrong Allow ends it
         Assert.Empty(book.Devices);
 
         pairing.Offer("Phone");
-        pairing.TakeKey("Phone", " My\nphone\u202e ", point);
+        pairing.TakeKey("Phone", "Phone", " My\nphone\u202e ", point);
         Assert.True(pairing.Allow("Phone"));
         Assert.Equal("Myphone", book.Devices.Single().Name);
         Assert.False(pairing.Allow("Phone"));
 
         pairing.Offer("Mac");
-        pairing.TakeKey("Mac", "", point);
+        pairing.TakeKey("Mac", "Mac", "", point);
         now += TimeSpan.FromMinutes(4);
         Assert.False(pairing.Allow("Mac"));
     }
@@ -331,7 +387,7 @@ public class GuardServerTests
         Assert.Equal(6, shown["digits"]!.GetValue<string>().Length);
         Assert.True(local.FromAdmin(new() { ["t"] = "allow", ["device"] = "Phone" })["ok"]!.GetValue<bool>());
         var status = GuardStatus.Read(local.FromAnyone(new() { ["t"] = "status" })!)!;
-        Assert.Equal(("9.9", "Phone", ("Phone", "My phone")), (status.Version, status.Driver, status.Devices.Single()));
+        Assert.Equal(("9.9", "Phone", "Phone", "My phone"), (status.Version, status.Driver, status.Devices.Single().Id, status.Devices.Single().Name));
         Assert.DoesNotContain(Convert.ToBase64String(GuardCrypto.Point(d)), local.Status().ToJsonString());
         Assert.False(local.FromAdmin(new() { ["t"] = "nonsense" })["ok"]!.GetValue<bool>());
         Assert.True(local.FromAdmin(new() { ["t"] = "remove", ["device"] = "Phone" })["ok"]!.GetValue<bool>());

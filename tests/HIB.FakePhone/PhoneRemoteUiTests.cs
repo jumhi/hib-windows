@@ -94,14 +94,16 @@ public class PhoneRemoteUiTests
         Assert.Contains("Phone remote", text);
         Assert.Contains("Allow viewing and control", text);
         Assert.Contains("Unlock from phone", text);
-        Assert.Contains(PhoneRemoteSettingsViewModel.NotYetText, text);
-        Assert.Contains("Stay reachable when locked", text);
+        Assert.Contains("On Windows only.", text);
+        Assert.Contains("Stay reachable when plugged in", text);
+        Assert.Contains("Wake this PC from another device", text);
         Assert.Contains(PhoneRemoteSettingsViewModel.StayAwakeText, text);
         Assert.Contains("Nobody is viewing this PC", text);
         Assert.Contains("Tailscale on this PC: 100.101.102.103", text);
         Assert.DoesNotContain("Not Found", text);
 
         var vm = (PhoneRemoteSettingsViewModel)s.Main.CurrentContent!;
+        Assert.False(vm.HasGuard); // no guard here: its row isn't shown
         Assert.True(vm.Allowed);
         Assert.False(vm.StayReachable); // off by default on Windows (Unlock from phone isn't set up here)
         vm.Allowed = false;

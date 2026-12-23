@@ -34,6 +34,10 @@ public sealed class HibCoreOptions
     public HIB.Core.Remote.PhoneRemoteOptions Remote { get; set; } = new();
     /// <summary>The assistant using this computer (SPACE.md §20): Windows by default, nothing elsewhere.</summary>
     public HIB.Core.Assistant.AssistantOptions Assistant { get; set; } = new();
+    /// <summary>The part that drives the lock screen (SPACE.md §23): Windows by default, nothing elsewhere.</summary>
+    public Func<HIB.Core.Guard.IGuardSystem> Guard { get; set; } = () => OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("HIB_PORT") is null ? new HIB.Core.Guard.Windows.WindowsGuardSystem() : new HIB.Core.Guard.NoGuardSystem();
+    /// <summary>Waking computers (SPACE.md §23.7).</summary>
+    public HIB.Core.Wake.WakeOptions Wake { get; set; } = new();
     /// <summary>How often an open Desk Deck gets deckState (2 s like the Mac).</summary>
     public TimeSpan? DeckInterval { get; set; }
 
@@ -127,6 +131,21 @@ public sealed class HibCore : IDisposable
         };
         Roam.HandsUsed += host.NoteHands;
         Deck.InputUsed += host.NoteHands;
+        // §23: the guard for the lock screen, and waking over the network.
+        Bus = new HIB.Core.Space.LinkBus(Link, space);
+        Guard = new HIB.Core.Guard.GuardHost(Bus, Options.Guard(), Link.DesktopName);
+        Guard.Log += AddLog;
+        Remote.Guard = Guard;
+        Remote.AttachComputers(Bus, space.Network.Key);
+        Remote.InputFromComputer += Deck.RemoteInput;
+        Roam.GuardDrives = space.GuardDrives = () => Guard.Drives;
+        Guard.Changed += Remote.GuardChanged;
+        Guard.Changed += () => Roam.OnlyGuard(Guard.Status?.OnlyGuard ?? false);
+        GuardsElsewhere = new HIB.Core.Guard.GuardDevices(Bus, new HIB.Core.Guard.UserVault(Options.DataDir), () => space.ThisDeviceName, id => space.Network.Get(id)?.RemoteIp);
+        GuardsElsewhere.Log += AddLog;
+        Roam.GuardLines = GuardsElsewhere;
+        Wake = new HIB.Core.Wake.WakeHost(Bus, () => space.ThisDeviceName, Options.DataDir, Options.Wake);
+        Wake.Log += AddLog;
         Link.ConnectionChanged += (_, connected) =>
         {
             if (!connected && Udp is not null) _ = Udp.BurstAsync();
@@ -158,6 +177,14 @@ public sealed class HibCore : IDisposable
     public HIB.Core.Act.DeskDeck Deck { get; }
     /// <summary>Phone Remote: the phone sees and drives this PC (SPACE.md §15).</summary>
     public HIB.Core.Remote.PhoneRemote Remote { get; }
+    /// <summary>Every linked device, phone and computers alike.</summary>
+    public HIB.Core.Space.LinkBus Bus { get; }
+    /// <summary>"Lock screen and admin windows" (SPACE.md §23).</summary>
+    public HIB.Core.Guard.GuardHost Guard { get; }
+    /// <summary>Other PCs whose lock screen this computer may use.</summary>
+    public HIB.Core.Guard.GuardDevices GuardsElsewhere { get; }
+    /// <summary>Waking computers over the network (SPACE.md §23.7).</summary>
+    public HIB.Core.Wake.WakeHost Wake { get; }
     /// <summary>The computers the assistant can use, this one included (SPACE.md §20).</summary>
     public HIB.Core.Assistant.AssistantComputers Assistant { get; }
 
@@ -218,6 +245,8 @@ public sealed class HibCore : IDisposable
         Link.Start();
         ApplyTestSpaceEnvironment();
         SpaceEngine.Start();
+        Guard.Start();
+        Wake.Start();
         if (Options.EnableDiscovery && Settings.Discovery) StartDiscovery();
     }
 
@@ -301,6 +330,7 @@ public sealed class HibCore : IDisposable
         if (newName.Length == 0 || newName == Settings.DesktopName) return;
         Settings.DesktopName = newName;
         Settings.Save();
+        Guard.Computer = newName;
         RestartDiscovery();
     }
 
@@ -322,10 +352,14 @@ public sealed class HibCore : IDisposable
         Udp?.Dispose();
         Mdns?.Dispose();
         Assistant.Dispose();
+        Guard.Dispose();
+        GuardsElsewhere.Dispose();
+        Wake.Dispose();
         Remote.Dispose();
         Roam.Dispose();
         Deck.Dispose();
         SpaceEngine.Dispose();
+        Bus.Dispose();
         Aim.Dispose();
         Link.Dispose();
     }

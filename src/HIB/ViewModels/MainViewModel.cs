@@ -170,7 +170,7 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>
     /// What the assistant may do, or its question, is on screen: only a person's own hand counts then (SPACE.md §20.4). Read from any thread.
     /// </summary>
-    public bool ShowsPermissions => _app.Features is { Agent.PendingConfirmation: not null } || _place is "s.assistant" or "agent.key"
+    public bool ShowsPermissions => _app.Features is { Agent.PendingConfirmation: not null } || _place is "s.assistant" or "agent.key" or "remote" || _app.Comparing is { IsVisible: true }
                                     || CurrentContent is FoundViewModel f && f.Groups.Any(g => g.Title == ViewModels.Area.Of(AreaId.Assistant).Title);
     public bool IsDesk => Stand == Stand.Desk;
     public bool IsBeside => Stand == Stand.Beside;
@@ -398,9 +398,15 @@ public partial class MainViewModel : ViewModelBase
     {
         if (paths.Count == 0 || device == DeskViewModel.Self) return;
         if (_app.Core.Space.Find(device) is not { } d) return;
-        if (!d.CanReceive) { Say($"{d.Name} isn't connected right now"); return; }
+        if (!d.CanReceive)
+        {
+            if (_app.Core.Wake.CanAsk(device)) Say($"{d.Name} is asleep or away", "Wake it", () => _ = Wake(device)); else Say($"{d.Name} isn't connected right now");
+            return;
+        }
         await SpaceActions.SendFilesAsync(_app, d, paths);
     }
+
+    public async Task Wake(string id) => Say(await _app.WakeAsync(id));
 
     public void TakeOff(string id, string name)
     {

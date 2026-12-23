@@ -146,6 +146,14 @@ public partial class SetupViewModel : ViewModelBase
 
     [RelayCommand] void Secondary() => Close?.Invoke();
 
+    /// <summary>§23.1: the part for the lock screen goes first; Windows asks for it. Without a yes nothing is removed: it would stay behind alone.</summary>
+    public static Func<bool>? GuardGone { get; set; }
+    static void RemoveGuard()
+    {
+        var gone = GuardGone is { } test ? test() : !OperatingSystem.IsWindows() || HIB.Core.Guard.Windows.WindowsGuardSystem.RemoveForGood();
+        if (!gone) throw new InstallException("“Lock screen and admin windows” is set up on this PC and has to go first. Windows asks you to allow that. Nothing was removed; try again and press Yes.");
+    }
+
     /// <summary>Installs or uninstalls on a worker thread, reporting progress here.</summary>
     public async Task RunAsync(bool anyway = false)
     {
@@ -166,7 +174,7 @@ public partial class SetupViewModel : ViewModelBase
         {
             if (IsUninstall)
             {
-                await Task.Run(() => _installer.Uninstall(deleteData, _runningExe));
+                await Task.Run(() => { RemoveGuard(); _installer.Uninstall(deleteData, _runningExe); });
                 Progress = 100;
                 DoneTitle = "H.I.B is no longer on this PC";
                 DoneBody = deleteData

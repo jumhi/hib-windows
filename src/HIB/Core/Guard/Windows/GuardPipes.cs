@@ -109,22 +109,3 @@ public static class GuardPipes
         }
     }
 }
-
-/// <summary>JSON messages on a local pipe.</summary>
-public static class GuardTalk
-{
-    public static Task SayAsync(Stream pipe, JsonObject message, CancellationToken ct = default) => GuardFrames.WriteAsync(pipe, Encoding.UTF8.GetBytes(message.ToJsonString()), ct);
-
-    /// <summary>Null: the other side is gone or doesn't speak this.</summary>
-    public static async Task<JsonObject?> HearAsync(Stream pipe, CancellationToken ct = default)
-    {
-        var body = await GuardFrames.ReadAsync(pipe, 64 * 1024, ct).ConfigureAwait(false);
-        return body is null ? null : GuardLocal.Parse(body);
-    }
-
-    public static async Task<JsonObject?> AskAsync(Stream pipe, JsonObject message, CancellationToken ct = default)
-    {
-        await SayAsync(pipe, message, ct).ConfigureAwait(false);
-        return await HearAsync(pipe, ct).ConfigureAwait(false);
-    }
-}

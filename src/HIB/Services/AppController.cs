@@ -46,6 +46,8 @@ public sealed class AppController
         Assistant = new AssistantDesk(this);
         // Point & Flick: screensInfo to the phone, the aim light and the point target (SPACE.md §7).
         Point = new PointFlickHost(this);
+        // §23.3: another PC's guard wants to know this computer: six digits to compare.
+        core.GuardsElsewhere.Compare += c => Ui.Post(() => { if (lifetime is not null) (Comparing = new GuardCompareWindow(c)).Show(); });
         // Room: "Your desk" from the Devices tab, and by itself when a new computer joins (SPACE.md §10.4).
         Room = new RoomPresenter(this, autoOpen: lifetime is not null);
 
@@ -132,6 +134,19 @@ public sealed class AppController
 
     /// <summary>Set by the main view model so toasts can jump to a page.</summary>
     public Action<string>? Navigate { get; set; }
+
+    /// <summary>The six digits on screen, or null: only a person's own hand counts there.</summary>
+    public GuardCompareWindow? Comparing { get; private set; }
+
+    /// <summary>§23.7: wakes a computer and says how it went, above it on the desk and in one line.</summary>
+    public async Task<string> WakeAsync(string id)
+    {
+        var name = Core.Space.Find(id)?.Name ?? id;
+        Ui.Post(() => SayOnDesk(id, $"Waking {name}…", true));
+        var said = Core.Wake.Says(id, name, await Core.Wake.WakeAsync(id).ConfigureAwait(false));
+        Ui.Post(() => SayOnDesk(id, said.Length > 60 ? $"Couldn't wake {name}" : said));
+        return said;
+    }
 
     // ---------------- window / app ----------------
 

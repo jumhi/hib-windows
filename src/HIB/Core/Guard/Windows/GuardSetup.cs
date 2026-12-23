@@ -15,8 +15,6 @@ using Microsoft.Win32;
 
 namespace HIB.Core.Guard.Windows;
 
-public sealed class GuardSetupException(string message) : Exception(message);
-
 [SupportedOSPlatform("windows")]
 public static unsafe class GuardSetup
 {

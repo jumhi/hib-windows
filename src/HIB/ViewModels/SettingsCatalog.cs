@@ -226,7 +226,8 @@ public sealed class SettingsCatalog
                 On("follow", "The shared monitor follows the mouse", "It shows the computer you move to", "monitor switch input ddc hdmi vga", () => _s.RoamMonitorFollows, v => _s.RoamMonitorFollows = v)),
             Group(null,
                 On("remoteon", "The phone may see and use this PC", "", "remote control view screen allow", () => _app.Core.Remote.Allowed, v => _app.Core.Remote.Allowed = v),
-                Open("remote", "Who is looking, staying reachable", "remote unlock locked awake"),
+                new PageRow { Id = "guard", Title = "Lock screen and admin windows", Says = () => _app.Core.Guard.Stands switch { HIB.Core.Guard.GuardStands.Ready => "On", HIB.Core.Guard.GuardStands.Managed => "Not on a PC an organisation manages", _ => "Type your password here from your phone or another computer" }, Words = "guard password uac administrator sign in login unlock fingerprint lock screen", Page = "remote", Go = _go, Shown = () => _app.Core.Guard.Stands != HIB.Core.Guard.GuardStands.NotHere },
+                Open("remote", "Who is looking, staying reachable, waking it", "remote unlock locked awake wake on lan sleep magic packet"),
                 Open("keys", "Lock, jump, switch the monitor", "hotkey", "Shortcuts for these")),
             off.Count == 0 ? null! : Group("Off the desk", off.Select(c => (Row)new PressRow
             {

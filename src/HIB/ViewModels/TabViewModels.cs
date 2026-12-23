@@ -291,7 +291,7 @@ public sealed partial class DeviceCardViewModel : ObservableObject
 
     public string RoamStatus => Roam?.Status ?? "";
     public bool RoamActive => Roam is { Role: not HIB.Core.Roam.RoamRole.None };
-    public const string RoamLimitText = "No admin needed · can’t control admin apps or lock screen";
+    public const string RoamLimitText = "Lock screens and admin windows need “Lock screen and admin windows” set up on that PC";
     public string RoamInfo => RoamLimitText;
 
     [RelayCommand] void RoamLeft() => RoamEngine.SetSide(Id, HIB.Core.Roam.RoamSide.Left);

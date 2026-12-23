@@ -27,6 +27,9 @@ public partial class App : Application
     /// <summary>Set by Program for H.I.B-Setup.exe / --install / --uninstall: shows only the Setup window.</summary>
     public static HIB.Core.Install.SetupRequest Setup { get; set; } = HIB.Core.Install.SetupRequest.None;
 
+    /// <summary>Set by Program for --guard-setup: only that window opens.</summary>
+    public static string? GuardPipe { get; set; }
+
     /// <summary>Set by Program for --check: only the check runs.</summary>
     public static SelfCheck? Check { get; set; }
 
@@ -41,6 +44,15 @@ public partial class App : Application
                 check.Say(r);
                 checking.Shutdown(r.Code);
             });
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
+
+        if (GuardPipe is { } pipe && OperatingSystem.IsWindows() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime guarding)
+        {
+            guarding.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            if (GuardSetupWindow.For(pipe) is { } guardWindow) (guarding.MainWindow = guardWindow).Show();
+            else Avalonia.Threading.Dispatcher.UIThread.Post(() => guarding.Shutdown(1));
             base.OnFrameworkInitializationCompleted();
             return;
         }

@@ -60,6 +60,7 @@ public sealed partial class DeskViewModel : ObservableObject
         app.Core.Link.ConnectionChanged += (_, _) => Later();
         app.Core.SpaceEngine.OwnLookChanged += Later;
         app.Desk.Changed += Later;
+        app.Core.Wake.Changed += Later;
         app.Core.Files.Received += f => Ui.Post(() => Arrived(f));
         app.DeskSends += (from, to) => Ui.Post(() => Sent?.Invoke(from, to));
         app.DeskSays += (device, text, busy) => Ui.Post(() => Say(device, text, busy));
@@ -185,7 +186,7 @@ public sealed partial class DeskViewModel : ObservableObject
                 }
                 things.Add(new(d.Id, d.Id, body) { On = d.Online, Order = At(d.Id), Picture = body.HasGlass ? Picture(d.Id, look?.Wall) : null });
             }
-            words.Add((d.Id, d.Id, d.Name, Said(d.Id) ?? StateLine(d), d.Online, null, null));
+            words.Add((d.Id, d.Id, d.Name, Said(d.Id) ?? StateLine(d), d.Online, !d.Online && core.Wake.CanAsk(d.Id) && !core.Wake.IsWaking(d.Id) ? "Wake" : null, () => _ = _app.WakeAsync(d.Id)));
         }
 
         IsAlone = things.All(t => t.Device == Self);

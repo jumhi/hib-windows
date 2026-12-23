@@ -291,6 +291,7 @@ sealed unsafe class Hands
             case GuardOrderKind.Key: Key((int)o.Code, o.On); break;
             case GuardOrderKind.Text: Type(o.Text); break;
             case GuardOrderKind.WakeScreen: Wake(); break;
+            case GuardOrderKind.Password: Open(o.Text); break;
             case GuardOrderKind.LetGo: LetGo(); break;
         }
     }
@@ -347,6 +348,25 @@ sealed unsafe class Hands
         if (_look.State.Desk is not (GuardState.AtLock or GuardState.AtSignIn)) return;
         Press(0x11 /* Ctrl */, 0x1D, 0);
         Press(0x11, 0x1D, 2);
+    }
+
+    /// <summary>§23.5: the curtain up, whatever stood in the box out, the password in, Enter. Only at the lock or sign-in screen, never anywhere else.</summary>
+    void Open(char[] password)
+    {
+        bool There() => _desktop.Follow() && _desktop.Name == "Winlogon" && _look.State.Desk is GuardState.AtLock or GuardState.AtSignIn;
+        if (!There()) return;
+        Wake();
+        Thread.Sleep(1500); // the curtain takes a moment, and the keyboard goes to the box when it's up
+        if (!There()) return;
+        Press(0x11, 0x1D, 0); Press(0x41, 0x1E, 0); Press(0x41, 0x1E, 2); Press(0x11, 0x1D, 2); // Ctrl+A
+        Press(0x2E, 0x53, 1); Press(0x2E, 0x53, 1 | 2); // Delete
+        foreach (var c in password)
+        {
+            if (!There()) return;
+            Press(0, c, 4); Press(0, c, 4 | 2);
+            Thread.Sleep(8);
+        }
+        Key(0x28, true); Key(0x28, false);
     }
 
     void LetGo()

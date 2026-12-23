@@ -21,6 +21,8 @@ public interface IAgentComputers
     Task<JsonObject> DoAsync(string id, string run, string op, JsonObject fields, CancellationToken ct);
     /// <summary>Sends a file that lies here to another computer, the way a dropped one goes. Null: it arrived; else why not.</summary>
     Task<string?> SendAsync(string path, string id, CancellationToken ct);
+    /// <summary>Wakes a computer that sleeps; a sentence about how it went.</summary>
+    Task<string> WakeAsync(string id, CancellationToken ct) => Task.FromResult("It can't be woken from here.");
     /// <summary>The person pressed Stop on this PC for that run.</summary>
     event Action<string>? Stopped;
     /// <summary>H.I.B's own window goes out of the way of what has to be looked at…</summary>

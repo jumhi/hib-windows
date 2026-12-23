@@ -39,5 +39,29 @@ if (Test-Path "$env:ProgramFiles\H.I.B") { $wrong += 'its folder is still there'
 if (Get-Service HIBGuard -ErrorAction SilentlyContinue) { $wrong += 'its service is still there' }
 if (Get-NetFirewallRule -DisplayName 'H.I.B Guard' -ErrorAction SilentlyContinue) { $wrong += 'its firewall rule is still there' }
 if (Get-Process 'HIB-Guard' -ErrorAction SilentlyContinue) { $wrong += 'it still runs' }
+
+# The same again the way a person does it: H.I.B's own window sets it up, and the uninstaller has the guard's own copy take itself away.
+$pipe = [System.IO.Pipes.NamedPipeServerStream]::new('HIB-GuardSetup-CI', 'InOut', 1, 'Byte', 'Asynchronous')
+$window = Start-Process (Resolve-Path $Exe) -ArgumentList '--guard-setup', 'HIB-GuardSetup-CI' -PassThru
+for ($i = 0; $i -lt 60 -and -not (Get-Service HIBGuard -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running'); $i++) { Start-Sleep 1 }
+Start-Sleep 8
+$window.Refresh()
+if ($window.HasExited) { $wrong += 'the setup window closed by itself' }
+else {
+    $colours = Save-Screen "$Out\guard-window.png" $window.MainWindowHandle
+    Write-Host "The setup window: '$($window.MainWindowTitle)', $colours colours"
+    if ($colours -ge 0 -and $colours -lt 30) { $wrong += 'the setup window is empty' }
+    $window.Kill(); $window.WaitForExit()
+}
+$pipe.Dispose()
+if (-not (Get-Service HIBGuard -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running')) { $wrong += 'the window did not set it up' }
+else {
+    $own = Start-Process "$env:ProgramFiles\H.I.B\Guard\HIB-Guard.exe" -ArgumentList '--guard-remove' -WorkingDirectory $env:SystemRoot -PassThru
+    if (-not $own.WaitForExit(60000)) { $own.Kill(); $wrong += 'removing itself (no end)' } elseif ($own.ExitCode) { $wrong += 'removing itself' }
+    for ($i = 0; $i -lt 40 -and (Test-Path "$env:ProgramFiles\H.I.B\Guard"); $i++) { Start-Sleep 1 }
+    if (Test-Path "$env:ProgramFiles\H.I.B\Guard") { $wrong += 'its folder stayed after it removed itself' }
+    if (Get-Service HIBGuard -ErrorAction SilentlyContinue) { $wrong += 'its service stayed after it removed itself' }
+}
+
 if ($wrong) { throw ('Wrong: ' + ($wrong -join '; ')) }
 Write-Host 'Set up, tried and removed.'

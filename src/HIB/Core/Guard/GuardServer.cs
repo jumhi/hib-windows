@@ -53,8 +53,17 @@ public sealed class GuardServer : IDisposable
         public readonly SemaphoreSlim Wake = new(0);
         public readonly CancellationTokenSource Over = new();
         public GuardOrder? See;
+        public DateTime Refused = DateTime.MinValue;
         byte[]? _picture, _state;
         long _pong = -1;
+        readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> _answers = new();
+
+        /// <summary>Something that must arrive, in order.</summary>
+        public void Say(System.Text.Json.Nodes.JsonObject answer)
+        {
+            _answers.Enqueue(Encoding.UTF8.GetBytes(answer.ToJsonString()));
+            Offer(null, null);
+        }
 
         /// <summary>Only the newest of each waits: a slow line gets fewer, not later ones.</summary>
         public void Offer(byte[]? state, byte[]? picture, long pong = -1)
@@ -73,6 +82,7 @@ public sealed class GuardServer : IDisposable
                 {
                     await Wake.WaitAsync(Over.Token).ConfigureAwait(false);
                     if (Interlocked.Exchange(ref _state, null) is { } s) await line.SendAsync(s, Over.Token).ConfigureAwait(false);
+                    while (_answers.TryDequeue(out var answer)) await line.SendAsync(answer, Over.Token).ConfigureAwait(false);
                     if (Interlocked.Exchange(ref _pong, -1) is >= 0 and var n) await line.SendAsync(Encoding.ASCII.GetBytes($$"""{"t":"pong","n":{{n}}}"""), Over.Token).ConfigureAwait(false);
                     if (Interlocked.Exchange(ref _picture, null) is { } p) await line.SendAsync(p, Over.Token).ConfigureAwait(false);
                 }
@@ -99,7 +109,8 @@ public sealed class GuardServer : IDisposable
     public GuardServer(GuardBook book, IGuardDesk desk, GuardServerOptions? options = null)
     {
         (_book, _desk, _options) = (book, desk, options ?? new());
-        desk.Changed += Tell;
+        _was = desk.State;
+        desk.Changed += OnDesk;
         desk.Picture += OnPicture;
         desk.Stopped += Stop;
         book.Changed += OnBook;
@@ -107,11 +118,14 @@ public sealed class GuardServer : IDisposable
 
     /// <summary>Written down without keys, text or how long a text was.</summary>
     public event Action<string>? Log;
-    /// <summary>Who drives, or null. Any thread.</summary>
+    /// <summary>Someone else drives, or nobody; or only the guard reaches what's in front now, or not any more. Any thread.</summary>
     public event Action? DriverChanged;
+    GuardState _was;
 
-    /// <summary><c>state.unlock</c>: the phone's fingerprint is set up.</summary>
-    public Func<bool> Unlock { get; set; } = () => false;
+    /// <summary>§23.5: unlocking with the phone's fingerprint, or null where that isn't possible.</summary>
+    public GuardUnlock? Unlock { get; init; }
+    /// <summary>How long a typed password may take to open the PC.</summary>
+    public TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(12);
 
     public int Port { get; private set; }
     public string? Driver { get { lock (_gate) return _driver?.Device.Name; } }
@@ -222,11 +236,60 @@ public sealed class GuardServer : IDisposable
                 s.See = order.On ? new() { Kind = GuardOrderKind.See, On = true, Code = order.Code, Text = (char[])order.Text.Clone() } : null;
                 See();
                 break;
+            case GuardOrderKind.UnlockEnroll:
+                var enrolled = Unlock?.Enrol(s.Device.Id, order.Proof) ?? false;
+                s.Say(new() { ["t"] = "unlockEnrollResult", ["ok"] = enrolled });
+                Write($"{s.Device.Name} {(enrolled ? "may unlock with a fingerprint now" : "couldn't be set up for unlocking")}");
+                break;
+            case GuardOrderKind.UnlockRequest:
+                var (nonce, why) = Unlock?.Ask(s.Device.Id, _desk.State) ?? (null, "notSetUp");
+                if (nonce is null) Result(s, why); else s.Say(new() { ["t"] = "unlockChallenge", ["nonce"] = nonce });
+                break;
+            case GuardOrderKind.UnlockApprove: _ = Task.Run(() => OpenAsync(s, order.Nonce, order.Proof)); break;
             default:
                 // Handed on under the lock: after Stop, or once another device drives, not one more key of this one gets through.
-                lock (_gate) if (order.IsHand && ReferenceEquals(_driver, s)) _desk.Do(order);
+                lock (_gate)
+                {
+                    if (!order.IsHand) break;
+                    if (ReferenceEquals(_driver, s)) { _desk.Do(order); break; }
+                    // It thinks it drives: it hears that it doesn't, and may ask for it again.
+                    if (_options.Clock() - s.Refused < TimeSpan.FromMilliseconds(300)) break;
+                    s.Refused = _options.Clock();
+                }
+                s.Offer(StateFor(s), null);
                 break;
         }
+    }
+
+    void Result(Session s, string? error)
+    {
+        s.Say(new() { ["t"] = "unlockResult", ["ok"] = error is null, ["error"] = error });
+        Write(error is null ? $"{s.Device.Name} unlocked this PC" : $"{s.Device.Name} couldn't unlock this PC: {error}");
+    }
+
+    /// <summary>Types the kept password after a good signature, and looks whether the PC opened.</summary>
+    async Task OpenAsync(Session s, string nonce, string signature)
+    {
+        if (Unlock is not { } unlock) { Result(s, "notSetUp"); return; }
+        var (password, error) = unlock.Approve(s.Device.Id, nonce, signature, _desk.State);
+        if (password is null) { Result(s, error); return; }
+        var opened = false;
+        try
+        {
+            // The driver's keys are let go first, and the worker types it in one piece: nothing of anybody else gets in between the letters.
+            lock (_gate)
+            {
+                _desk.Do(new() { Kind = GuardOrderKind.LetGo });
+                _desk.Do(new() { Kind = GuardOrderKind.Password, Text = password });
+            }
+            GuardUnlock.Wipe(password);
+            var until = Environment.TickCount64 + (long)OpensWithin.TotalMilliseconds;
+            while (!(opened = _desk.State.Desk == GuardState.AtUser) && Environment.TickCount64 < until) await Task.Delay(100, _cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        finally { GuardUnlock.Wipe(password); unlock.Done(opened); }
+        Result(s, opened ? null : "wrongPassword");
+        Tell();
     }
 
     void Drive(Session s, bool on)
@@ -282,7 +345,22 @@ public sealed class GuardServer : IDisposable
     {
         bool drives, stopped;
         lock (_gate) (drives, stopped) = (ReferenceEquals(_driver, s), _options.Clock() < _refuseUntil);
-        return _desk.State.ToWire(Unlock(), drives ? "on" : stopped ? "stopped" : "off");
+        return _desk.State.ToWire(Unlock?.Device == s.Device.Id, drives ? "on" : stopped ? "stopped" : "off");
+    }
+
+    /// <summary>What was held down on one desktop isn't held on the next: its "up" may come over H.I.B's ordinary link.</summary>
+    void OnDesk()
+    {
+        bool other;
+        lock (_gate)
+        {
+            var now = _desk.State;
+            other = now.OnlyGuard != _was.OnlyGuard;
+            if (now.Desk != _was.Desk && _driver is not null) _desk.Do(new() { Kind = GuardOrderKind.LetGo });
+            _was = now;
+        }
+        Tell();
+        if (other) DriverChanged?.Invoke();
     }
 
     /// <summary>Everybody hears how it stands now.</summary>
@@ -318,7 +396,7 @@ public sealed class GuardServer : IDisposable
     public void Dispose()
     {
         _cts.Cancel();
-        _desk.Changed -= Tell;
+        _desk.Changed -= OnDesk;
         _desk.Picture -= OnPicture;
         _desk.Stopped -= Stop;
         _book.Changed -= OnBook;

@@ -89,10 +89,22 @@ public sealed class PhoneRemote : IDisposable
         }
     }
 
-    /// <summary>"Stay reachable when locked" (default on once Unlock from phone is set up — never on Windows in phase 1).</summary>
+    /// <summary>The part that drives the lock screen (SPACE.md §23); it also does the unlocking.</summary>
+    public HIB.Core.Guard.GuardHost? Guard { get; set; }
+    bool HasGuard => Guard?.Stands == HIB.Core.Guard.GuardStands.Ready;
+
+    /// <summary>The guard was set up, turned off, or its fingerprint was.</summary>
+    public void GuardChanged()
+    {
+        UpdateAwake();
+        _ = SendHelloIfChangedAsync();
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>"Stay reachable when plugged in": on by itself with the guard (§23.7), until the person says otherwise.</summary>
     public bool StayReachable
     {
-        get => _settings.RemoteStayReachable ?? false;
+        get => _settings.RemoteStayReachable ?? HasGuard;
         set
         {
             _settings.RemoteStayReachable = value;
@@ -102,8 +114,9 @@ public sealed class PhoneRemote : IDisposable
         }
     }
 
-    /// <summary>remoteHello.unlock: "managed" (domain / Entra joined) or "unsupported".</summary>
-    public string UnlockState => _unlock.Value;
+    /// <summary>remoteHello.unlock: "managed" (domain / Entra joined), "ready" or "needsSetup" with the guard (§23.5), else "unsupported".</summary>
+    public string UnlockState => _unlock.Value == RemoteUnlockAvailability.Managed ? _unlock.Value
+        : !HasGuard ? RemoteUnlockAvailability.Unsupported : Guard!.UnlockLink == HIB.Core.Space.SpaceIds.Phone ? "ready" : "needsSetup";
 
     public bool CanView => _pipelines.IsAvailable;
     public bool IsLocked { get { lock (_gate) return _locked; } }
@@ -189,7 +202,7 @@ public sealed class PhoneRemote : IDisposable
             case "remoteHelloRequest":
                 _ = SendHelloAsync();
                 break;
-            // Phase 1: Windows has no sign-in add-on, so unlock is never set up here (remoteHello says managed / unsupported).
+            // On Windows unlocking goes over the guard's sealed line only (§23.5): asked for here, it's never set up.
             case "unlockRequest":
             case "unlockApprove":
                 _ = _link.SendAsync("unlockResult", new Dictionary<string, object?> { ["ok"] = false, ["error"] = "notSetUp" });
@@ -214,6 +227,7 @@ public sealed class PhoneRemote : IDisposable
             active = _active;
         }
         Write(locked ? "[remote] computer locked" : "[remote] computer unlocked");
+        foreach (var (id, _) in _bus?.Devices ?? []) if (id != HIB.Core.Space.SpaceIds.Phone) _ = _bus!.SendAsync(id, "remoteLockState", new Dictionary<string, object?> { ["locked"] = locked });
         if (_link.IsConnected) _ = _link.SendStateAsync("remoteLockState", () => new Dictionary<string, object?> { ["locked"] = IsLocked });
         active?.SetOsLocked(locked);
         UpdateAwake();
@@ -248,19 +262,42 @@ public sealed class PhoneRemote : IDisposable
         try { _system.SetAwake(need); } catch { }
     }
 
+    // ---------------- seeing this computer from another computer (§23.6) ----------------
+
+    HIB.Core.Space.LinkBus? _bus;
+    Func<byte[]?> _peerKey = () => null;
+    string? _viewer; // the computer that looks, while it does
+
+    /// <summary>What arrives from a computer that is looking at this one: its <c>remoteControl</c>.</summary>
+    public event Action<JsonElement>? InputFromComputer;
+
+    /// <summary>Linked computers may look too, with the key all of them share.</summary>
+    public void AttachComputers(HIB.Core.Space.LinkBus bus, Func<byte[]?> peerKey)
+    {
+        (_bus, _peerKey) = (bus, peerKey);
+        bus.Heard += (from, type, d) =>
+        {
+            if (from == HIB.Core.Space.SpaceIds.Phone) return;
+            if (type == "remoteHelloRequest") _ = bus.SendAsync(from, "remoteHello", BuildHello());
+            // Only from the one that sees what it does.
+            else if (type == "remoteControl" && Volatile.Read(ref _viewer) == from) InputFromComputer?.Invoke(d);
+        };
+    }
+
     // ---------------- /screen ----------------
 
     async Task HandleScreenSocketAsync(WebSocket ws, TcpClient client, string remote, CancellationToken ct)
     {
         var key = _settings.LinkKeyBytes();
         ScreenOpenRequest? request = null;
-        if (key is not null)
+        string? computer = null;
+        if (key is not null || _peerKey() is not null)
         {
             // Never cancel a WebSocket receive (that aborts the socket and the 4003 couldn't be sent): race it instead.
-            var read = ReadOpenAsync(ws, key, ct);
+            var read = ReadOpenAsync(ws, key, _peerKey(), id => _bus?.Has(id) == true && id != HIB.Core.Space.SpaceIds.Phone, ct);
             if (await Task.WhenAny(read, Task.Delay(_options.OpenTimeout, ct)).ConfigureAwait(false) == read)
             {
-                try { request = await read.ConfigureAwait(false); }
+                try { if (await read.ConfigureAwait(false) is { } opened) (request, key, computer) = opened; }
                 catch { request = null; }
             }
             if (request is null)
@@ -280,7 +317,9 @@ public sealed class PhoneRemote : IDisposable
             return;
         }
 
-        var phone = _link.Device?.Name is { Length: > 0 } n ? n : "your phone";
+        var phone = computer is not null ? _bus?.Devices.FirstOrDefault(d => d.Id == computer).Name ?? computer : _link.Device?.Name is { Length: > 0 } n ? n : "your phone";
+        // A computer is known by its link, not by an address it may share.
+        if (computer is not null) remote = "computer " + computer;
         RemoteScreenSession session;
         RemoteScreenSession? replaced = null;
         lock (_gate)
@@ -305,6 +344,7 @@ public sealed class PhoneRemote : IDisposable
             }
             session = new RemoteScreenSession(ws, key, remote, phone, request, pipeline, Displays, _locked, _options.PingTimeout, _options.Clock, Write);
             _active = session;
+            _viewer = computer;
         }
         replaced?.Close(1000, "replaced");
         OnSessionStarted(session);
@@ -318,6 +358,7 @@ public sealed class PhoneRemote : IDisposable
                 if (ReferenceEquals(_active, session))
                 {
                     _active = null;
+                    _viewer = null;
                     ended = true;
                 }
             }
@@ -326,7 +367,7 @@ public sealed class PhoneRemote : IDisposable
         }
     }
 
-    static async Task<ScreenOpenRequest?> ReadOpenAsync(WebSocket ws, byte[] key, CancellationToken ct)
+    static async Task<(ScreenOpenRequest, byte[] Key, string? Computer)?> ReadOpenAsync(WebSocket ws, byte[]? key, byte[]? peerKey, Func<string, bool> isLinked, CancellationToken ct)
     {
         var buffer = new byte[16 * 1024];
         var total = new List<byte>();
@@ -339,11 +380,22 @@ public sealed class PhoneRemote : IDisposable
             if (total.Count > 64 * 1024) return null;
         } while (!r.EndOfMessage);
         if (r.MessageType != WebSocketMessageType.Text) return null;
-        var plain = LinkCrypto.TryDecrypt(Encoding.UTF8.GetString(total.ToArray()), key);
+        var text = Encoding.UTF8.GetString(total.ToArray());
+        string? computer = null;
+        if (text.StartsWith('{'))
+        {
+            // §23.6: {"from":"<computer id>","box":"<sealed screenOpen>"}
+            using var outer = LenientJson.TryParse(text);
+            if (outer is null || outer.RootElement.ValueKind != JsonValueKind.Object || outer.RootElement.Str("from") is not { } from || outer.RootElement.Str("box") is not { } box || peerKey is null || !isLinked(from)) return null;
+            (computer, text, key) = (from, box, peerKey);
+        }
+        if (key is null) return null;
+        var plain = LinkCrypto.TryDecrypt(text, key);
         if (plain is null) return null;
         using var doc = LenientJson.TryParse(plain);
         if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object || doc.RootElement.Str("type") != "screenOpen") return null;
-        return doc.RootElement.TryGetProperty("data", out var d) ? ScreenOpenRequest.Parse(d) : ScreenOpenRequest.Parse(JsonDocument.Parse("{}").RootElement);
+        var open = doc.RootElement.TryGetProperty("data", out var d) ? ScreenOpenRequest.Parse(d) : ScreenOpenRequest.Parse(JsonDocument.Parse("{}").RootElement);
+        return open is null ? null : (open, key, computer);
     }
 
     /// <summary>Sends a close frame and waits (≤ 2 s) for the phone's answer before dropping the connection.</summary>

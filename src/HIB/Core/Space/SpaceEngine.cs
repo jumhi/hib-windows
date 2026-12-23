@@ -571,9 +571,25 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
 
     bool? _roamInUse;
 
+    /// <summary>§23.4: a device drives this PC through the guard. Its keys and moves aren't a hand at this PC.</summary>
+    public Func<bool> GuardDrives { get; set; } = () => false;
+    DateTime _handAt = DateTime.MinValue, _guardAt = DateTime.MinValue;
+
+    /// <summary>Windows only knows "something was pressed": what falls into the guard's time isn't counted.</summary>
+    ActivitySample WithoutGuard(ActivitySample s)
+    {
+        if (s.IdleSeconds < 0) return s;
+        var now = DateTime.UtcNow;
+        var last = now - TimeSpan.FromSeconds(s.IdleSeconds);
+        if (GuardDrives()) _guardAt = now;
+        if (last > _guardAt + TimeSpan.FromSeconds(1) || _guardAt == DateTime.MinValue) { _handAt = last; return s; }
+        var idle = _handAt == DateTime.MinValue ? int.MaxValue / 2 : (int)Math.Min(int.MaxValue / 2, (now - _handAt).TotalSeconds);
+        return new(s.InUse && idle < DesktopActivity.InUseWindowSeconds, idle);
+    }
+
     void Sample(bool force)
     {
-        var s = _options.ActivitySampler();
+        var s = WithoutGuard(_options.ActivitySampler());
         bool? roam;
         lock (_gate) roam = _roamInUse;
         if (roam is { } r) s = r ? new ActivitySample(true, 0) : new ActivitySample(false, Math.Max(s.IdleSeconds, DesktopActivity.InUseWindowSeconds));

@@ -14,7 +14,7 @@ namespace HIB.Core.Guard;
 
 public enum GuardOrderKind : byte
 {
-    Drive = 1, Move, Rel, Button, Wheel, Key, Text, See, WakeScreen, Cad, Ping,
+    Drive = 1, Move, Rel, Button, Wheel, Key, Text, See, WakeScreen, Cad, Ping, UnlockRequest, UnlockApprove, UnlockEnroll,
     // From the service to its own worker only (never read from a device):
     LetGo = 100, Pill, Password,
 }
@@ -31,6 +31,9 @@ public sealed class GuardOrder
     public long Code { get; init; }
     public bool On { get; init; }
     public char[] Text { get; init; } = [];
+    /// <summary>§23.5: the nonce, and the signature or the public key. Neither is a secret.</summary>
+    public string Nonce { get; init; } = "";
+    public string Proof { get; init; } = "";
 
     /// <summary>It moves or presses something: only the device that drives may.</summary>
     public bool IsHand => Kind is GuardOrderKind.Move or GuardOrderKind.Rel or GuardOrderKind.Button or GuardOrderKind.Wheel or GuardOrderKind.Key
@@ -47,7 +50,7 @@ public sealed class GuardOrder
         string? t = null, button = null;
         double x = 0, y = 0, n = 0, usage = 0, maxW = 0;
         bool? flag = null;
-        string? display = null;
+        string? display = null, nonce = null, proof = null;
         char[]? text = null;
         var kept = false;
         try
@@ -58,13 +61,16 @@ public sealed class GuardOrder
             {
                 var what = r.ValueTextEquals("t"u8) ? 't' : r.ValueTextEquals("x"u8) || r.ValueTextEquals("dx"u8) ? 'x' : r.ValueTextEquals("y"u8) || r.ValueTextEquals("dy"u8) ? 'y'
                     : r.ValueTextEquals("b"u8) ? 'b' : r.ValueTextEquals("down"u8) || r.ValueTextEquals("on"u8) ? 'o' : r.ValueTextEquals("usage"u8) ? 'u'
-                    : r.ValueTextEquals("s"u8) ? 's' : r.ValueTextEquals("maxW"u8) ? 'w' : r.ValueTextEquals("n"u8) ? 'n' : r.ValueTextEquals("display"u8) ? 'd' : ' ';
+                    : r.ValueTextEquals("s"u8) ? 's' : r.ValueTextEquals("maxW"u8) ? 'w' : r.ValueTextEquals("n"u8) ? 'n' : r.ValueTextEquals("display"u8) ? 'd'
+                    : r.ValueTextEquals("nonce"u8) ? 'c' : r.ValueTextEquals("sig"u8) || r.ValueTextEquals("publicKey"u8) ? 'p' : ' ';
                 if (!r.Read()) return null;
                 switch (what)
                 {
                     case 't' when r.TokenType == JsonTokenType.String && r.ValueSpan.Length <= 16: t = r.GetString(); break;
                     case 'b' when r.TokenType == JsonTokenType.String && r.ValueSpan.Length <= 16: button = r.GetString(); break;
                     case 'd' when r.TokenType == JsonTokenType.String && r.ValueSpan.Length <= 256: display = r.GetString(); break;
+                    case 'c' when r.TokenType == JsonTokenType.String && r.ValueSpan.Length <= 64: nonce = r.GetString(); break;
+                    case 'p' when r.TokenType == JsonTokenType.String && r.ValueSpan.Length <= 512: proof = r.GetString(); break;
                     case 'x' when r.TokenType == JsonTokenType.Number: x = r.GetDouble(); break;
                     case 'y' when r.TokenType == JsonTokenType.Number: y = r.GetDouble(); break;
                     case 'u' when r.TokenType == JsonTokenType.Number: usage = r.GetDouble(); break;
@@ -99,6 +105,9 @@ public sealed class GuardOrder
                 case "wakeScreen": return new() { Kind = GuardOrderKind.WakeScreen };
                 case "cad": return new() { Kind = GuardOrderKind.Cad };
                 case "ping": return new() { Kind = GuardOrderKind.Ping, Code = n is >= 0 and <= 1L << 53 ? (long)n : 0 };
+                case "unlockRequest": return new() { Kind = GuardOrderKind.UnlockRequest };
+                case "unlockApprove" when nonce is not null && proof is not null: return new() { Kind = GuardOrderKind.UnlockApprove, Nonce = nonce, Proof = proof };
+                case "unlockEnroll" when proof is not null: return new() { Kind = GuardOrderKind.UnlockEnroll, Proof = proof };
                 default: return null;
             }
         }
@@ -141,6 +150,9 @@ public sealed record GuardState(string Desk, bool Admin, string User, IReadOnlyL
 {
     /// <summary>The lock or sign-in screen says "Press Ctrl+Alt+Delete" first.</summary>
     public bool WantsCad { get; init; }
+
+    /// <summary>Where only the guard's hand reaches.</summary>
+    public bool OnlyGuard => Desk != AtUser || Admin;
 
     public const string AtUser = "user", AtLock = "lock", AtSignIn = "signin", AtUac = "uac";
 

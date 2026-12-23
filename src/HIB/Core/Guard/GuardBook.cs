@@ -28,7 +28,8 @@ public sealed class MemoryVault : IGuardVault
 }
 
 /// <summary>A device a person allowed: its public key and the name it had then.</summary>
-public sealed record GuardDevice(string Id, string Name, byte[] Key);
+/// <param name="Link">Under which name H.I.B knows its link ("phone", or a computer's id): for the list and guardState only.</param>
+public sealed record GuardDevice(string Id, string Name, byte[] Key, string Link = "");
 
 /// <summary>The guard's long-term key and the allowed devices.</summary>
 public sealed class GuardBook : IDisposable
@@ -65,7 +66,7 @@ public sealed class GuardBook : IDisposable
         if (vault.Read("devices") is { } list)
             foreach (var d in JsonNode.Parse(list) as JsonArray ?? [])
                 if (d?["id"]?.GetValue<string>() is { Length: > 0 } id && d["key"]?.GetValue<string>() is { } key && Convert.FromBase64String(key) is var point && GuardCrypto.IsPoint(point))
-                    _devices[id] = new(id, d["name"]?.GetValue<string>() ?? id, point);
+                    _devices[id] = new(id, d["name"]?.GetValue<string>() ?? id, point, d["link"]?.GetValue<string>() ?? "");
     }
 
     public event Action? Changed;
@@ -99,7 +100,7 @@ public sealed class GuardBook : IDisposable
     void Keep(Dictionary<string, GuardDevice> devices)
     {
         var list = new JsonArray();
-        foreach (var d in devices.Values) list.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["key"] = Convert.ToBase64String(d.Key) });
+        foreach (var d in devices.Values) list.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["key"] = Convert.ToBase64String(d.Key), ["link"] = d.Link });
         _vault.Write("devices", JsonSerializer.SerializeToUtf8Bytes(list));
         _devices = devices;
     }
@@ -116,7 +117,7 @@ public sealed class GuardPairing(GuardBook book, Func<DateTime>? clock = null)
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(3);
     readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
     readonly object _gate = new();
-    string? _device;
+    string? _device; // its link
     byte[]? _r;
     GuardDevice? _shown;
     DateTime _until;
@@ -133,12 +134,14 @@ public sealed class GuardPairing(GuardBook book, Func<DateTime>? clock = null)
     }
 
     /// <summary>The device's key came: what was promised, and the six digits to compare. Once per offer.</summary>
-    public (byte[] Key, byte[] R, string Digits)? TakeKey(string device, string name, byte[] key)
+    public (byte[] Key, byte[] R, string Digits)? TakeKey(string device, string id, string name, byte[] key)
     {
         lock (_gate)
         {
+            // An id that belongs to another link isn't given away to this one.
+            if (id.Length is 0 or > 200 || book.Get(id) is { } other && other.Link != device) return null;
             if (_device != device || _r is null || _shown is not null || _clock() > _until || !GuardCrypto.IsPoint(key)) return null;
-            _shown = new(device, Name(name, device), key);
+            _shown = new(id, Name(name, id), key, device);
             return (book.Point, _r, GuardCrypto.Digits(book.Point, key, _r));
         }
     }
@@ -151,7 +154,7 @@ public sealed class GuardPairing(GuardBook book, Func<DateTime>? clock = null)
             var shown = _shown;
             var late = _clock() > _until;
             Cancel();
-            return shown is not null && shown.Id == device && !late && book.Allow(shown);
+            return shown is not null && shown.Link == device && !late && book.Allow(shown);
         }
     }
 

@@ -70,6 +70,8 @@ public sealed class PeerNetwork : IDisposable
     }
 
     public PeerNetworkOptions Options => _options;
+    /// <summary>The key the computers share, or null.</summary>
+    public byte[]? Key() => _key();
 
     /// <summary>A link to a computer came up (after the hello, duplicates already resolved).</summary>
     public event Action<PeerLink>? LinkUp;

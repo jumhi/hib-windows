@@ -155,6 +155,27 @@ public sealed class LostSettingsWindow(HIB.Core.HibCore core) : PlainWindow("You
     ("Start over", () => { core.Settings.ResetKey(); Restart(); }),
     ("Later", null));
 
+/// <summary>§23.3 on this side: another PC lets this computer use its lock screen once a person saw the same digits on both.</summary>
+public sealed class GuardCompareWindow : PlainWindow
+{
+    readonly HIB.Core.Guard.GuardCompare _what;
+    bool _answered;
+    public GuardCompareWindow(HIB.Core.Guard.GuardCompare what) : base($"Do these match on {what.Name}?",
+        $"{what.Digits[..3]} {what.Digits[3..]}\n\n{what.Name} shows six digits too. If they are the same, this computer may use it while it's locked and in administrators' windows.")
+    {
+        _what = what;
+        AddButtons(("They match", () => Answer(true)), ("They don't match", () => Answer(false)));
+        Closed += (_, _) => Answer(false);
+    }
+    void Answer(bool yes)
+    {
+        if (_answered) return;
+        _answered = true;
+        _what.Answer(yes);
+        Close();
+    }
+}
+
 /// <summary>Small and plain, made without any of the app's own pages.</summary>
 public abstract class PlainWindow : Window
 {
@@ -162,6 +183,19 @@ public abstract class PlainWindow : Window
     {
         Crash.StartAgain();
         if (AppController.Current is { } app) app.Quit(); else Environment.Exit(0);
+    }
+
+    readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+
+    protected void AddButtons(params (string Text, Action? Press)[] buttons)
+    {
+        foreach (var (text, press) in buttons)
+        {
+            var main = _row.Children.Count == 0;
+            var b = new Button { Content = text, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(10), IsDefault = main, Foreground = Brushes.White, Background = Brush.Parse(main ? "#2F6BE6" : "#232B57") };
+            b.Click += (_, _) => { if (press is null) Close(); else press(); };
+            _row.Children.Add(b);
+        }
     }
 
     /// <param name="buttons">What each does; null only closes the window. The first is the one Enter presses.</param>
@@ -172,14 +206,7 @@ public abstract class PlainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush.Parse("#0F1536");
         try { Icon = ImageUtil.WindowIcon(); } catch { }
-        Button B(string label, Action? press, bool main)
-        {
-            var b = new Button { Content = label, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(10), IsDefault = main, Foreground = Brushes.White, Background = Brush.Parse(main ? "#2F6BE6" : "#232B57") };
-            b.Click += (_, _) => { if (press is null) Close(); else press(); };
-            return b;
-        }
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        for (var i = 0; i < buttons.Length; i++) row.Children.Add(B(buttons[i].Text, buttons[i].Press, i == 0));
+        AddButtons(buttons);
         Content = new StackPanel
         {
             Margin = new Thickness(24), Spacing = 12,
@@ -187,7 +214,7 @@ public abstract class PlainWindow : Window
             {
                 new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White },
                 new TextBlock { Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#C9D0EE") },
-                row,
+                _row,
             },
         };
     }

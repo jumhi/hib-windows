@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 // H.I.B Roam, round 2 in the engine (docs/SPACE.md §12): what real use showed.
 //  - §12.1 a PC with no mouse shows the pointer while it is driven (Mouse Keys, restored on release / exit / next start).
 //  - §12.2 keys reach the target or say why: the UIPI pill, SendInput failures and the key-path counters in the log.
@@ -207,17 +208,50 @@ public sealed partial class RoamEngine
 
     // ---------------- §12.5 lock together ----------------
 
+    /// <summary>§23.4: a device drives this PC through the guard.</summary>
+    public Func<bool> GuardDrives { get; set; } = () => false;
+    /// <summary>The sealed lines to other PCs' guards.</summary>
+    public HIB.Core.Guard.GuardDevices? GuardLines { get; set; }
+
+    /// <summary>§23.4: from here on only the guard reaches what's in front, or not any more.</summary>
+    public void OnlyGuard(bool now) => Locked(() => { if (now != _onlyGuard) HandsOff(_onlyGuard = now); });
+    bool _onlyGuard;
+    readonly List<int> _keysAgain = [];
+    readonly List<RoamButton> _buttonsAgain = [];
+
+    /// <summary>
+    /// What a computer holds down here is let go: its "up" may come over the other line. Windows may already refuse H.I.B's hand by then,
+    /// so the same is said once more when it's back.
+    /// </summary>
+    void HandsOff(bool away)
+    {
+        if (away)
+        {
+            _keysAgain.AddRange(_injectedKeys);
+            _buttonsAgain.AddRange(_injectedButtons);
+            LetGoInjected();
+            return;
+        }
+        foreach (var k in _keysAgain) if (!_injectedKeys.Contains(k)) _injector.Key(k, false);
+        foreach (var b in _buttonsAgain) if (!_injectedButtons.Contains(b)) _injector.Button(b, false);
+        _keysAgain.Clear();
+        _buttonsAgain.Clear();
+    }
+
     void OnSessionLock(bool locked)
     {
+        var byGuard = GuardDrives(); // locked from afar: the other computers stay as they are
         Locked(() =>
         {
+            HandsOff(locked);
             var tell = _lockTogether.OnLocal(locked, _store.Options.LockTogether, _clock());
             if (!locked) return;
             if (_controller.Mode == RoamMode.Away) _controller.ReleaseWithLeave(); // the mouse comes home to the locked PC
-            if (!tell) return;
+            if (!tell || byGuard) return;
             var sent = 0;
             foreach (var p in _peers.Values)
             {
+                if (SpaceIds.Same(_controlledBy ?? "", p.Id)) continue; // whoever uses this PC now goes on (§23.4)
                 if (p.Link is not { IsOpen: true } || p.Remote is not { Enabled: true } || !_store.Get(p.Id).Enabled) continue;
                 Enqueue(p, RoamWire.ScreenLock, RoamWire.ScreenLockData());
                 sent++;

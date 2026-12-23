@@ -15,6 +15,8 @@ public static class SetupLauncher
         try
         {
             var installer = Installer.ForThisPc();
+            if (request.Action == SetupAction.Uninstall && OperatingSystem.IsWindows() && !HIB.Core.Guard.Windows.WindowsGuardSystem.RemoveForGood())
+                throw new InstallException("The part for the lock screen is still set up, and Windows didn't allow removing it.");
             if (request.Action == SetupAction.Uninstall) installer.Uninstall(deleteData: false, runningExe: exe);
             else installer.Install(InstallSource.FromRunningApp(exe), request.DesktopShortcut ? true : null); // a shortcut that's there stays
             return 0;

@@ -73,9 +73,11 @@ public static unsafe class GuardService
         }
         using var book = new GuardBook(new FileVault(GuardPlaces.Keys));
         using var desk = new WorkerDesk(log, SessionMoved);
-        using var server = new GuardServer(book, desk);
+        var unlock = new GuardUnlock(new FileVault(GuardPlaces.Keys));
+        using var server = new GuardServer(book, desk) { Unlock = unlock };
         server.Log += log;
-        using var ends = new LocalEnds(book, server, log);
+        unlock.Changed += server.Tell;
+        using var ends = new LocalEnds(book, server, desk, unlock, log);
         server.Start();
         ends.Start();
         desk.Start();
@@ -126,10 +128,14 @@ sealed class LocalEnds : IDisposable
     readonly CancellationTokenSource _cts = new();
     event Action? Changed;
 
-    public LocalEnds(GuardBook book, GuardServer server, Action<string> log)
+    public LocalEnds(GuardBook book, GuardServer server, IGuardDesk desk, GuardUnlock unlock, Action<string> log)
     {
         (_book, _server, _log) = (book, server, log);
-        _local = new(book, new(book), Install.InstallLayout.AppVersion) { Driver = () => server.Driver, Unlock = () => server.Unlock(), Stop = server.Stop, Log = log };
+        _local = new(book, new(book), Install.InstallLayout.AppVersion) 
+        {
+            Driver = () => server.Driver, OnlyGuard = () => desk.State.OnlyGuard, Unlock = unlock, User = () => desk.State.User, RightPassword = p => SignedIn.Check(p, desk.State.User), Stop = server.Stop, Log = log,
+        };
+        unlock.Changed += Tell;
         server.DriverChanged += Tell;
         book.Changed += Tell;
     }
@@ -165,8 +171,20 @@ sealed class LocalEnds : IDisposable
 
     async Task AdminAsync(Stream pipe, CancellationToken ct)
     {
-        while (await GuardTalk.HearAsync(pipe, ct).ConfigureAwait(false) is { } m)
-            await GuardTalk.SayAsync(pipe, _local.FromAdmin(m), ct).ConfigureAwait(false);
+        while (await GuardFrames.ReadAsync(pipe, GuardPipes.MostMessage, ct).ConfigureAwait(false) is { Length: > 0 } body)
+        {
+            System.Text.Json.Nodes.JsonObject answer;
+            if (body[0] == 'P')
+            {
+                var said = GuardTalk.ReadPassword(body);
+                CryptographicOperations.ZeroMemory(body);
+                if (said is not { } p) return;
+                answer = _local.TakePassword(p.Device, p.Computer, p.Password);
+            }
+            else if (GuardLocal.Parse(body) is { } m) answer = _local.FromAdmin(m);
+            else return;
+            await GuardTalk.SayAsync(pipe, answer, ct).ConfigureAwait(false);
+        }
     }
 
     public void Dispose()
@@ -199,6 +217,59 @@ static class WorkerTalk
         if (length is 0 or > GuardFrames.MaxBody) return null;
         var body = new byte[length];
         return from.ReadAtLeast(body, body.Length, false) < body.Length ? null : body;
+    }
+}
+
+/// <summary>The person who is signed in at the monitor.</summary>
+[SupportedOSPlatform("windows")]
+static unsafe class SignedIn
+{
+    /// <summary>Their name when this is their Windows password, else null. Also asks Windows to offer them the password box first at the lock screen.</summary>
+    public static string? Check(char[] password, string user)
+    {
+        if (user.Length == 0) return null;
+        if (!GuardNative.WTSQueryUserToken(GuardNative.WTSGetActiveConsoleSessionId(), out var mine)) return null;
+        try
+        {
+            var word = new char[password.Length + 1];
+            try
+            {
+                password.CopyTo(word, 0);
+                fixed (char* w = word)
+                {
+                    // As if signing in over the network: no session, no profile. "." is this PC.
+                    if (!GuardNative.LogonUserW(user, ".", w, 3 /* NETWORK */, 0, out var token)) return null;
+                    try
+                    {
+                        using var his = new System.Security.Principal.WindowsIdentity(token);
+                        using var at = new System.Security.Principal.WindowsIdentity(mine);
+                        if (his.User is not { } sid || sid != at.User) return null;
+                        PasswordFirst(sid.Value);
+                        return user;
+                    }
+                    finally { GuardNative.CloseHandle(token); }
+                }
+            }
+            finally { GuardUnlock.Wipe(word); }
+        }
+        finally { GuardNative.CloseHandle(mine); }
+    }
+
+    const string Tiles = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\UserTile", PasswordBox = "{60B78E88-EAD8-445C-9CFD-0B87F74EA6CD}";
+
+    /// <summary>Windows remembers which way each person signed in last and shows that first; a password typed into the PIN box would be a wrong PIN.</summary>
+    public static void PasswordFirst(string sid)
+    {
+        try { using var tiles = Registry.LocalMachine.CreateSubKey(Tiles); tiles.SetValue(sid, PasswordBox); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
+    }
+
+    /// <summary>The same for whoever is at the monitor now, right before typing.</summary>
+    public static void PasswordFirst()
+    {
+        if (!GuardNative.WTSQueryUserToken(GuardNative.WTSGetActiveConsoleSessionId(), out var token)) return;
+        try { using var at = new System.Security.Principal.WindowsIdentity(token); if (at.User is { } sid) PasswordFirst(sid.Value); }
+        finally { GuardNative.CloseHandle(token); }
     }
 }
 
@@ -260,6 +331,11 @@ sealed unsafe class WorkerDesk(Action<string> log, AutoResetEvent moved) : IGuar
         if (order.Kind == GuardOrderKind.Cad) { _ = Task.Run(SecureAttention); return; }
         // Some PCs show nothing to type into before it.
         if (order.Kind == GuardOrderKind.WakeScreen && _state.WantsCad) _ = Task.Run(SecureAttention);
+        if (order.Kind == GuardOrderKind.Password)
+        {
+            SignedIn.PasswordFirst();
+            if (_state.WantsCad) SecureAttention();
+        }
         lock (_gate)
         {
             if (order.Kind == GuardOrderKind.See) _see = order;

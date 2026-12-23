@@ -47,6 +47,10 @@ If a new version doesn't suit you: **Start › Go back to the H.I.B from before*
 - **One mouse and keyboard for your computers:** push the mouse over the edge towards the other computer and go on
   there, typing included. Drag files across too. Games keep the mouse, and Ctrl+Alt+Shift+L or Scroll Lock keeps it on one computer
 - **Arrange screens:** put your computers where they really stand, and the mouse goes the same way
+- **Lock screen and admin windows** (Settings › Phone remote, off until you set it up): the phone and your other computers can type your Windows password at the lock screen, also
+  after a restart, and answer "allow this app?". The phone's fingerprint can type it for you. You allow each device once, at the PC, by comparing six digits; a sealed line of its own carries it. Not on PCs that
+  a school or a company manages.
+- **Wake a PC** from your other computer, or from the phone when it's away and something at home is on. The PC has to allow it (adapter and BIOS); "Test it" shows whether it works
 - **Point to act:** point the phone at a computer, and its buttons, its remote control and its music are on the phone
 - **This PC on your phone:** see its screen live, use the phone as a touchpad, and the keyboard comes up when you tap
   a text box. It works away from home too, with Tailscale

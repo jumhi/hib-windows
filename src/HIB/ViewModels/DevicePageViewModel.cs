@@ -92,6 +92,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
     [RelayCommand] void AllLately() => _main.Navigate("notifications");
     public ObservableCollection<RowGroup> Settings { get; } = new();
 
+    bool IsWindowsPc => Device?.Kind == SpaceDeviceKind.Windows && _app.Core.GuardsElsewhere.StateOf(Id) is not "managed";
     SpaceDevice? Device => IsSelf ? null : _app.Core.Space.Find(Id);
     FeatureHost? F => _app.Features;
     RoamEngine Roam => _app.Core.Roam;
@@ -202,7 +203,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
             Tile("disconnect", "Disconnect", Icons.Unplug, () => _ = _app.Core.Hub.DisconnectPhoneAsync());
             return (main, second, tiles);
         }
-        if (!d.Online) return (null, null, tiles);
+        if (!d.Online) return (!_app.Core.Wake.CanAsk(Id) ? null : _app.Core.Wake.IsWaking(Id) ? new("wake", $"Waking {Name}…", Icons.Power, () => { }) : new("wake", $"Wake {Name}", Icons.Power, () => _ = _main.Wake(Id)), null, tiles);
         var roam = Roam.StatusFor(Id);
         var over = Roam.ControllingId is { } on && SpaceIds.Same(on, Id);
         DeskAction? mouse = roam is { Enabled: true, Ready: true } ? over ? new("back", "Bring the mouse back", Icons.Mouse, () => Roam.GoTo(null), true)
@@ -314,7 +315,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
                 Title = $"Only {Name}",
                 Rows =
                 [
-                    new SwitchRow { Id = "share2", Title = "Share mouse and keyboard with it", Says = () => "It can't click in a few protected windows or on the lock screen", Get = () => c.RoamEnabled, Set = v => c.RoamEnabled = v, Shown = () => c.HasRoam },
+                    new SwitchRow { Id = "share2", Title = "Share mouse and keyboard with it", Says = () => _app.Core.GuardsElsewhere.IsAllowedAt(Id) ? "Also on its lock screen and in administrators' windows" : IsWindowsPc ? $"For its lock screen and administrators' windows, set up “Lock screen and admin windows” on {Name}" : "It can't click in a few protected windows or on the lock screen", Get = () => c.RoamEnabled, Set = v => c.RoamEnabled = v, Shown = () => c.HasRoam },
                     new ChoiceRow { Id = "side", Title = "Which side it's on", Says = () => c.RoamSideLabel, Options = ["Left", "Right"], Get = () => c.RoamLeftSelected ? 0 : c.RoamRightSelected ? 1 : -1, Set = i => { if (i == 0) c.RoamLeftCommand.Execute(null); else c.RoamRightCommand.Execute(null); }, Shown = () => c.HasRoam && c.RoamShowsPicker },
                     new PressRow { Id = "arrange", Title = "Where it stands", Says = () => c.RoamInRoom ? c.RoamSideLabel : "Place its screens beside yours", Button = () => "Arrange", Run = () => _app.Room.Show() },
                     new SliderRow { Id = "wheel", Title = "Scroll speed there", Low = 0.5, High = 2, Step = 0.05, Get = () => c.RoamScrollSpeed, Set = v => c.RoamScrollSpeed = v, Text = RoamSpeed.Label, Shown = () => c.HasRoam },
