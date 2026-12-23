@@ -12,6 +12,7 @@ H.I.B for Windows releases bundle or use the following. Each keeps its own licen
 | [Avalonia](https://avaloniaui.net) | app | MIT |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | app | MIT |
 | [QRCoder](https://github.com/codebude/QRCoder) | app | MIT |
+| [PdfPig](https://github.com/UglyToad/PdfPig) 0.1.16 | app: the assistant reads PDFs | Apache-2.0 |
 | Inter font | app | SIL Open Font License 1.1 |
 | SkiaSharp | app | MIT |
 | System.Security.Cryptography.ProtectedData | app | MIT |

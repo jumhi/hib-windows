@@ -53,6 +53,8 @@ public sealed class WindowsFileSource : IAssistantFileSource
             "screenshots" => Known(new("B7BEDE81-DF94-4682-A7D8-57A52620B86F")) ?? Path.Combine(Of(Environment.SpecialFolder.MyPictures), "Screenshots"),
             "pictures" => Of(Environment.SpecialFolder.MyPictures),
             "videos" => Of(Environment.SpecialFolder.MyVideos),
+            "music" => Of(Environment.SpecialFolder.MyMusic),
+            "onedrive" => Environment.GetEnvironmentVariable("OneDrive"),
             _ => null,
         };
     }
@@ -75,6 +77,49 @@ public sealed class WindowsFileSource : IAssistantFileSource
         catch { return false; }
     }
 
+    public string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    public IReadOnlyList<string> Drives()
+    {
+        var own = Path.GetPathRoot(Environment.SystemDirectory);
+        var list = new List<string>();
+        foreach (var d in DriveInfo.GetDrives())
+            try { if (d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady && !d.Name.Equals(own, StringComparison.OrdinalIgnoreCase)) list.Add(d.Name); } catch { }
+        return list;
+    }
+
+    public bool Recycle(string path)
+    {
+        // Only a disk inside the PC has a Recycle Bin; anywhere else Windows would delete it for good.
+        if (Path.GetPathRoot(path) is not { Length: > 0 } root || new DriveInfo(root).DriveType != DriveType.Fixed) return false;
+        var op = new FileOperation { What = 3 /* FO_DELETE */, From = path + "\0\0", Flags = 0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000 /* undo, no question, silent, no error box, but ask before deleting for good */ };
+        return SHFileOperationW(ref op) == 0 && !op.Aborted && !File.Exists(path) && !Directory.Exists(path);
+    }
+
+    public byte[]? Wallpaper()
+    {
+        var name = new StringBuilder(1024);
+        // Empty: a plain colour. Else Windows keeps the picture it shows, whatever became of the original.
+        if (!SystemParametersInfoW(0x0073 /* SPI_GETDESKWALLPAPER */, (uint)name.Capacity, name, 0) || name.Length == 0) return null;
+        foreach (var p in new[] { name.ToString(), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper") })
+            try { if (new FileInfo(p) is { Exists: true, Length: > 0 and < 80_000_000 } && File.ReadAllBytes(p) is var b && b is [0x89, 0x50, 0x4E, 0x47, ..] or [0xFF, 0xD8, ..]) return b; } catch { }
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct FileOperation
+    {
+        public nint Window;
+        public uint What;
+        [MarshalAs(UnmanagedType.LPWStr)] public string From;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? To;
+        public ushort Flags;
+        [MarshalAs(UnmanagedType.Bool)] public bool Aborted;
+        public nint Names;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Title;
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref FileOperation op);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint action, uint size, StringBuilder text, uint flags);
     [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32.dll")] static extern bool OpenClipboard(nint owner);
     [DllImport("user32.dll")] static extern bool CloseClipboard();

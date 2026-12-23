@@ -27,6 +27,11 @@ sealed class FakeFiles : IAssistantFileSource, IDisposable
     public IReadOnlyList<string> Copied() => Copies;
     public string? Folder(string kind) => Path.Combine(Root, kind);
     public bool Open(string path) { Opened.Add(Path.GetFileName(path)); return true; }
+    public string Home => Root;
+    public List<string> Thrown = [];
+    public byte[]? Paper;
+    public bool Recycle(string path) { Thrown.Add(Path.GetFileName(path)); if (Directory.Exists(path)) Directory.Delete(path, true); else File.Delete(path); return true; }
+    public byte[]? Wallpaper() => Paper;
     public void Dispose() { try { Directory.Delete(Root, true); } catch { } }
 }
 

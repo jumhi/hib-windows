@@ -124,6 +124,9 @@ public sealed class PhoneAgentSettings
     /// <summary>§20.2: the user agreed, once per computer, that its pictures go to this provider's company.</summary>
     public bool MaySee(PhoneAgentProvider provider, AgentComputer computer) => _s.Get<bool?>(MaySeeKey(provider, computer)) ?? false;
     public void AllowSeeing(PhoneAgentProvider provider, AgentComputer computer) => _s.Set(MaySeeKey(provider, computer), true);
+    /// <summary>What is in the files the user asks about too. A yes from before that was asked was only about the screen.</summary>
+    public bool MayRead(PhoneAgentProvider provider, AgentComputer computer) => _s.Get<bool?>(MaySeeKey(provider, computer) + ".files") ?? false;
+    public void AllowReading(PhoneAgentProvider provider, AgentComputer computer) { AllowSeeing(provider, computer); _s.Set(MaySeeKey(provider, computer) + ".files", true); }
     private static string MaySeeKey(PhoneAgentProvider provider, AgentComputer computer) => $"hib.phoneAgent.maySee.{provider.Raw()}.{(computer.IsThis ? "this" : computer.Id)}";
 
     /// <summary>"Do everything without asking me": the user's own standing yes to everything but paying.</summary>

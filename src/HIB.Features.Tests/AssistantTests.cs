@@ -143,7 +143,7 @@ public partial class AssistantTests : IDisposable
         var store = new InMemorySettingsStore();
         var no = Make(store, null, [Call("use_device", new { device = "Sam's MacBook" })], [Call("done", new { summary = "" })]);
         await no.RunAsync("what's open on my mac", approve: false);
-        Assert.Equal("Let Google’s Gemini see Sam's MacBook’s screen while it works on what you ask? Pictures of it are sent to Google.", Assert.Single(no.Confirmations));
+        Assert.Equal("Let Google’s Gemini see Sam's MacBook’s screen and the files you ask about while it works? They are sent to Google.", Assert.Single(no.Confirmations));
         Assert.Empty(no.Computers.Asked);
         Assert.StartsWith("denied", no.Model.Replies[0].Text);
         Assert.Null(no.Model.Replies[0].Screen);
@@ -292,7 +292,7 @@ public partial class AssistantTests : IDisposable
         var names = PhoneAgentController.Tools.Select(t => t.Name).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
         Assert.Superset(new HashSet<string> { "use_device", "click", "double_click", "right_click", "drag", "scroll", "type_text", "press_keys", "open_app", "open_page", "list_apps",
-            "find_files", "send_file", "open_file", "copy_file", "tap", "long_press", "swipe", "key", "wait", "screenshot", "ask_user", "request_confirmation", "done" }, names.ToHashSet());
+            "find_files", "send_file", "open_file", "copy_file", "look_in_folder", "read_file", "write_file", "change_file", "save_picture", "run_script", "tap", "long_press", "swipe", "key", "wait", "screenshot", "ask_user", "request_confirmation", "done" }, names.ToHashSet());
         var prompt = PhoneAgentController.SystemPrompt(new PhoneAgentSettings(new InMemorySettingsStore()));
         Assert.Contains("open the Mac's WhatsApp, not the phone's", prompt);
         Assert.Contains("you MUST call request_confirmation", prompt);

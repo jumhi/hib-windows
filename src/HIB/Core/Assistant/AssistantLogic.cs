@@ -24,7 +24,7 @@ public static class AssistantError
 public static class AssistantOps
 {
     static readonly HashSet<string> Known = new(StringComparer.Ordinal)
-        { "begin", "look", "apps", "open", "click", "drag", "scroll", "type", "press", "end", "what", "files", "give", "openFile", "copyFile" };
+        { "begin", "look", "apps", "open", "click", "drag", "scroll", "type", "press", "end", "what", "files", "give", "openFile", "copyFile", "folder", "read", "write", "arrange", "picture", "script" };
 
     /// <summary>The op for the log line: never what a sender made up.</summary>
     public static string ForLog(string op) => Known.Contains(op) ? op : "?";

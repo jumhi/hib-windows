@@ -51,12 +51,32 @@ public sealed class AssistantHost : IDisposable
         _allowed = allowed;
         _clock = clock ?? (() => DateTime.UtcNow);
         _runs = new AssistantRunGate(options.Quiet);
-        if (options.Files() is { } source) Files = new AssistantFiles(source);
+        if (options.Files() is { } source)
+        {
+            Files = new AssistantFiles(source);
+            Work = new AssistantWork(source, Files) { Photograph = Photograph };
+        }
         _watch = new Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
     /// <summary>The files here, for the assistant (§20.4); null where there are none to show.</summary>
     public AssistantFiles? Files { get; }
+    /// <summary>Folders, documents and pictures here (§20.5).</summary>
+    public AssistantWork? Work { get; }
+
+    /// <summary>The display the user is working on, at its full size, or only the window in front.</summary>
+    byte[]? Photograph(bool onlyWindow)
+    {
+        var platform = _platform.Value;
+        if (!platform.IsAvailable) return null;
+        var box = Front(Apps(platform))?.Windows.FirstOrDefault(w => w.Front)?.Box;
+        if (AssistantDisplays.Pick(box, platform.Displays()) is not { } display) return null;
+        var b = display.Bounds;
+        var jpeg = platform.Capture(display, b.W, b.H);
+        if (jpeg is not { Length: > 0 }) return null;
+        if (!onlyWindow || box is not { } w) return jpeg;
+        return HIB.Features.PhoneAgent.AgentPictures.Cut(jpeg, w.X - b.X, w.Y - b.Y, w.W, w.H) ?? jpeg;
+    }
 
     /// <summary>Is that computer still linked? (Its run ends when it stays away.)</summary>
     public Func<string, bool> OwnerLinked { get; set; } = _ => true;
@@ -138,7 +158,7 @@ public sealed class AssistantHost : IDisposable
                 End(owner, run);
                 result = Ok();
             }
-            else if (op is "files" or "give" or "openFile" or "copyFile") result = await FilesAsync(owner, run, op, d, ct).ConfigureAwait(false);
+            else if (op is "files" or "give" or "openFile" or "copyFile" || AssistantWork.Ops.Contains(op)) result = await FilesAsync(owner, run, op, d, ct).ConfigureAwait(false);
             else
             {
                 await _one.WaitAsync(ct).ConfigureAwait(false);
@@ -156,6 +176,7 @@ public sealed class AssistantHost : IDisposable
         => !_allowed() ? No(AssistantError.Off)
             : Files is not { } files ? No(AssistantError.Failed, NoSupport)
             : _platform.Value.IsLocked() ? No(AssistantError.Locked)
+            : AssistantWork.Ops.Contains(op) ? await Work!.DoAsync(op, d, ct).ConfigureAwait(false)
             : op == "give" ? await GiveAsync(files, owner, run, d, ct).ConfigureAwait(false)
             : await files.DoAsync(op, d, ct).ConfigureAwait(false);
 

@@ -16,6 +16,7 @@ public sealed partial class PhoneAgentController
     {
         _phoneFiles.Clear();
         _computerFiles.Clear();
+        _computerFileCount = 0;
     }
 
     private async Task<ToolResult?> OnFilesAsync(string name, JsonObject input, CancellationToken ct)
@@ -84,15 +85,7 @@ public sealed partial class PhoneAgentController
                 : Why(r, c), IsError: true);
         if (Json.Bool(r["refused"]) == true)
             return new ToolResult($"macOS doesn't let H.I.B on {c.Called} ask Finder what is chosen. The user can allow it there in System Settings, Privacy & Security, Automation, H.I.B, Finder. Until then, look for the file by its name.", IsError: true);
-        var lines = new List<string>();
-        foreach (var f in files.OfType<JsonObject>().Take(AgentFiles.Most))
-        {
-            if (Json.Str(f["id"]) is not { Length: > 0 } there || Json.Str(f["name"]) is not { Length: > 0 } raw) continue;
-            var name = AgentFiles.CleanName(raw.Replace('/', '_').Replace('\\', '_'));
-            var id = _computerFiles.FirstOrDefault(k => k.Value.Id == there && k.Value.On.Id == c.Id).Key ?? $"c{_computerFiles.Count + 1}";
-            _computerFiles[id] = (c, there, name);
-            lines.Add($"{id} | {name} | {Json.Str(f["size"])} | {Json.Str(f["age"])} | {Json.Str(f["place"])} on {c.Called}");
-        }
+        var lines = Listed(files, c, AgentFiles.Most);
         if (lines.Count > 0) return new ToolResult(Found + string.Join("\n", lines));
         return new ToolResult(place == "selected"
             ? $"No file is chosen on {c.Called}. Ask which file, or look for it by name."

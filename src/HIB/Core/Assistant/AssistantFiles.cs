@@ -26,6 +26,14 @@ public interface IAssistantFileSource
     string? Folder(string kind);
     /// <summary>Like a double-click.</summary>
     bool Open(string path);
+    /// <summary>The user's own folder.</summary>
+    string Home => "";
+    /// <summary>The user's other disks, never the one Windows is on.</summary>
+    IReadOnlyList<string> Drives() => [];
+    /// <summary>To the Recycle Bin; false when it couldn't go there. Never deletes for good.</summary>
+    bool Recycle(string path) => false;
+    /// <summary>The picture on the desktop, or null when there is none.</summary>
+    byte[]? Wallpaper() => null;
 }
 
 public sealed class AssistantFiles(IAssistantFileSource source)
@@ -78,6 +86,23 @@ public sealed class AssistantFiles(IAssistantFileSource source)
             : d.Str("to") is not { Length: > 0 } to || Send is not { } send ? DidNotArrive
             : await send(path, to, ct).ConfigureAwait(false);
         return problem is null ? new JsonObject { ["ok"] = true } : new JsonObject { ["ok"] = false, ["error"] = AssistantError.Failed, ["text"] = problem };
+    }
+
+    internal string? PathOf(string id) { lock (_gate) return _known.GetValueOrDefault(id); }
+    /// <summary>It has another name or place now, and is still the same file to the assistant.</summary>
+    internal void Moved(string from, string to)
+    {
+        lock (_gate) foreach (var id in _known.Where(k => k.Value.Equals(from, StringComparison.OrdinalIgnoreCase)).Select(k => k.Key).ToList()) _known[id] = to;
+    }
+    /// <summary>One file or folder as it is told to the assistant.</summary>
+    internal JsonObject Fact(string path, string place)
+    {
+        FileSystemInfo i = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+        return new()
+        {
+            ["id"] = IdOf(path), ["name"] = i.Name, ["size"] = i is FileInfo { Exists: true } f ? AgentFiles.SizeText(f.Length) : i.Exists ? "folder" : "",
+            ["age"] = i.Exists ? AgentFiles.Age(i.LastWriteTimeUtc, DateTime.UtcNow) : "", ["place"] = place,
+        };
     }
 
     string IdOf(string path)

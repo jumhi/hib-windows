@@ -134,6 +134,20 @@ public class GuardHostTests
     }
 
     [Fact]
+    public async Task Whoever_starts_it_is_asked_first_whether_they_are_at_this_PC()
+    {
+        using var guard = new FakeGuard();
+        var (pc, mac) = await LinkedAsync(guard);
+        await using var _1 = pc; await using var _2 = mac;
+        var vm = new PhoneRemoteSettingsViewModel(pc.Core.Remote, () => [], pc.Core.Guard);
+        await vm.OpenGuardCommand.ExecuteAsync(null);
+        Assert.True(vm.AsksIfHere);
+        Assert.False(pc.Core.Guard.IsWindowOpen); // nothing that can't be clicked from afar
+        vm.NotHereCommand.Execute(null);
+        Assert.False(vm.AsksIfHere);
+    }
+
+    [Fact]
     public async Task A_computer_is_allowed_and_types_over_the_line()
     {
         using var guard = new FakeGuard();

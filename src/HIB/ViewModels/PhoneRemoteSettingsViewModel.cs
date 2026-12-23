@@ -115,6 +115,8 @@ public sealed partial class PhoneRemoteSettingsViewModel : ViewModelBase
     async System.Threading.Tasks.Task OpenGuard()
     {
         if (_guard is null || _guard.IsWindowOpen) return;
+        if (_guard.Stands != HIB.Core.Guard.GuardStands.Ready && !AsksIfHere) { AsksIfHere = true; return; }
+        AsksIfHere = false;
         _guardSaid = "Windows asks you to allow it…";
         Refresh();
         var opened = await _guard.SetUpAsync();
@@ -122,6 +124,14 @@ public sealed partial class PhoneRemoteSettingsViewModel : ViewModelBase
         Refresh();
         if (!opened && !_guard.IsWindowOpen) GuardText = "Nothing was changed: Windows didn't get a yes.";
     }
+
+    /// <summary>
+    /// Windows' question and the window after it can't be clicked from afar until this is set up: whoever starts it from another place is
+    /// stuck in front of it. So H.I.B asks first.
+    /// </summary>
+    [ObservableProperty] public partial bool AsksIfHere { get; set; }
+    public string IfHereText => "Do this sitting at this PC. Windows opens windows now that can't be clicked from another device, and somebody has to compare six digits here. If you're connected from somewhere else, do it later.";
+    [RelayCommand] void NotHere() => AsksIfHere = false;
 
     [RelayCommand] void StopGuard() => _guard?.Stop();
 

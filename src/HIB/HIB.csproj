@@ -12,7 +12,7 @@
     <Company>Haitham Hamid</Company>
     <Authors>Haitham Hamid</Authors>
     <Copyright>Made by Haitham Hamid</Copyright>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Single-file publish: extract native libs (Skia/HarfBuzz) next to the exe at first run. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -68,6 +68,7 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <!-- Phone Remote on Windows (SPACE.md §15): DXGI Desktop Duplication, D3D11 video processor, Media Foundation H.264. MIT. -->
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />

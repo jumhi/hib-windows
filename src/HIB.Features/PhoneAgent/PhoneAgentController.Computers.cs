@@ -209,6 +209,19 @@ public sealed partial class PhoneAgentController
         return new ToolResult("Stopped by the user.", IsError: true, Finished: true);
     }
 
+    /// <summary>Once per computer: what is on it goes to the model's maker.</summary>
+    private async Task<ToolResult?> MaySeeAsync(AgentComputer c, CancellationToken ct, bool files = false)
+    {
+        if (files ? Settings.MayRead(Provider, c) : Settings.MaySee(Provider, c)) return null;
+        var whose = c.IsThis ? "this PC’s" : c.Name + "’s";
+        if (!await ApproveAsync($"Let {Provider.Company()}’s {Provider.Label()} see {whose} screen and the files you ask about while it works? They are sent to {Provider.Company()}.", ct, own: true))
+            return ct.IsCancellationRequested
+                ? new ToolResult("Cancelled.", IsError: true, Finished: true)
+                : new ToolResult($"denied: the user doesn't want {c.Called} to be seen. Don't ask again; call done.", IsError: true);
+        Settings.AllowReading(Provider, c);
+        return null;
+    }
+
     private JsonObject Begin() => new()
     {
         ["from"] = AllComputers().FirstOrDefault(c => c.IsThis)?.Name ?? "",
@@ -232,16 +245,7 @@ public sealed partial class PhoneAgentController
                                   + string.Join(", ", new[] { PhoneName }.Concat(all.Select(d => d.Name))) + ".", IsError: true);
         if (c.Problem is not null) return new ToolResult(AgentWords.Problem(c.Problem, c.Called), IsError: true);
 
-        // Once per computer: its pictures go to the model's maker.
-        if (!Settings.MaySee(Provider, c))
-        {
-            var whose = c.IsThis ? "this PC’s" : c.Name + "’s";
-            if (!await ApproveAsync($"Let {Provider.Company()}’s {Provider.Label()} see {whose} screen while it works on what you ask? Pictures of it are sent to {Provider.Company()}.", ct, own: true))
-                return ct.IsCancellationRequested
-                    ? new ToolResult("Cancelled.", IsError: true, Finished: true)
-                    : new ToolResult($"denied: the user doesn't want {c.Called} to be seen. Don't ask again; call done.", IsError: true);
-            Settings.AllowSeeing(Provider, c);
-        }
+        if (await MaySeeAsync(c, ct) is { } unseen) return unseen;
 
         AppendAction($"Use {c.Called}");
         var apps = "";

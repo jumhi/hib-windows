@@ -13,6 +13,48 @@ public partial class AssistantTests
     };
 
     [Fact]
+    public async Task Folders_documents_and_pictures_go_to_the_computer_they_are_on()
+    {
+        var store = new InMemorySettingsStore();
+        var c = new Computers
+        {
+            Answer = (id, op) => op switch
+            {
+                "folder" => List(("aa", "Plan.pdf"), ("dd", "Work")), "picture" => List(("ww", "Wallpaper.jpg")), "arrange" or "write" => List(("aa", "Plan B.pdf")),
+                "read" => new JsonObject { ["ok"] = true, ["text"] = "Rent: 100" }, "script" => new JsonObject { ["ok"] = true, ["text"] = "Dentist 9:00" }, _ => null,
+            },
+        };
+        var r = Make(store, c,
+            [Call("save_picture", new { device = "this PC", what = "wallpaper", name = "" })], [Call("send_file", new { file = "c1", device = "mac" })],
+            [Call("look_in_folder", new { device = "", folder = "Documents" })], [Call("read_file", new { file = "c2" })],
+            [Call("change_file", new { action = "move", file = "c2", folder = "c3", name = "", device = "" })],
+            [Call("change_file", new { action = "trash", file = "c2", folder = "", name = "", device = "" })], [Call("read_file", new { file = "c2" })],
+            [Call("run_script", new { device = "mac", language = "applescript", code = "tell app “x” to delete y", why = "Tidy" })],
+            [Call("run_script", new { device = "this PC", language = "shell", code = "dir", why = "" })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("send my wallpaper to my mac");
+        Assert.Contains("c1 | Wallpaper.jpg", r.Model.Replies[0].Text);
+        Assert.Contains("arrived", r.Model.Replies[1].Text);
+        Assert.Contains("Rent: 100", r.Model.Replies[3].Text);
+        Assert.True(r.Model.Replies[6].IsError); // gone after the Recycle Bin: its short name too
+        Assert.Contains("Dentist", r.Model.Replies[7].Text);
+        Assert.True(r.Model.Replies[8].IsError);
+        Assert.Contains(r.Confirmations, q => q.StartsWith("Delete “Plan B.pdf” on this PC"));
+        Assert.Contains(r.Confirmations, q => q.StartsWith("Run a command that deletes something on Sam's MacBook? Tidy") && q.Contains("tell app 'x' to delete y"));
+    }
+
+    [Fact]
+    public async Task A_yes_to_the_screen_from_before_isnt_a_yes_to_files()
+    {
+        var store = new InMemorySettingsStore();
+        var settings = new PhoneAgentSettings(store);
+        settings.AllowSeeing(PhoneAgentProvider.Gemini, new AgentComputer("", "Office PC", "windows", true, null));
+        var c = new Computers { Answer = (id, op) => op == "folder" ? List(("aa", "Plan.pdf")) : op == "read" ? new JsonObject { ["ok"] = true, ["text"] = "x" } : null };
+        var r = Make(store, c, [Call("look_in_folder", new { device = "this PC", folder = "" })], [Call("read_file", new { file = "c1" })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("read it");
+        Assert.Contains("the files you ask about", Assert.Single(r.Confirmations));
+    }
+
+    [Fact]
     public async Task This_file_is_the_one_chosen_here_and_goes_from_any_device_to_any_other()
     {
         var c = new Computers { Answer = (id, op) => op == "files" ? id.Length == 0 ? List(("aa", "Plan.pdf")) : List(("bb", "Song\u0007/x.mp3")) : null };

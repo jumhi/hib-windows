@@ -30,8 +30,20 @@ public partial class GuardSetupWindow : Window
         vm.Close = Close;
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Phase) && vm.IsPassword) Ui.Post(() => PasswordBox.Focus()); };
         Opened += async (_, _) => await vm.StartAsync();
-        Closed += (_, _) => vm.Dispose();
+        // Nobody can click this window from afar until it is set up. Whoever opened it by mistake gets their PC back when it has been
+        // left alone for a while.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        AddHandler(PointerMovedEvent, (_, _) => clock.Restart(), Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, (_, _) => clock.Restart(), Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Phase)) clock.Restart(); };
+        var watch = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        watch.Tick += (_, _) => { if (clock.Elapsed > LeftAlone && !vm.IsWorking && !vm.IsBusy) Close(); };
+        watch.Start();
+        Closed += (_, _) => { watch.Stop(); vm.Dispose(); };
     }
+
+    /// <summary>How long it stays open with nobody at it.</summary>
+    public static TimeSpan LeftAlone { get; set; } = TimeSpan.FromMinutes(3);
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {

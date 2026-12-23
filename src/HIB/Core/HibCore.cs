@@ -129,6 +129,11 @@ public sealed class HibCore : IDisposable
             try { return ClipboardBridge is { } clipboard && await clipboard.SetFilesAsync([path]).ConfigureAwait(false); }
             catch { return false; } // another program holds the clipboard
         };
+        if (host.Work is { } work) work.CopiedPicture = async () =>
+        {
+            try { return ClipboardBridge is { } clipboard ? await clipboard.GetImagePngAsync().ConfigureAwait(false) : null; }
+            catch { return null; }
+        };
         Roam.HandsUsed += host.NoteHands;
         Deck.InputUsed += host.NoteHands;
         // §23: the guard for the lock screen, and waking over the network.
