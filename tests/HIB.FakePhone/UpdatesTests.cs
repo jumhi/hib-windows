@@ -115,7 +115,7 @@ public sealed class UpdatesTests : IDisposable
         now = now.AddHours(1);
         await u.LookAsync();
         Assert.Equal(2, hub.Asked.Count);
-        Assert.Equal(("2.0.1", "2.0.1"), (u.Ready, new Updates(new DeskStore(_dir)) { Current = new(2, 0, 0) }.Ready)); // known after a restart too
+        Assert.Equal(("2.0.1", "2.0.1"), (u.Ready, new Updates(new DeskStore(_dir), current: new(2, 0, 0)).Ready)); // known after a restart too
         Assert.Empty(opened); // only told
         u.Daily = false;
         now = now.AddDays(9);

@@ -65,8 +65,9 @@ public sealed class Updates : IDisposable
     DispatcherTimer? _timer;
     bool _looking, _loading;
 
-    public Updates(DeskStore store, Action<string>? log = null, HttpMessageHandler? handler = null)
+    public Updates(DeskStore store, Action<string>? log = null, HttpMessageHandler? handler = null, Version? current = null)
     {
+        if (current is not null) Current = current;
         (_store, _log) = (store, log ?? (_ => { }));
         _http = new HttpClient(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromMinutes(30) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("HIB-Windows"); // GitHub wants a name; the same for everybody

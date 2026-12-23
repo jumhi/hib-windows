@@ -3,7 +3,7 @@
 Taken from the code of 1.13.0 (branch `assistant-camera`, 28131d9) on 23 December 2026, before the desk was built. Nothing in this list
 may be lost: a row is ticked (✓) only when its feature is in its new place. New features are at the end (N1–N12).
 
-**State, 23 December 2026 (2.0.0, branch `desk`): all 134 rows are in.** `DeskFeatureTests` goes to each place and looks for the row there;
+**State, 23 December 2026 (2.1.0, branch `desk`): all 134 rows are in.** `DeskFeatureTests` goes to each place and looks for the row there;
 `DeskPressTests` presses every button on every page. Rows 115–131 live outside the window and weren't changed, except for their colours and plainer words.
 What a real phone or a real Windows PC does with it can't be tried on a Mac: see "Only on a real PC" in [WINDOWS-DESIGN.md](WINDOWS-DESIGN.md).
 
