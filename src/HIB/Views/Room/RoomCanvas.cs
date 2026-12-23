@@ -374,7 +374,12 @@ public sealed class RoomCanvas : Control
         var parts = new List<(FormattedText Text, string? To, bool Menu, bool On)>();
         if (m.Shows is { } shows && m.Copy(shows) is { } shown)
         {
-            parts.Add((Text($"Shows: {Who(editor, shown)}", 11.5, Semi, white), null, true, false));
+            // One monitor, all its computers: "PC-INTERN / MacBook Pro", the one it shows bright.
+            var names = string.Join(" / ", m.Copies.Select(c => Who(editor, c)));
+            var text = Text(names, 11.5, Semi, FlickTheme.Solid(Colors.White, 0.4));
+            var from = m.Copies.TakeWhile(c => c != shown).Sum(c => Who(editor, c).Length + 3);
+            text.SetForegroundBrush(white, from, Who(editor, shown).Length);
+            parts.Add((text, null, true, false));
             if (m.Next is { } next) parts.Add((Text("⇄", 13, Bold, cyan), next, false, false));
         }
         else

@@ -1,6 +1,6 @@
 // H.I.B Room (docs/SPACE.md §10.1): what each monitor really is — its friendly name ("Odyssey OLED G9"),
 // its physical size in millimetres and whether it is the laptop's own panel. Windows: QueryDisplayConfig
-// gives, per active path, the GDI name (\\.\DISPLAY1, Avalonia's Screen.DisplayName), the target's
+// gives, per active path, the GDI name (\\.\DISPLAY1), where it lies on the desktop, the target's
 // monitorFriendlyDeviceName, its output technology (internal = built in) and monitorDevicePath, which
 // leads to the monitor's EDID under HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY\<id>\<instance>\Device Parameters.
 // Everything here is best effort: anything unknown stays 0 / empty and the room assumes 0.25 mm per DIP.
@@ -19,6 +19,8 @@ public sealed record MonitorDetails(string GdiName, string FriendlyName, double 
     public string? Monitor { get; init; }
     /// <summary>SPACE.md §18.2: the DDC/CI input (VCP 0x60) guessed from the connector (QueryDisplayConfig's output technology); 0 = unknown.</summary>
     public int InputGuess { get; init; }
+    /// <summary>Its top left corner on the desktop in pixels: no two monitors share it, so this is how a screen finds its details.</summary>
+    public (int X, int Y)? At { get; init; }
     /// <summary>The connector for the log ("VGA", "HDMI" …).</summary>
     public string Connector { get; init; } = "";
 }
@@ -169,7 +171,12 @@ public static partial class MonitorDetailsProvider
     struct PATH_INFO { public PATH_SOURCE_INFO sourceInfo; public PATH_TARGET_INFO targetInfo; public uint flags; }
 
     [StructLayout(LayoutKind.Sequential, Size = 64)]
-    struct MODE_INFO { public uint infoType; public uint id; public LUID adapterId; }
+    struct MODE_INFO
+    {
+        public uint infoType; public uint id; public LUID adapterId;
+        // The union, as a source mode (infoType 1); Size covers the longer target mode.
+        public uint width, height, pixelFormat; public int x, y;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct DEVICE_INFO_HEADER { public int type; public uint size; public LUID adapterId; public uint id; }
@@ -211,12 +218,13 @@ public static partial class MonitorDetailsProvider
     {
         var result = new List<MonitorDetails>();
         PATH_INFO[] paths;
+        MODE_INFO[] modes;
         uint numPaths = 0;
         for (var attempt = 0; ; attempt++)
         {
             if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out numPaths, out var numModes) != 0) return result;
             paths = new PATH_INFO[numPaths];
-            var modes = new MODE_INFO[numModes];
+            modes = new MODE_INFO[numModes];
             var rc = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref numPaths, paths, ref numModes, modes, IntPtr.Zero);
             if (rc == 0) break;
             if (rc != 122 /* ERROR_INSUFFICIENT_BUFFER: the setup changed in between */ || attempt >= 3) return result;
@@ -249,6 +257,7 @@ public static partial class MonitorDetailsProvider
             {
                 // §18.1: built-in panels and monitors without an EDID have no key.
                 Monitor = builtIn ? null : Edid.MonitorKey(edid),
+                At = path.sourceInfo.modeInfoIdx < modes.Length && modes[path.sourceInfo.modeInfoIdx] is { infoType: 1 } mode ? (mode.x, mode.y) : null,
                 InputGuess = HIB.Core.Roam.MonitorInputs.FromOutputTechnology(tech),
                 Connector = HIB.Core.Roam.MonitorInputs.ConnectorName(tech),
             });

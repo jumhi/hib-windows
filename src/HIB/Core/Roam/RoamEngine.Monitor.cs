@@ -67,7 +67,7 @@ public sealed partial class RoamEngine
     /// <summary>A reading 2 s after a switch confirms it (§18.3).</summary>
     public static readonly TimeSpan ConfirmAfterSwitch = TimeSpan.FromSeconds(2);
     /// <summary>Every shared monitor is read again this often (§18.2).</summary>
-    public static readonly TimeSpan MonitorReadEvery = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan MonitorReadEvery = TimeSpan.FromSeconds(5);
 
     IMonitorControl? _monitorsField;
     readonly object _ddcGate = new();

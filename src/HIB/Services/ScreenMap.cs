@@ -1,7 +1,8 @@
 // H.I.B — this computer's monitors as Point & Flick names them (SPACE.md §7.1): the Avalonia Screen.DisplayName
 // (e.g. \\.\DISPLAY1), else "x,y,wxh" of its bounds. One place for the ids so screensInfo, the aim light,
 // the point target and flickStart.screen all agree. §10.1: each monitor's friendly name, millimetres and
-// built-in flag come from Windows (MonitorDetailsProvider), matched by the GDI name.
+// built-in flag come from Windows (MonitorDetailsProvider), matched by where the monitor lies: what Avalonia calls a screen
+// is the GDI name in one version and the monitor's own name in another.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -97,7 +98,7 @@ public sealed partial class ScreenMap
             used.Add(id);
             var scale = s.Scaling > 0 ? s.Scaling : 1;
             var b = s.Bounds;
-            var d = string.IsNullOrEmpty(display) ? null : details?.FirstOrDefault(x => string.Equals(x.GdiName, display, StringComparison.OrdinalIgnoreCase));
+            var d = DetailsOf(display, b, details);
             var name = d is { FriendlyName.Length: > 0 } ? d.FriendlyName : NameFor(display, i);
             // §10.1 at the source: turned like the bounds (EDID sizes are the panel's landscape size), whole mm, and 0 when it
             // can't be right (an aspect-only EDID, a TV claiming metres), so both computers use the same numbers.
@@ -117,6 +118,17 @@ public sealed partial class ScreenMap
             }, s));
         }
         return result;
+    }
+
+    /// <summary>The details of the screen here: by its place, else by its GDI name, else by its own name when only one has it.</summary>
+    static MonitorDetails? DetailsOf(string? display, PixelRect b, IReadOnlyList<MonitorDetails>? details)
+    {
+        if (details is null) return null;
+        if (details.FirstOrDefault(x => x.At == (b.X, b.Y)) is { } here) return here;
+        if (string.IsNullOrEmpty(display)) return null;
+        if (details.FirstOrDefault(x => string.Equals(x.GdiName, display, StringComparison.OrdinalIgnoreCase)) is { } gdi) return gdi;
+        var named = details.Where(x => string.Equals(x.FriendlyName, display, StringComparison.OrdinalIgnoreCase)).ToList();
+        return named.Count == 1 ? named[0] : null;
     }
 
     /// <summary>A friendly name: "Display 2" for a GDI device path, the monitor's own name otherwise.</summary>

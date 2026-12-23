@@ -1185,7 +1185,7 @@ Room and Roam around that — so the cursor always goes where the eyes are.
   HDMI 1 = `0x11`, HDMI 2 = `0x12`, USB-C = `0x1B`. Only the low byte counts. Some monitors set bit 6 on what they **report** (a Lenovo
   L24e reads `0x41` while on VGA 1): a value `0x40`–`0x7F` whose low 6 bits are `0x01`–`0x1B` is that standard input.
 - **Read:** each computer reads VCP 0x60 of each shared monitor at start, on display changes, 2 s after any switch,
-  and every 60 s. If the value equals another sharing computer's known `input` → `shown:false`. Otherwise this
+  and every 5 s (60 s before 2026-12-23: too slow when someone presses the monitor's own button). If the value equals another sharing computer's known `input` → `shown:false`. Otherwise this
   computer's `input` = that value and `shown:true`. A failed read → `shown:null` (many monitors answer only on the
   input they show; a computer that can't read **and** whose peer reads `shown:true` is not shown).
 - **Guess** (no read yet): Windows from the connector (`QueryDisplayConfig` output technology: HD15 → `0x01`,
@@ -1233,7 +1233,7 @@ computer that shares that monitor).
   offset to put its copy exactly on the other's copy (a `rev` bump only when the user moves something). Dragging a
   group drags the groups glued to it.
 - **Drawn once:** the Room draws the copy of the computer it shows (unknown → the first computer's), with a chip
-  under it: "Shows: <computer>" plus a switch button (⇄) and the input picker in its menu.
+  under it: all its computers, "PC-INTERN / MacBook Pro", the one it shows bright, plus a switch button (⇄) and the input picker in its menu.
 - **Dark screens:** a screen of a computer that the monitor is **not** showing (known, not unknown) is dark. Dark
   screens are left out of portals (§10.3) and of the §9.2 desktop edges — as a place to leave from and as a place
   to arrive at.

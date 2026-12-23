@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using HIB.Core.Phone;
 using HIB.Core.Platform;
@@ -143,6 +144,46 @@ public class RoomTests
         Assert.Equal(("Odyssey OLED G9", 1196.0, 337.0, 5120, 1440), (d[0].Name, d[0].MmW, d[0].MmH, d[0].PxW, d[0].PxH));
         Assert.Equal(("DELL U2720Q", 336.0, 597.0), (d[1].Name, d[1].MmW, d[1].MmH)); // turned: the EDID size swaps
         Assert.Equal(("Display 3", 0.0, 0.0), (d[2].Name, d[2].MmW, d[2].MmH)); // unknown
+    }
+
+    [Fact]
+    public void A_screen_finds_its_details_whatever_it_is_called()
+    {
+        // What the window toolkit really gives on Windows since 12: the monitor's own name, not \\.\DISPLAY1.
+        // This is how both PCs came to say "a monitor nobody knows" and a shared monitor stood there twice.
+        var screens = new[]
+        {
+            FakeScreen.Make("L24-4e", new Avalonia.PixelRect(0, 0, 1920, 1080), 1, true),
+            FakeScreen.Make("L24-4e", new Avalonia.PixelRect(1920, 0, 1920, 1080), 1),
+        };
+        var details = new[]
+        {
+            new MonitorDetails(@"\\.\DISPLAY2", "L24-4e", 527, 296, false) { Monitor = "LEN-68C2-00000002", At = (1920, 0) },
+            new MonitorDetails(@"\\.\DISPLAY1", "L24-4e", 527, 296, false) { Monitor = "LEN-68C2-00000001", At = (0, 0), InputGuess = 1 },
+        };
+        var d = HIB.Services.ScreenMap.Describe(screens, details).Select(x => x.Info).ToList();
+        Assert.Equal(["LEN-68C2-00000001", "LEN-68C2-00000002"], d.Select(x => x.Monitor));
+        Assert.Equal((527.0, 296.0, 1), (d[0].MmW, d[0].MmH, d[0].InputGuess));
+        // Without a place: by the name, but only when one monitor alone has it.
+        var one = HIB.Services.ScreenMap.Describe([screens[0]], [details[1] with { At = null }]).Single().Info;
+        Assert.Equal("LEN-68C2-00000001", one.Monitor);
+        Assert.Null(HIB.Services.ScreenMap.Describe([screens[0]], [details[0] with { At = null }, details[1] with { At = null }]).Single().Info.Monitor);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct MonitorInfo { public int Size, L, T, R, B, Wl, Wt, Wr, Wb, Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; }
+    delegate bool EachMonitor(nint monitor, nint dc, nint box, nint data);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(nint dc, nint clip, EachMonitor each, nint data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")] static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+
+    /// <summary>On a real Windows: the place read for each monitor is where Windows says that monitor is.</summary>
+    [Fact]
+    public void On_Windows_every_monitor_is_where_Windows_says()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var real = new Dictionary<string, (int, int)>(StringComparer.OrdinalIgnoreCase);
+        EnumDisplayMonitors(0, 0, (m, _, _, _) => { var i = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Name = "" }; if (GetMonitorInfo(m, ref i)) real[i.Name] = (i.L, i.T); return true; }, 0);
+        foreach (var d in MonitorDetailsProvider.Query()) { Assert.NotNull(d.At); Assert.Equal(real[d.GdiName], d.At); }
     }
 
     // ---------------- §10.2 placement ----------------
