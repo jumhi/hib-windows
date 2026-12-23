@@ -354,6 +354,123 @@ public class InstallerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(downloads, "HIB.exe")));
     }
 
+    // ---------------- tried out first, a way back, shortcuts left alone ----------------
+
+    (Installer I, FakeInstallShell Shell, InstallPaths Paths, InstallSource New) Installed(string v1 = "exe 1.13.0")
+    {
+        var shell = new FakeInstallShell();
+        var paths = NewPaths();
+        var i = new Installer(shell, paths);
+        i.Install(InstallSource.FromRunningApp(PortableCopy(v1)), desktopShortcut: true);
+        shell.Calls.Clear();
+        var setup = Path.Combine(_root, "Downloads", "H.I.B-Setup.exe");
+        File.WriteAllText(setup, "exe 2.0.0");
+        return (i, shell, paths, new InstallSource { ExePath = setup, OpenToolsZip = () => new MemoryStream(ToolsZip(("adb.exe", "adb 2"))) });
+    }
+
+    [Fact]
+    public void A_version_that_cannot_run_here_changes_nothing()
+    {
+        var (i, shell, paths, setup) = Installed();
+        i.TryOut = exe => { Assert.Equal(setup.ExePath, exe); Assert.Empty(shell.Calls); return new(CheckResult.Bad, "s.general: XamlLoadException"); };
+        var e = Assert.Throws<InstallException>(() => i.Install(setup, desktopShortcut: null));
+        Assert.Equal("This version can't run on this PC, so nothing was changed. The H.I.B you have still works.\n\nWhy: s.general: XamlLoadException", e.Message);
+        Assert.Empty(shell.Calls); // the running H.I.B wasn't even closed
+        Assert.Equal("exe 1.13.0", File.ReadAllText(paths.InstalledExe));
+        Assert.Equal("adb", File.ReadAllText(Path.Combine(paths.InstallDir, "tools", "adb.exe")));
+        Assert.False(File.Exists(InstallLayout.BeforeExe(paths.InstallDir)));
+    }
+
+    [Fact]
+    public void An_update_keeps_the_old_one_and_the_start_menu_leads_back_to_it()
+    {
+        var (i, shell, paths, setup) = Installed();
+        Assert.False(File.Exists(paths.GoBackShortcut)); // nothing to go back to yet
+        i.Install(setup, desktopShortcut: null);
+        var before = InstallLayout.BeforeExe(paths.InstallDir);
+        Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));
+        Assert.Equal("exe 1.13.0", File.ReadAllText(before));
+        Assert.Contains((paths.GoBackShortcut, before), shell.Shortcuts);
+        Assert.EndsWith("Go back to the H.I.B from before.lnk", paths.GoBackShortcut);
+
+        i.Install(setup, desktopShortcut: null); // the same once more: the way back is still 1.13.0
+        Assert.Equal("exe 1.13.0", File.ReadAllText(before));
+
+        // Going back: the old one installs itself from there.
+        i.Install(InstallSource.FromRunningApp(before), desktopShortcut: null);
+        Assert.Equal("exe 1.13.0", File.ReadAllText(paths.InstalledExe));
+        Assert.Equal("adb 2", File.ReadAllText(Path.Combine(paths.InstallDir, "tools", "adb.exe"))); // it has no tools of its own: they stay
+
+        i.Uninstall(deleteData: false, runningExe: Path.Combine(_root, "elsewhere.exe"));
+        Assert.False(File.Exists(paths.GoBackShortcut));
+        Assert.False(Directory.Exists(paths.InstallDir));
+    }
+
+    [Fact]
+    public void An_update_that_stops_halfway_puts_the_old_one_back()
+    {
+        var (i, _, paths, setup) = Installed();
+        var broken = new InstallSource { ExePath = setup.ExePath, OpenToolsZip = () => new MemoryStream([1, 2, 3]) };
+        Assert.ThrowsAny<Exception>(() => i.Install(broken, desktopShortcut: null));
+        Assert.Equal("exe 1.13.0", File.ReadAllText(paths.InstalledExe));
+    }
+
+    [Fact]
+    public void Without_3D_it_is_installed_and_starts_with_the_still_desk()
+    {
+        var (i, _, paths, setup) = Installed();
+        i.TryOut = _ => new(CheckResult.Still, "no graphics card draws here");
+        i.Install(setup, desktopShortcut: null);
+        Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));
+        Assert.True(new DeskStart(paths.DataDirs[0], InstallLayout.AppVersion).StaysStill);
+    }
+
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public void A_quiet_install_leaves_the_desktop_as_it_is(bool had)
+    {
+        var (i, _, paths, setup) = Installed();
+        if (!had) File.Delete(paths.DesktopShortcut);
+        i.Install(setup, desktopShortcut: null);
+        Assert.Equal(had, File.Exists(paths.DesktopShortcut));
+    }
+
+    [Fact]
+    public async Task Making_a_release_keeps_the_ones_before()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var repo = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(repo!.FullName, "HIB.sln"))) repo = repo.Parent;
+        string tools = Path.Combine(_root, "t"), dist = Path.Combine(_root, "dist"), dotnet = Path.Combine(_root, "dotnet");
+        Directory.CreateDirectory(tools);
+        Directory.CreateDirectory(dist);
+        foreach (var f in new[] { "adb.exe", "scrcpy.exe" }) File.WriteAllText(Path.Combine(tools, f), "");
+        // Stands in for dotnet: puts a small file where the build would.
+        File.WriteAllText(dotnet, """
+            #!/bin/bash
+            while [[ $# -gt 0 ]]; do [[ "$1" == "-o" ]] && O="$2"; [[ "$1" == *HibSetup=true ]] && S="HIB.Tools.zip"; shift; done
+            mkdir -p "$O/tools"; echo "$RANDOM$S" > "$O/HIB.exe"
+            """);
+        File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        File.WriteAllText(Path.Combine(dist, "H.I.B-Setup.exe"), "1.13.0"); // from before VERSION.txt existed
+        for (var i = 0; i < 3; i++)
+        {
+            var p = new System.Diagnostics.ProcessStartInfo(Path.Combine(repo.FullName, "tools", "publish-release.sh")) { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var (k, v) in new[] { ("HIB_TOOLS_DIR", tools), ("HIB_DIST_DIR", dist), ("HIB_OUT_DIR", Path.Combine(_root, "out")), ("DOTNET", dotnet) }) p.Environment[k] = v;
+            using var run = System.Diagnostics.Process.Start(p)!;
+            var error = run.StandardError.ReadToEndAsync();
+            var output = await run.StandardOutput.ReadToEndAsync();
+            await run.WaitForExitAsync();
+            Assert.True(run.ExitCode == 0, output + await error);
+        }
+        Assert.True(File.Exists(Path.Combine(dist, "H.I.B-Setup.exe")));
+        var older = Directory.GetDirectories(Path.Combine(dist, "older"));
+        Assert.Equal(3, older.Length);
+        Assert.Contains(older, d => File.ReadAllText(Path.Combine(d, "H.I.B-Setup.exe")) == "1.13.0");
+        Assert.Contains(older, d => Path.GetFileName(d) == InstallLayout.AppVersion);
+        Assert.Contains(older, d => Path.GetFileName(d) == InstallLayout.AppVersion + "-2" || Path.GetFileName(d) == InstallLayout.AppVersion);
+    }
+
     // ---------------- quit over the pipe ----------------
 
     [Fact]

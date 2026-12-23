@@ -43,6 +43,10 @@ public static class InstallLayout
     public const string Publisher = "Haitham Hamid";
     public const string ShortcutName = "H.I.B.lnk";
     public const string ToolsFolder = "tools";
+    /// <summary>The H.I.B from before the last update: <c>before\HIB.exe</c>. Its own <c>--install</c> puts it back.</summary>
+    public const string BeforeFolder = "before";
+    /// <summary>The way back in the Start menu. It starts the old H.I.B, so it works even when the new one doesn't start.</summary>
+    public const string GoBackName = "Go back to the H.I.B from before";
     /// <summary>Manifest resource holding tools/win-x64 as a zip (only in the Setup build, -p:HibSetup=true).</summary>
     public const string ToolsResource = "HIB.Tools.zip";
     public const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\H.I.B";
@@ -53,6 +57,8 @@ public static class InstallLayout
     public static string InstallDir(string localAppData) => Path.Combine(localAppData, "Programs", AppName);
 
     public static string InstalledExe(string installDir) => Path.Combine(installDir, ExeName);
+    public static string BeforeExe(string installDir) => Path.Combine(installDir, BeforeFolder, ExeName);
+    public static string GoBackShortcut(string startMenuShortcut) => Path.Combine(Path.GetDirectoryName(startMenuShortcut) ?? "", GoBackName + ".lnk");
 
     /// <summary>%APPDATA%\Microsoft\Windows\Start Menu\Programs\H.I.B.lnk</summary>
     public static string StartMenuShortcut(string startMenuPrograms) => Path.Combine(startMenuPrograms, ShortcutName);

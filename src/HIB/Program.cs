@@ -14,6 +14,7 @@ sealed class Program
     public static int Main(string[] args)
     {
         HIB.Services.Crash.Install();
+        HIB.Services.Crash.WayBack = HIB.Core.Install.SetupLauncher.WayBack;
         try { return Run(args); }
         catch (Exception e)
         {

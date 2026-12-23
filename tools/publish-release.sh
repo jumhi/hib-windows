@@ -4,6 +4,7 @@
 #   dist/H.I.B-Setup.exe    the same app with the tools embedded; run it to install per user
 #                           (%LOCALAPPDATA%\Programs\H.I.B, Start menu, Settings › Apps uninstall)
 #   dist/SHA256SUMS.txt
+#   dist/older/<version>/   what was in dist/ before: never deleted, so there's always a setup to go back to
 #
 # Needs the official scrcpy win64 release (it includes adb.exe) unzipped into tools/win-x64,
 # or HIB_TOOLS_DIR=/path/to/it. Usage: tools/publish-release.sh [--test]
@@ -14,7 +15,7 @@ DOTNET="${DOTNET:-/opt/homebrew/bin/dotnet}"
 export DOTNET_ROOT="${DOTNET_ROOT:-/opt/homebrew/opt/dotnet/libexec}"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 TOOLS="${HIB_TOOLS_DIR:-$ROOT/tools/win-x64}"
-OUT="$ROOT/out"
+OUT="${HIB_OUT_DIR:-$ROOT/out}"
 DIST="${HIB_DIST_DIR:-$ROOT/dist}"
 PUBLISH=(publish "$ROOT/src/HIB/HIB.csproj" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
          "-p:HibToolsDir=$TOOLS" --nologo -v:q)
@@ -31,7 +32,16 @@ fi
 
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT/src/HIB/HIB.csproj" | head -1)"
 echo "==> H.I.B for Windows $VERSION"
-rm -rf "$OUT/win-x64" "$OUT/setup" "$DIST"
+# The last release moves aside instead of being deleted.
+if [[ -f "$DIST/H.I.B-Setup.exe" || -f "$DIST/HIB-Windows.zip" ]]; then
+  WAS="$(cat "$DIST/VERSION.txt" 2>/dev/null || date -r "$(ls -t "$DIST"/H*.* | head -1)" +%Y-%m-%d-%H%M)"
+  KEEP="$DIST/older/$WAS"
+  N=2; while [[ -e "$KEEP" ]]; do KEEP="$DIST/older/$WAS-$N"; N=$((N + 1)); done
+  mkdir -p "$KEEP"
+  find "$DIST" -maxdepth 1 -type f -exec mv {} "$KEEP/" \;
+  echo "==> kept the last one in $KEEP"
+fi
+rm -rf "$OUT/win-x64" "$OUT/setup"
 mkdir -p "$DIST"
 
 echo "==> portable (HIB.exe + tools/)"
@@ -54,6 +64,7 @@ if grep -q "HIB.Tools.zip" "$OUT/win-x64/HIB.exe"; then
 fi
 grep -q "HIB.Tools.zip" "$DIST/H.I.B-Setup.exe" || { echo "error: H.I.B-Setup.exe has no tools zip" >&2; exit 1; }
 
+echo "$VERSION" > "$DIST/VERSION.txt"
 (cd "$DIST" && shasum -a 256 HIB-Windows.zip H.I.B-Setup.exe > SHA256SUMS.txt)
 echo "==> done"
 ls -l "$DIST"

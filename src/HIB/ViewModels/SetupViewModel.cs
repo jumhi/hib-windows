@@ -136,7 +136,7 @@ public partial class SetupViewModel : ViewModelBase
         Phase = SetupPhase.Working;
         Error = "";
         Progress = 0;
-        Status = IsUninstall ? "Closing H.I.B…" : "Getting ready…";
+        Status = IsUninstall ? "Closing H.I.B…" : "Trying it out on this PC…";
         var progress = new Progress<InstallProgress>(p =>
         {
             Progress = p.Fraction * 100;
@@ -161,6 +161,7 @@ public partial class SetupViewModel : ViewModelBase
                 Progress = 100;
                 DoneTitle = _kind == InstallKind.Upgrade ? $"Updated to {Version}" : "Ready in the Start menu";
                 DoneBody = "Search for H.I.B in Start. To remove it later, use Settings › Apps › H.I.B."
+                           + (_kind == InstallKind.Upgrade && File.Exists(InstallLayout.BeforeExe(InstallDir)) ? $" If this one doesn't suit you: Start, “{InstallLayout.GoBackName}”." : "")
                            + (FromPortableCopy && Path.GetDirectoryName(_runningExe) is { } old
                                ? $" You can delete the copy you unzipped ({old})."
                                : "");

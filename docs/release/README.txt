@@ -6,7 +6,8 @@ Install (recommended)
    you, without administrator rights, into %LOCALAPPDATA%\Programs\H.I.B, adds H.I.B to
    the Start menu and lists it in Settings > Apps, where you can uninstall it like any app.
    Running a newer H.I.B-Setup.exe later updates it in place and keeps your settings and
-   pairings.
+   pairings. Setup first tries the new version out on this PC; if it can't run here, nothing
+   is changed. The version you had is kept: Start > "Go back to the H.I.B from before".
 2. Already using this unzipped copy? Open H.I.B > Settings > General > "Install H.I.B on
    this PC" does the same from here; afterwards you can delete this folder.
 

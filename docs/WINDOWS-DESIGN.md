@@ -52,6 +52,10 @@ switches it on, so opening the window never waits twice. The log names the card.
 start again. **`HIB.exe --check [file]`** builds every page and draws one 3D picture in a window nobody sees, compares it with `Assets/check.png` and ends with 0 "ok", 2 "works, with
 still pictures: why" or 1 and the reason. It opens no port and touches no settings.
 
+**Setup** runs the new file's `--check` before it closes or replaces anything: 1 changes nothing and says why, 2 installs it with the still desk. The old `HIB.exe` stays in
+`before\`, and Start › "Go back to the H.I.B from before" runs its own `--install`. If copying stops halfway the old one goes back. A quiet install leaves the desktop shortcut as
+it is. `publish-release.sh` moves the last release to `dist/older/<version>`.
+
 ## Steps
 1. `BodyModel`, `BodySpec`, maths, renderer, and pictures of every body off-screen. 2. The desk: layout, camera, hit test, names, spin, drop, life.
 3. Bar, pages, device pages, the bottom line. 4. Settings from the catalogue, with search and rows 132–134. 5. Tailscale ask, off the desk, phone colour.

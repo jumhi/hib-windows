@@ -39,6 +39,7 @@ public sealed record InstallPaths(string InstallDir, string StartMenuShortcut, s
 {
     public string InstalledExe => InstallLayout.InstalledExe(InstallDir);
     public string DefaultInstallDir { get; init; } = InstallDir;
+    public string GoBackShortcut => InstallLayout.GoBackShortcut(StartMenuShortcut);
 
     /// <summary>This user's real folders.</summary>
     public static InstallPaths ForThisUser()
@@ -103,6 +104,31 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
     public IInstallShell Shell { get; } = shell;
     public InstallPaths Paths { get; } = paths;
 
+    /// <summary>Asks an H.I.B whether it can run on this PC (its <c>--check</c>), without touching the one that's installed.</summary>
+    public Func<string, HIB.Services.CheckResult> TryOut { get; set; } = RunCheck;
+
+    static HIB.Services.CheckResult RunCheck(string exe)
+    {
+        if (!OperatingSystem.IsWindows()) return new(HIB.Services.CheckResult.Ok, "ok");
+        var answer = Path.Combine(Path.GetTempPath(), "hib-check-" + Guid.NewGuid().ToString("N")[..8] + ".txt");
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add(HIB.Services.SelfCheck.Flag);
+            start.ArgumentList.Add(answer);
+            using var p = System.Diagnostics.Process.Start(start);
+            if (p is null) return new(HIB.Services.CheckResult.Bad, "It didn't start");
+            int? code = null;
+            // It ends itself after 45 seconds; unpacking a new file the first time takes a while too.
+            if (p.WaitForExit(90_000)) code = p.ExitCode; else try { p.Kill(true); } catch { }
+            string? text = null;
+            try { text = File.ReadAllText(answer); } catch { }
+            return HIB.Services.SelfCheck.Read(code, text);
+        }
+        catch (Exception e) { return new(HIB.Services.CheckResult.Bad, e.Message); }
+        finally { TryDelete(answer); }
+    }
+
     /// <summary>The installer for this PC: the real Windows shell on Windows, a no-op shell elsewhere (dev only).</summary>
     public static Installer ForThisPc()
         => new(OperatingSystem.IsWindows() ? new WindowsInstallShell() : new NullInstallShell(), InstallPaths.ForThisUser());
@@ -124,34 +150,56 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
     }
 
     /// <summary>
-    /// Closes H.I.B, copies HIB.exe and the tools, adds the Start menu (and optional desktop) shortcut,
-    /// registers the Settings › Apps entry and re-points Start with Windows / Send to at the installed exe.
+    /// Tries the new H.I.B out first; when it can't run here nothing is changed. Then closes H.I.B, keeps the old one as a way back,
+    /// copies HIB.exe and the tools, adds the Start menu shortcut (and the one on the desktop: true adds it, false removes it, null
+    /// leaves it as it is), registers the Settings › Apps entry and re-points Start with Windows / Send to at the installed exe.
     /// Settings and pairings (%APPDATA%\HIB) are never touched, so an update keeps them.
     /// </summary>
-    public string Install(InstallSource source, bool desktopShortcut, IProgress<InstallProgress>? progress = null, int? selfPid = null)
+    public string Install(InstallSource source, bool? desktopShortcut, IProgress<InstallProgress>? progress = null, int? selfPid = null)
     {
         var dir = Paths.InstallDir;
         var exe = InstallLayout.InstalledExe(dir);
         void Report(double f, string s) => progress?.Report(new InstallProgress(Math.Clamp(f, 0, 1), s));
 
-        Report(0.02, "Closing H.I.B…");
+        var fresh = !InstallLayout.SamePath(source.ExePath, exe);
+        HIB.Services.CheckResult? tried = null;
+        if (fresh)
+        {
+            Report(0.01, "Trying it out on this PC…");
+            tried = TryOut(source.ExePath);
+            if (tried.Code == HIB.Services.CheckResult.Bad)
+                throw new InstallException((File.Exists(exe) ? "This version can't run on this PC, so nothing was changed. The H.I.B you have still works." : "H.I.B can't run on this PC, so nothing was changed.")
+                                           + $"\n\nWhy: {tried.Text}");
+        }
+
+        Report(0.04, "Closing H.I.B…");
         Shell.CloseRunningCopies(dir, selfPid ?? Environment.ProcessId);
 
         Report(0.08, "Copying H.I.B…");
         Directory.CreateDirectory(dir);
-        if (!InstallLayout.SamePath(source.ExePath, exe))
-            CopyWithRetry(source.ExePath, exe, f => Report(0.08 + f * 0.5, "Copying H.I.B…"));
-
-        Report(0.6, "Unpacking adb and scrcpy…");
-        CopyTools(source, dir, f => Report(0.6 + f * 0.25, "Unpacking adb and scrcpy…"));
+        var kept = fresh && KeepBefore(source.ExePath, exe, InstallLayout.BeforeExe(dir));
+        try
+        {
+            if (fresh) CopyWithRetry(source.ExePath, exe, f => Report(0.08 + f * 0.5, "Copying H.I.B…"));
+            Report(0.6, "Unpacking adb and scrcpy…");
+            CopyTools(source, dir, f => Report(0.6 + f * 0.25, "Unpacking adb and scrcpy…"));
+        }
+        catch when (kept)
+        {
+            // Half done is worse than not done: the old one goes back.
+            try { File.Copy(InstallLayout.BeforeExe(dir), exe, true); } catch { }
+            throw;
+        }
+        if (tried?.Code == HIB.Services.CheckResult.Still && Paths.DataDirs.Count > 0) HIB.Services.DeskStart.KeepStill(Paths.DataDirs[0], InstallLayout.AppVersion);
 
         Report(0.86, "Adding H.I.B to the Start menu…");
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Paths.StartMenuShortcut)!);
             Shell.CreateShortcut(Paths.StartMenuShortcut, exe, "", "Your phone and your computers, together.");
-            if (desktopShortcut) Shell.CreateShortcut(Paths.DesktopShortcut, exe, "", "Your phone and your computers, together.");
-            else TryDelete(Paths.DesktopShortcut);
+            if (desktopShortcut == true) Shell.CreateShortcut(Paths.DesktopShortcut, exe, "", "Your phone and your computers, together.");
+            else if (desktopShortcut == false) TryDelete(Paths.DesktopShortcut);
+            if (File.Exists(InstallLayout.BeforeExe(dir))) Shell.CreateShortcut(Paths.GoBackShortcut, InstallLayout.BeforeExe(dir), "--install", "Puts the H.I.B from before the last update back. Your settings and phones stay.");
         }
         catch (Exception ex) { throw new InstallException("Couldn't add the Start menu shortcut: " + ex.Message, ex); }
 
@@ -177,6 +225,7 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
         Shell.DeleteRunEntry();
         TryDelete(Paths.StartMenuShortcut);
         TryDelete(Paths.DesktopShortcut);
+        TryDelete(Paths.GoBackShortcut);
         try { Shell.RemoveSendToShortcuts(); } catch { }
         Shell.DeleteUninstallEntry();
 
@@ -197,6 +246,31 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
     }
 
     // ---------------- files ----------------
+
+    /// <summary>
+    /// The installed H.I.B becomes the way back, unless it's the same as the new one (then the one kept before stays). An H.I.B that is
+    /// being put back is itself the kept one: nothing to keep. False: there was nothing to keep, or no room for it.
+    /// </summary>
+    static bool KeepBefore(string fresh, string installed, string before)
+    {
+        if (!File.Exists(installed) || InstallLayout.SamePath(fresh, before) || SameFile(fresh, installed)) return false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(before)!);
+            File.Copy(installed, before + ".new", true);
+            File.Move(before + ".new", before, true);
+            return true;
+        }
+        catch { TryDelete(before + ".new"); return false; }
+    }
+
+    static bool SameFile(string a, string b)
+    {
+        if (new FileInfo(a).Length != new FileInfo(b).Length) return false;
+        using var x = File.OpenRead(a);
+        using var y = File.OpenRead(b);
+        return SHA256.HashData(x).AsSpan().SequenceEqual(SHA256.HashData(y));
+    }
 
     /// <summary>Embedded zip first, then a portable copy's tools folder; none → the installed tools stay as they are.</summary>
     void CopyTools(InstallSource source, string dir, Action<double> fraction)

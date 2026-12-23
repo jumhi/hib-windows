@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using HIB.Core.Platform;
 
 namespace HIB.Core.Install;
@@ -15,14 +16,22 @@ public static class SetupLauncher
         {
             var installer = Installer.ForThisPc();
             if (request.Action == SetupAction.Uninstall) installer.Uninstall(deleteData: false, runningExe: exe);
-            else installer.Install(InstallSource.FromRunningApp(exe), request.DesktopShortcut);
+            else installer.Install(InstallSource.FromRunningApp(exe), request.DesktopShortcut ? true : null); // a shortcut that's there stays
             return 0;
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine(ex.Message);
+            HIB.Services.Crash.Write("quiet setup: " + ex.Message);
             return 1;
         }
+    }
+
+    /// <summary>How to go back to the H.I.B from before the last update, or null when there's none (for the box that says H.I.B had to stop).</summary>
+    public static string? WayBack()
+    {
+        try { return File.Exists(InstallPaths.ForThisUser().GoBackShortcut) ? $"open Start and choose “{InstallLayout.GoBackName}”" : null; }
+        catch { return null; }
     }
 
     /// <summary>What Settings shows: an unzipped copy offers "Install H.I.B on this PC"; the installed copy offers "Uninstall".</summary>
