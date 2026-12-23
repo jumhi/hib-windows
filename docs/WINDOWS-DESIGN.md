@@ -41,6 +41,12 @@ device's glass; the room for them is worked out together with the camera's dista
 window is minimised or a full-screen app (a game) is in front. It stands still when a wide page covers it, the window isn't the active one, after 45 s without the mouse, or when Windows' "Animation effects" is off. A hidden window gives
 its graphics memory back.
 
+**How sharp.** The picture that stays is drawn with every pixel of the window, and then the working memory goes back. So is its own quiet life if the card takes at most
+12 ms for it. While something moves it's at most 2.5 million pixels, stretched.
+
+**On an OLED monitor** (`ScreenCare.cs`, by the monitor's name) the window dims to a third after 4 minutes without mouse or keyboard and almost to black after 15; the first move
+brings it back at once. The names and the bar go around a square of two pixels, one step every three minutes.
+
 **Without OpenGL** (old driver, some remote sessions): a still desk (`StillDesk`). For every body there's a finished picture (`Assets/still`, 140 KB, made by the same renderer
 with `Make_the_stills`); Skia puts the wallpaper on its screen and the names above it. It can also be chosen: Settings › General › Move the desk in 3D. Everything can still be pressed and dropped on. The app never fails to open because of the desk.
 What leads to it (`DeskHealth.cs`): no OpenGL ES 3, a renderer whose name says software, any OpenGL error after a picture, five pictures in a row over 40 ms (measured for the
@@ -71,7 +77,7 @@ Each step leaves an app that works, committed locally. Nothing is pushed or rele
 | ANGLE on a real graphics card can't be tried on this Mac | Checked: all four shaders compile and link here in an off-screen OpenGL 4.1 context with only the first line changed. Still open: ANGLE itself, on JARVIS. Its log line names the card, and any OpenGL error switches to the still desk |
 | Drawing in software when there is no graphics card eats the processor | Done: still desk for a software renderer or five frames in a row over 40 ms |
 | The graphics card is reset (sleep, driver update) | Done: made again once; a second reset within ten minutes means the still desk |
-| Heavy on a 5120 × 1440 screen | Draw at most 2.5 million pixels and stretch; measure |
+| Heavy on a 5120 × 1440 screen | At most 2.5 million pixels, stretched, while something moves; every pixel once it stands still (`Sharpness`) |
 | Something gets lost in the move | Every numbered row has a test that finds it by its words and presses it |
 | A game or full-screen app suffers | Not in front means nothing is drawn |
 | Settings and pairings | The files don't change: `hib-desktop.json`, `roam.json`, `settings.json`. New choices get their own file, so going back to 1.13.0 works |

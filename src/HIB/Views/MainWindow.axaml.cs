@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
@@ -39,6 +40,9 @@ public partial class MainWindow : Window
         Activated += (_, _) => AppController.Current?.Core.SomeoneIsHere();
         SizeChanged += (_, _) => Arrange();
         Foot.SizeChanged += (_, _) => Arrange();
+        _care.Tick += (_, _) => Care();
+        Opened += (_, _) => { _opened = DateTime.UtcNow; _care.Start(); };
+        AddHandler(PointerMovedEvent, (_, _) => { if (Dim.IsVisible) { _movedAt = DateTime.UtcNow; Care(); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
         AddHandler(KeyDownEvent, Keys, Avalonia.Interactivity.RoutingStrategies.Bubble);
     }
 
@@ -54,6 +58,45 @@ public partial class MainWindow : Window
         };
         Arrange();
     }
+
+    // ---------------- an OLED screen rests when nobody is there (ScreenCare) ----------------
+
+    readonly Avalonia.Threading.DispatcherTimer _care = new() { Interval = TimeSpan.FromSeconds(5) };
+    DateTime _opened = DateTime.UtcNow, _movedAt = DateTime.MinValue;
+    /// <summary>Seconds without mouse or keyboard on this PC; tests set it.</summary>
+    public Func<int> IdleSeconds { get; set; } = () => HIB.Core.Space.DesktopActivity.Sample().IdleSeconds;
+    public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+
+    /// <summary>Is the window on an OLED monitor?</summary>
+    bool OnOled()
+    {
+        if (AppController.Current is not { } app) return false;
+        var all = app.Screens.Current();
+        var middle = Position + PixelPoint.FromPoint(new Point(ClientSize.Width / 2, ClientSize.Height / 2), RenderScaling);
+        var here = all.Count == 1 ? all[0].Info : all.FirstOrDefault(s => s.Screen.Bounds.Contains(middle)).Info;
+        return here is not null && ScreenCare.IsOled(here.Name);
+    }
+
+    internal void Care()
+    {
+        if (!IsVisible || WindowState == WindowState.Minimized) { _care.Interval = TimeSpan.FromSeconds(5); return; }
+        var oled = OnOled();
+        var idle = TimeSpan.FromSeconds(Math.Max(0, IdleSeconds()));
+        var moved = DateTime.UtcNow - _movedAt;
+        var shade = oled ? ScreenCare.Shade(moved < idle ? moved : idle) : 0;
+        if (shade > 0) Dim.IsVisible = true;
+        if (Dim.Opacity != shade) Dim.Opacity = shade;
+        if (shade == 0) Dim.IsVisible = false; // back at once, without fading
+        // Dimmed it looks more often, so the first move anywhere brings the light back.
+        _care.Interval = shade > 0 ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(5);
+        var (x, y) = oled ? ScreenCare.Nudge(Clock() - _opened) : (0, 0);
+        var by = new Vector(x / RenderScaling, y / RenderScaling);
+        if (by == _nudged) return;
+        _nudged = by;
+        foreach (var c in new Control[] { Bar, BackButton, Foot, NewsLine }) c.RenderTransform = new Avalonia.Media.TranslateTransform(by.X, by.Y);
+        Desk.Nudge = by;
+    }
+    Vector _nudged;
 
     /// <summary>Places the page for this size of window.</summary>
     void Arrange()

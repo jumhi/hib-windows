@@ -122,6 +122,8 @@ public sealed partial class DeskView : Panel
     }
 
     public DeskScene Scene => _scene;
+    /// <summary>The names stand this far from their place (ScreenCare).</summary>
+    public Vector Nudge { set => _names.RenderTransform = new Avalonia.Media.TranslateTransform(value.X, value.Y); }
     /// <summary>Drawing right now (tests).</summary>
     public bool IsRunning => _running;
     public bool HasSurface => _surface is not null;
@@ -274,7 +276,8 @@ public sealed partial class DeskView : Panel
         _scene.Alive = Alive;
         _scene.Step(dt);
         if (_surface is not IDeskSurface s) return;
-        s.Show(_scene.Frame());
+        var still = !_scene.Busy && _pressed is null;
+        s.Show(_scene.Frame() with { Still = still, Last = still && !Alive });
         PlaceGlass();
         if (moving) PlaceNames();
         _dirty = false;

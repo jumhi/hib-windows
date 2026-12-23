@@ -52,6 +52,35 @@ public sealed class SlowFrames
     }
 }
 
+/// <summary>
+/// How many dots the desk is drawn with. Moving: a few, stretched. Standing still: every dot of the window, in one picture. Its own quiet
+/// life in between gets every dot too, if this card does that easily.
+/// </summary>
+public sealed class Sharpness
+{
+    /// <summary>While it moves more dots than this aren't drawn: 5120×1440 would cost three times as much for nothing you can see.</summary>
+    public const double Moving = 2_500_000;
+    /// <summary>And standing still not more than this (two 4K screens).</summary>
+    public const double Still = 16_600_000;
+    public const double Easy = 12;
+    int _tries;
+    bool? _easy;
+
+    public static (int W, int H) Size(int w, int h, bool full)
+    {
+        var k = Math.Min(1, Math.Sqrt((full ? Still : Moving) / ((double)w * h)));
+        return (Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));
+    }
+
+    /// <param name="still">Nothing moves but the desk's own life.</param>
+    /// <param name="last">The picture that stays.</param>
+    public bool Full(bool still, bool last) => last || still && _easy != false;
+    /// <summary>It isn't known yet how long a full picture takes here.</summary>
+    public bool Asks => _easy is null;
+    /// <summary>A full picture took this long. The first one also makes room for itself, so the second counts.</summary>
+    public void Took(double ms) { if (_easy is null && ++_tries > 1) _easy = ms <= Easy; }
+}
+
 /// <summary>After a reset the desk is made again, once. A second reset within ten minutes: still pictures.</summary>
 public sealed class Resets
 {

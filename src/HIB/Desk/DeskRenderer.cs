@@ -55,6 +55,10 @@ public sealed record DeskFrame(DeskCamera Camera, IReadOnlyList<BodyDraw> Bodies
 {
     /// <summary>Every picture the desk still needs, also of devices that aren't in this frame.</summary>
     public IReadOnlyList<DeskPicture> Pictures { get; init; } = [];
+    /// <summary>Nothing moves but the desk's own life: it may be drawn with every dot.</summary>
+    public bool Still { get; init; }
+    /// <summary>Nothing follows: this picture stays, so it's drawn with every dot.</summary>
+    public bool Last { get; init; }
     /// <summary>Only the bodies, nothing behind them.</summary>
     public bool Bare { get; init; }
 }
@@ -183,6 +187,9 @@ public sealed class DeskRenderer(Gl gl, Func<string, Stream> open, string? heade
         gl.FramebufferTexture(_wholePicture);
         if (!gl.FramebufferOk()) throw new InvalidOperationException("The desk has nothing to draw into");
     }
+
+    /// <summary>Nothing to draw for a while: the big working memory (150 MB for a 5120×1440 window) goes back.</summary>
+    public void Rest() => DropRoom();
 
     void DropRoom()
     {

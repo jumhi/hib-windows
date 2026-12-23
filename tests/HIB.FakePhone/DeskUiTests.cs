@@ -28,6 +28,8 @@ public sealed class PaintedSurface : Control, IDeskSurface
     static MacPainter? _painter;
     DeskFrame? _frame;
     public int Frames { get; private set; }
+    public PixelSize Drawn { get; private set; }
+    public DeskFrame? Frame => _frame;
     public event Action<string>? Failed;
     public event Action? Drew;
     public bool Moves => true;
@@ -38,8 +40,8 @@ public sealed class PaintedSurface : Control, IDeskSurface
     {
         if (_frame is null || Bounds.Width < 2) return;
         var k = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        k *= Math.Min(1, Math.Sqrt(GlDeskSurface.MostPixels / (Bounds.Width * Bounds.Height * k * k)));
-        int w = (int)(Bounds.Width * k), h = (int)(Bounds.Height * k);
+        var (w, h) = Sharpness.Size((int)(Bounds.Width * k), (int)(Bounds.Height * k), _frame.Still || _frame.Last);
+        Drawn = new(w, h);
         using var b = (_painter ??= new MacPainter()).Draw(_frame, w, h);
         var bmp = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
         using (var f = bmp.Lock())

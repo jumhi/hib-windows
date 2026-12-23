@@ -46,13 +46,11 @@ public static class DeskSurfaces
 /// <summary>The desk in OpenGL ES 3. Gives everything back to the graphics chip when it leaves the window.</summary>
 public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
 {
-    /// <summary>More dots than this aren't drawn, they're stretched: a 5120×1440 window would cost three times as much for nothing you can see.</summary>
-    public const double MostPixels = 2_500_000;
-
     /// <summary>One for all desks of this run: a desk made again must not forget the last reset.</summary>
     static readonly Resets Resets = new();
     static string? _named;
     readonly SlowFrames _slow = new();
+    readonly Sharpness _sharp = new();
     DeskFrame? _frame;
     DeskRenderer? _renderer;
     bool _failed;
@@ -100,7 +98,6 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
         if (_renderer is null || _frame is not { } frame || _failed) return;
         var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
-        var k = Math.Min(1, Math.Sqrt(MostPixels / ((double)w * h)));
         try
         {
             if (Probe is { } probe)
@@ -109,11 +106,17 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
                 probe(_renderer.Read(), HIB.Services.SelfCheck.PictureW, HIB.Services.SelfCheck.PictureH);
                 return;
             }
-            var measure = _slow.Measures;
+            var full = _sharp.Full(frame.Still, frame.Last);
+            var (dw, dh) = Sharpness.Size(w, h, full);
+            var asks = full && !frame.Last && _sharp.Asks;
+            var measure = _slow.Measures || asks;
             var began = System.Diagnostics.Stopwatch.GetTimestamp();
-            _renderer.Draw(frame, fb, w, h, Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));
+            _renderer.Draw(frame, fb, w, h, dw, dh);
             if (measure) _renderer.Finish();
-            if (_slow.Add(measure ? System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds : null)) throw new NotSupportedException($"{SlowFrames.InARow} pictures in a row took over {SlowFrames.Limit} ms");
+            var ms = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+            if (asks) _sharp.Took(ms);
+            if (frame.Last) _renderer.Rest();
+            if (_slow.Add(measure ? ms : null)) throw new NotSupportedException($"{SlowFrames.InARow} pictures in a row took over {SlowFrames.Limit} ms");
             if (!_drew) { _drew = true; Drew?.Invoke(); }
         }
         // Reset in the middle of a picture: Avalonia notices too, and says so (OnOpenGlLost).
