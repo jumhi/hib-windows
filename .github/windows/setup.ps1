@@ -12,7 +12,10 @@ $start = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\H.I.B.lnk
 
 Run (Resolve-Path $Setup) @('--quiet') 240
 foreach ($f in "$dir\HIB.exe", "$dir\tools\adb.exe", "$dir\tools\scrcpy.exe", $start, $key) { if (-not (Test-Path $f)) { throw "Setup didn't make $f" } }
-Write-Host "Installed $((Get-ItemProperty $key).DisplayVersion)"
+$version = ([xml](Get-Content "$PSScriptRoot/../../src/HIB/HIB.csproj")).SelectSingleNode('//Version').InnerText
+$listed = (Get-ItemProperty $key).DisplayVersion
+if ($listed -ne $version) { throw "Settings > Apps says $listed, this is $version" }
+Write-Host "Installed $listed"
 
 & "$PSScriptRoot/start.ps1" -Exe "$dir\HIB.exe" -Out $Out -Name installed -Seconds 20
 
