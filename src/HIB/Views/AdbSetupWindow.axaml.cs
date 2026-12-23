@@ -13,5 +13,6 @@ public partial class AdbSetupWindow : Window
         InitializeComponent();
         Icon = ImageUtil.WindowIcon();
         WindowDecorationProperties.SetElementRole(TitleStrip, WindowDecorationsElementRole.TitleBar);
+        WindowFit.Keep(this);
     }
 }

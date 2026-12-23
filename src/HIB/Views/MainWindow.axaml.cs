@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using HIB.Services;
 using HIB.ViewModels;
 using HIB.Views.Desk;
@@ -16,12 +17,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Icon = ImageUtil.WindowIcon();
-        // A small or a much enlarged screen (a laptop at 150 %) has less room than the window likes.
-        if (Screens.Primary is { } screen)
-        {
-            var room = screen.WorkingArea.Size.ToSize(screen.Scaling > 0 ? screen.Scaling : 1);
-            (Width, Height) = (Math.Max(MinWidth, Math.Min(Width, room.Width - 24)), Math.Max(MinHeight, Math.Min(Height, room.Height - 24)));
-        }
         // The content is drawn under the title bar (like the Mac's full-size content view); the empty
         // strip at the top still drags the window. Caption buttons stay where the OS puts them.
         WindowDecorationProperties.SetElementRole(TitleStrip, WindowDecorationsElementRole.TitleBar);
@@ -47,9 +42,40 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => Arrange();
         Foot.SizeChanged += (_, _) => Arrange();
         _care.Tick += (_, _) => Care();
-        Opened += (_, _) => { _opened = DateTime.UtcNow; _care.Start(); };
+        Opened += (_, _) => { _opened = DateTime.UtcNow; _care.Start(); Untitle(this); };
         AddHandler(PointerMovedEvent, (_, _) => { if (Dim.IsVisible) { _movedAt = DateTime.UtcNow; Care(); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
         AddHandler(KeyDownEvent, Keys, Avalonia.Interactivity.RoutingStrategies.Bubble);
+        PositionChanged += (_, _) => Remember();
+        SizeChanged += (_, _) => Remember();
+    }
+
+    /// <summary>
+    /// On Windows, Avalonia writes the window's title over the page, on top of Back. The taskbar still has it. Looked for from the very top,
+    /// since the title bar isn't inside the window's own content.
+    /// </summary>
+    internal static void Untitle(Visual v)
+    {
+        while (v.GetVisualParent() is { } up) v = up;
+        foreach (var c in v.GetVisualDescendants().OfType<Control>().Where(c => c.Name == "PART_TitleTextPanel")) c.Opacity = 0;
+    }
+
+    // ---------------- it opens where it was, and always inside a monitor (WindowFit) ----------------
+
+    DeskStore? _store;
+    WindowSpot? _spot;
+
+    /// <summary>Before it's shown: the place it had, as far as that still exists.</summary>
+    public void Fit(DeskStore store)
+    {
+        _store = store;
+        WindowFit.Keep(this, () => _spot = store.Window);
+    }
+
+    /// <summary>Filling the screen or put away it keeps the place it had before.</summary>
+    void Remember()
+    {
+        if (_store is null) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (IsVisible && WindowState == WindowState.Normal) _spot = WindowFit.Where(this); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -145,6 +171,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        if (_store is not null && IsVisible && _spot is not null) _store.Window = _spot with { Max = WindowState == WindowState.Maximized };
         if (!AllowClose && HideOnClose?.Invoke() == true)
         {
             e.Cancel = true;

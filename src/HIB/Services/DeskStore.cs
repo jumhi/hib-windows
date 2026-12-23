@@ -17,6 +17,7 @@ public sealed class DeskStore
         public int HintUses { get; set; }
         public bool Flat { get; set; }
         public bool LoudGames { get; set; }
+        public WindowSpot? Window { get; set; }
     }
 
     readonly string _path;
@@ -55,7 +56,10 @@ public sealed class DeskStore
     /// <summary>No pop-ups but calls while a game or a film fills a screen.</summary>
     public bool QuietGames { get { lock (_gate) return !_m.LoudGames; } set => Set(m => m.LoudGames = !value); }
 
-    void Set(Action<Model> change)
+    /// <summary>Where the window was and how large. Nothing on the desk depends on it, so nobody is told.</summary>
+    public WindowSpot? Window { get { lock (_gate) return _m.Window; } set { if (value != Window) Set(m => m.Window = value, false); } }
+
+    void Set(Action<Model> change, bool tell = true)
     {
         lock (_gate)
         {
@@ -68,6 +72,6 @@ public sealed class DeskStore
             }
             catch { /* it still holds until H.I.B closes */ }
         }
-        Changed?.Invoke();
+        if (tell) Changed?.Invoke();
     }
 }

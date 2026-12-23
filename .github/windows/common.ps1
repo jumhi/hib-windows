@@ -9,6 +9,20 @@ public static class Screen0 {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool SystemParametersInfo(int what, int i, out Rect r, int f);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int what, out Rect r, int size);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Mode {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; public short Spec, Driver, Size, Extra; public int Fields, X, Y, Turned, Fixed;
+        public short Colour, Duplex, YRes, TT, Collate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public short LogPixels; public int Bits, W, H, Flags, Hz, A, B, C, D, E, F, G, I; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string device, int n, ref Mode m);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref Mode m, int flags);
+    public static bool Set(int w, int h) {
+        var m = new Mode(); m.Size = (short)Marshal.SizeOf(typeof(Mode));
+        if (!EnumDisplaySettings(null, -1, ref m)) return false;
+        m.W = w; m.H = h; m.Fields = 0x180000; // width and height
+        return ChangeDisplaySettings(ref m, 0) == 0;
+    }
 }
 '@
 [void][Screen0]::SetProcessDPIAware()
@@ -26,6 +40,15 @@ function Save-Screen([string]$File, $Handle = 0) {
     $seen = [System.Collections.Generic.HashSet[int]]::new()
     for ($y = [Math]::Max(0, $r.T); $y -lt [Math]::Min($h, $r.B); $y += 5) { for ($x = [Math]::Max(0, $r.L); $x -lt [Math]::Min($w, $r.R); $x += 5) { [void]$seen.Add($b.GetPixel($x, $y).ToArgb()) } }
     $seen.Count
+}
+
+# Nothing of the window may be outside the part of the screen programs have. Empty when it's whole.
+function Window-Outside($Handle) {
+    $w = [Screen0+Rect]::new(); $r = [Screen0+Rect]::new()
+    [void][Screen0]::SystemParametersInfo(0x30, 0, [ref]$w, 0)
+    [void][Screen0]::DwmGetWindowAttribute($Handle, 9, [ref]$r, 16) # what is seen of it, without the invisible frame
+    Write-Host "window $($r.L),$($r.T) to $($r.R),$($r.B) in $($w.L),$($w.T) to $($w.R),$($w.B)"
+    if ($r.L -lt $w.L - 1 -or $r.T -lt $w.T - 1 -or $r.R -gt $w.R + 1 -or $r.B -gt $w.B + 1) { "The window ($($r.L),$($r.T) to $($r.R),$($r.B)) reaches out of the screen's room ($($w.L),$($w.T) to $($w.R),$($w.B))" }
 }
 
 function Log-Path { Join-Path $env:LOCALAPPDATA 'H.I.B\logs\hib.log' }

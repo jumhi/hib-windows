@@ -26,6 +26,7 @@ namespace HIB.FakePhone;
 public sealed class PaintedSurface : Control, IDeskSurface
 {
     static MacPainter? _painter;
+    static readonly bool Paints = OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("HIB_NO_PAINT") is null;
     DeskFrame? _frame;
     public int Frames { get; private set; }
     public PixelSize Drawn { get; private set; }
@@ -39,7 +40,8 @@ public sealed class PaintedSurface : Control, IDeskSurface
 
     public override void Render(DrawingContext c)
     {
-        if (_frame is null || Bounds.Width < 2) return;
+        // Elsewhere it is a surface like any other, only without a picture.
+        if (_frame is null || Bounds.Width < 2 || !Paints) return;
         var k = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         var (w, h) = Sharpness.Size((int)(Bounds.Width * k), (int)(Bounds.Height * k), _frame.Still || _frame.Last);
         Drawn = new(w, h);
@@ -94,9 +96,10 @@ sealed class DeskHarness : IAsyncDisposable
         return d.ToArray();
     }
 
-    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false, Action<string>? before = null)
+    /// <param name="moving">The desk has to be the moving one: also where the tests can't draw it.</param>
+    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false, Action<string>? before = null, bool moving = false)
     {
-        DeskSurfaces.Override = flat ? () => new StillDesk() : OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
+        DeskSurfaces.Override = flat ? () => new StillDesk() : moving || OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
         DeskSurfaces.TryAgain(); // a window of another test may have looked for real OpenGL here and given up
         NoRealTools();
         var root = Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);

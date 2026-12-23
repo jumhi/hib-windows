@@ -199,8 +199,7 @@ public class DeskHealthTests
     [AvaloniaFact]
     public async Task A_slow_moment_costs_3D_ten_minutes_and_says_so()
     {
-        if (!OperatingSystem.IsMacOS()) return; // only there the tests can draw in 3D
-        await using var h = await DeskHarness.StartAsync(phone: false, others: false, features: false);
+        await using var h = await DeskHarness.StartAsync(moving: true, phone: false, others: false, features: false);
         var now = DateTime.UtcNow;
         DeskSurfaces.Clock = () => now;
         void Reopen() { h.Window.Hide(); h.Settle(2); h.Window.Show(); h.Settle(2); }
@@ -237,9 +236,8 @@ public class DeskHealthTests
     [AvaloniaFact]
     public async Task Once_given_up_3D_is_not_tried_again_until_the_user_wants_it()
     {
-        if (!OperatingSystem.IsMacOS()) return; // only there the tests can draw in 3D
         var made = 0;
-        await using var h = await DeskHarness.StartAsync(phone: false, others: false, features: false);
+        await using var h = await DeskHarness.StartAsync(moving: true, phone: false, others: false, features: false);
         var was = DeskSurfaces.Override!;
         try
         {

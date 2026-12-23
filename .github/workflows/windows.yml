@@ -71,6 +71,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: .github/windows/start.ps1 -Exe out/win-x64/HIB.exe -Out shots -Name portable -Seconds 60
+      - name: Start it on a small screen
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/windows/small.ps1 -Exe out/win-x64/HIB.exe -Out shots
       - name: Install it, start that one, remove it
         if: ${{ !cancelled() }}
         shell: pwsh

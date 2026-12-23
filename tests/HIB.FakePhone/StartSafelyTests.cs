@@ -151,9 +151,8 @@ public class StartSafelyTests
     [AvaloniaFact]
     public async Task After_a_start_that_never_drew_the_desk_shows_still_pictures_and_the_switch_brings_it_back()
     {
-        if (!OperatingSystem.IsMacOS()) return; // only there the tests can draw in 3D
-        await using (var h = await DeskHarness.StartAsync()) Assert.IsType<PaintedSurface>(h.Desk.Surface);
-        await using var again = await DeskHarness.StartAsync(before: dir => File.WriteAllText(Path.Combine(dir, "desk-start.txt"), $"trying {HIB.Core.Install.InstallLayout.AppVersion} 0"));
+        await using (var h = await DeskHarness.StartAsync(moving: true)) Assert.IsType<PaintedSurface>(h.Desk.Surface);
+        await using var again = await DeskHarness.StartAsync(moving: true, before: dir => File.WriteAllText(Path.Combine(dir, "desk-start.txt"), $"trying {HIB.Core.Install.InstallLayout.AppVersion} 0"));
         Assert.IsType<StillDesk>(again.Desk.Surface);
         var row = (HIB.ViewModels.SwitchRow)again.Main.Catalog.Rows(HIB.ViewModels.AreaId.General).SelectMany(g => g.Rows).First(r => r.Id == "flat");
         Assert.False(row.Get());
