@@ -75,7 +75,7 @@ public partial class ClipboardViewModel : ViewModelBase
         var text = SendText;
         if (string.IsNullOrEmpty(text)) return;
         var ok = await _app.Core.Hub.SendClipboardTextAsync(text);
-        Status = ok ? "Sent to phone clipboard" : "Phone is not connected";
+        Status = ok ? "It's on the phone's clipboard" : "Your phone isn't connected";
         if (ok)
         {
             ClipboardHistory.Add(new ClipboardEntry(false, text, null, DateTimeOffset.Now));
@@ -194,14 +194,8 @@ public partial class FilesViewModel : ViewModelBase
     async Task ChooseFiles()
     {
         var target = SelectedTarget;
-        var storage = _app.MainWindow?.StorageProvider;
-        if (target is null || storage is null) return;
-        var files = await storage.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
-        {
-            Title = "Send to " + target.Name,
-            AllowMultiple = true,
-        });
-        var paths = files.Select(f => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(f)).Where(p => !string.IsNullOrEmpty(p)).Select(p => p!).ToList();
+        if (target is null) return;
+        var paths = await SpaceActions.PickFilesAsync(_app, "Send to " + target.Name);
         if (paths.Count > 0) await _app.SendFilesAsync(paths, target);
     }
 
@@ -286,6 +280,9 @@ public partial class PairViewModel : ViewModelBase
     public bool IsReady => _app.Core.Link.IsListening;
     public bool HasStatus => Status.Length > 0;
     partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+
+    /// <summary>For when this PC changed its network.</summary>
+    [RelayCommand] void Again() { Refresh(); Status = "This is the code as it is now"; }
 
     [RelayCommand]
     public void Refresh()
@@ -448,6 +445,9 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial string NameStatus { get; set; } = "";
     [ObservableProperty] public partial string FlickStatus { get; set; } = "";
     [ObservableProperty] public partial bool IsTeaching { get; set; }
+    /// <summary>More than one screen: there is something to teach.</summary>
+    [ObservableProperty] public partial bool CanTeach { get; set; }
+    [ObservableProperty] public partial bool HasTaughtScreens { get; set; }
     [ObservableProperty] public partial string LogText { get; set; } = "";
     public bool AutoStartSupported => AutoStart.IsSupported;
     public string DataDir => _app.Core.Options.DataDir;
@@ -512,11 +512,13 @@ public partial class SettingsViewModel : ViewModelBase
         var f = _app.Flick;
         IsTeaching = f.Picker.IsTeaching;
         var screens = f.ScreenCount;
+        CanTeach = screens > 1 && !IsTeaching;
+        HasTaughtScreens = f.TaughtCount > 0;
         FlickStatus = IsTeaching
-            ? "Teaching… point the phone at the highlighted screen and flick anything."
+            ? "Point your phone at the screen that asks for it and flick anything."
             : screens < 2
-                ? "Only one screen connected — flicks land on it."
-                : $"{f.TaughtCount} of {screens} screens taught. Untaught: swipe up-left/up-right picks the neighbouring screen.";
+                ? "This PC has one screen, so everything lands there."
+                : f.TaughtCount == 0 ? "Not set up yet." : $"It knows {f.TaughtCount} of your {screens} screens.";
     }
 
     [RelayCommand] void TeachScreens() { _app.Flick.StartTeaching(); RefreshFlick(); }

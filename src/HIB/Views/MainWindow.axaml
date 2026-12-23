@@ -85,7 +85,7 @@
             <TextBox x:Name="AskBox" Grid.Column="1" Text="{Binding Ask}" PlaceholderText="Ask your assistant to do something" Classes="plain" AutomationProperties.Name="Ask your assistant">
               <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendAskCommand}"/></TextBox.KeyBindings>
             </TextBox>
-            <Button Grid.Column="2" Classes="primary icon" Width="34" Height="34" Command="{Binding SendAskCommand}" AutomationProperties.Name="Ask" ToolTip.Tip="Ask"><c:Icon Data="{x:Static vm:Icons.Send}" Size="16"/></Button>
+            <Button Grid.Column="2" Classes="primary icon" Width="34" Height="34" Command="{Binding SendAskCommand}" IsEnabled="{Binding !!Ask.Length}" AutomationProperties.Name="Ask" ToolTip.Tip="Ask"><c:Icon Data="{x:Static vm:Icons.Send}" Size="16"/></Button>
           </Grid>
         </Border>
         <Button Grid.Column="1" Classes="small" CornerRadius="23" Height="46" Padding="17,0" Command="{Binding AddDeviceCommand}" VerticalContentAlignment="Center" AutomationProperties.Name="Add a device">

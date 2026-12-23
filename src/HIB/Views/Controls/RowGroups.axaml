@@ -108,7 +108,7 @@
             <TextBox Text="{Binding Text}" PlaceholderText="{Binding Example}" AutomationProperties.Name="{Binding Title}">
               <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveCommand}"/></TextBox.KeyBindings>
             </TextBox>
-            <Button Grid.Column="1" Margin="8,0,0,0" Content="{Binding Label}" Command="{Binding SaveCommand}"/>
+            <Button Grid.Column="1" Margin="8,0,0,0" Content="{Binding Label}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}"/>
           </Grid>
         </StackPanel>
       </StackPanel>

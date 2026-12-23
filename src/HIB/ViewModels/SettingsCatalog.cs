@@ -179,7 +179,7 @@ public sealed class SettingsCatalog
         [
             Group("Picture",
                 new ChoiceRow { Id = "sharp", Title = "Sharpness", Words = "resolution size", Options = ["Light", "Good", "Sharp", "Sharper", "Very sharp", "As sharp as the phone"], Get = () => Near(sizes, m.Resolution), Set = i => m.Resolution = sizes[i] },
-                new ChoiceRow { Id = "rate", Title = "How much it may send", Says = () => "More looks better and needs better Wi-Fi", Words = "bitrate mbit data", Options = ["Very little", "Little", "Normal", "Much", "Very much"], Get = () => Near(rates, m.BitrateMbps), Set = i => m.BitrateMbps = rates[i] },
+                new ChoiceRow { Id = "rate", Title = "How much it may send", Says = () => "More looks better and needs better Wi-Fi", Words = "bitrate mbit data", Options = ["Very little", "Normal", "More", "Much", "Very much"], Get = () => Near(rates, m.BitrateMbps), Set = i => m.BitrateMbps = rates[i] },
                 new ChoiceRow { Id = "scale", Title = "Size of things in desktop mode", Words = "dpi scale desktop", Options = ["Smallest", "Small", "Normal", "Big", "Biggest"], Get = () => Near(scales, int.TryParse(m.DesktopDpi, out var d) ? d : 192), Set = i => m.DesktopDpi = scales[i].ToString() }),
             Group("Its window",
                 On("ontop", "Always on top", "", "window front pin", () => m.AlwaysOnTop, v => m.AlwaysOnTop = v),

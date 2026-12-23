@@ -54,6 +54,7 @@ public static class SetupLauncher
 
     static bool Start(string args)
     {
+        if (PlatformShell.Instead is { } instead) { instead(args); return true; }
         try
         {
             Process.Start(new ProcessStartInfo(PlatformShell.ExecutablePath, args) { UseShellExecute = false })?.Dispose();

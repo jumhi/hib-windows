@@ -17,8 +17,12 @@ namespace HIB.ViewModels;
 public static class SpaceActions
 {
     /// <summary>Opens the file picker. Returns local paths (empty when cancelled).</summary>
+    /// <summary>Tests: these files are picked, no window opens.</summary>
+    public static Func<IReadOnlyList<string>>? Picks { get; set; }
+
     public static async Task<IReadOnlyList<string>> PickFilesAsync(AppController app, string title)
     {
+        if (Picks is { } picks) return picks();
         var storage = app.MainWindow?.StorageProvider;
         if (storage is null) return Array.Empty<string>();
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true });

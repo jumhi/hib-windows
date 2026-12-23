@@ -27,7 +27,7 @@
       </Border>
       <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Caption}" FontSize="12" FontWeight="SemiBold"
                  Foreground="{StaticResource HibMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-      <Button Grid.Row="0" Grid.Column="2" Classes="icon small bare" Width="24" Height="24" Command="{Binding DismissCommand}" ToolTip.Tip="Dismiss">
+      <Button Grid.Row="0" Grid.Column="2" Classes="icon small bare" Width="24" Height="24" Command="{Binding DismissCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
         <c:Icon Data="{x:Static vm:Icons.X}" Size="12" StrokeThickness="2.4"/>
       </Button>
 
@@ -52,7 +52,7 @@
             <KeyBinding Gesture="Enter" Command="{Binding SendReplyCommand}"/>
           </TextBox.KeyBindings>
         </TextBox>
-        <Button Grid.Column="1" Classes="primary icon" Width="36" Height="32" Margin="8,0,0,0" ToolTip.Tip="Send" Command="{Binding SendReplyCommand}">
+        <Button Grid.Column="1" Classes="primary icon" Width="36" Height="32" Margin="8,0,0,0" ToolTip.Tip="Send" AutomationProperties.Name="Send" Command="{Binding SendReplyCommand}">
           <c:Icon Data="{x:Static vm:Icons.Send}" Size="15" StrokeThickness="2.2"/>
         </Button>
       </Grid>

@@ -63,6 +63,24 @@ sealed class DeskHarness : IAsyncDisposable
     public RawMac? Link;
     public DeskView Desk => Window.GetVisualDescendants().OfType<DeskView>().First();
 
+    /// <summary>Nothing pressed here may reach this Mac's own adb, scrcpy, browser or Finder.</summary>
+    static void NoRealTools()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hib-tests", "no-tools");
+        Directory.CreateDirectory(dir);
+        foreach (var name in new[] { "adb", "scrcpy" })
+        {
+            var path = Path.Combine(dir, OperatingSystem.IsWindows() ? name + ".exe" : name);
+            if (File.Exists(path)) continue;
+            File.WriteAllText(path, "#!/bin/sh\necho nothing here\nexit 1\n");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        HIB.Features.Adb.AdbLocator.Shared.BundledToolsDirectory = dir;
+        HIB.Features.Adb.AdbLocator.Shared.Refresh();
+        PlatformShell.Instead = p => { lock (Opened) Opened.Add(p); };
+    }
+    public static readonly List<string> Opened = [];
+
     static byte[] Jpeg(params string[] colors)
     {
         var p = DeskSceneTests.Wall(colors);
@@ -75,6 +93,7 @@ sealed class DeskHarness : IAsyncDisposable
     public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false)
     {
         DeskSurfaces.Override = flat ? () => new StillDesk() : OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
+        NoRealTools();
         var root = Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Path.Combine(root, "data"));
         var looks = new Dictionary<string, object>
@@ -90,11 +109,13 @@ sealed class DeskHarness : IAsyncDisposable
         var s = size ?? new Size(1440, 900);
         var window = new MainWindow { Width = s.Width, Height = s.Height };
         if (scale != 1) window.SetRenderScaling(scale);
+        host.Core.AttachClipboard(new FakeClipboard());
         var controller = new AppController(host.Core, null) { WindowOverride = window };
         var g9 = FakeScreen.Make(@"\\.\DISPLAY1", new PixelRect(0, 0, 5120, 1440), 1, true, new PixelRect(0, 0, 5120, 1400));
         controller.Screens.Override = () => new[] { g9 };
         controller.Screens.DetailsOverride = () => new[] { new MonitorDetails(@"\\.\DISPLAY1", "Odyssey G95SC", 1196, 336, false) };
         controller.Point.PublishScreens();
+        controller.Anywhere.OpenPage = p => { lock (Opened) Opened.Add(p); };
         controller.Anywhere.Read = () => """{"BackendState":"Running","Peer":{"a":{"OS":"macOS","HostName":"MacBook Pro","TailscaleIPs":["100.64.0.2"],"Online":true}}}""";
         FeatureHost? f = null;
         if (features)
@@ -118,8 +139,21 @@ sealed class DeskHarness : IAsyncDisposable
         return h;
     }
 
+    bool _others;
+    FakeClipboard Clip => (FakeClipboard)Host.Core.ClipboardBridge!;
+    /// <summary>What H.I.B put on the clipboard so far.</summary>
+    public int Copies => Clip.Sets;
+    /// <summary>The phone went away and comes back.</summary>
+    public async Task AgainAsync()
+    {
+        if (Phone is not null) await Phone.DisposeAsync();
+        await PhoneAsync(_others);
+        await RoamUiTests.PumpUntil(() => Main.IsConnected, 3000);
+    }
+
     async Task PhoneAsync(bool others)
     {
+        _others = others;
         Phone = new FakePhone(Host.Core.BuildQr()) { Name = "Galaxy S26 Ultra" };
         await Phone.ConnectAsync();
         await Phone.SendDeviceAsync(Convert.ToBase64String(Jpeg("#1D7F98", "#0A2240")));
@@ -157,8 +191,16 @@ sealed class DeskHarness : IAsyncDisposable
             ["com.google.android.apps.maps"] = new { name = "Maps", icon = Icon("#1A73E8", "M"), listening = true, systemApp = false },
             ["com.android.chrome"] = new { name = "Chrome", icon = Icon("#FBBC04", "C"), listening = false, systemApp = false },
         });
-        await Phone.SendAsync("notification", new { id = "n1", title = "Your boarding pass", body = "Gate B12, boarding 18:40", app = "Gmail", package = "com.google.android.gm", priority = "alerting", actions = new[] { new { name = "Archive", type = "button" } } });
-        await Phone.SendAsync("notification", new { id = "n2", title = "Ali", body = "Are we still on for 7?", app = "WhatsApp", package = "com.whatsapp", priority = "alerting", actions = new[] { new { name = "Reply", type = "reply" } } });
+        await TellAsync();
+    }
+
+    int _told;
+    /// <summary>The phone's notifications, once more.</summary>
+    public async Task TellAsync()
+    {
+        _told++;
+        await Phone!.SendAsync("notification", new { id = "n1." + _told, title = "Your boarding pass", body = "Gate B12, boarding 18:40", app = "Gmail", package = "com.google.android.gm", priority = "alerting", actions = new[] { new { name = "Archive", type = "button" } } });
+        await Phone!.SendAsync("notification", new { id = "n2." + _told, title = "Ali", body = "Are we still on for 7?", app = "WhatsApp", package = "com.whatsapp", priority = "alerting", actions = new[] { new { name = "Reply", type = "reply" } } });
     }
 
     /// <summary>Lets everything arrive: layout, the camera, the devices.</summary>
@@ -222,6 +264,17 @@ public class DeskUiTests
             h.Go(place);
             h.Shot(name);
         }
+        foreach (var place in Area.All.Select(a => a.Key).Concat(SettingsCatalog.Details.Select(d => d.Key)))
+        {
+            h.Main.Navigate("desk");
+            h.Go(place);
+            h.Shot("page-" + place.Replace(".", "-"));
+        }
+        h.Go("s.general");
+        h.Main.SettingsQuery = "clip";
+        h.Settle(6);
+        Assert.IsType<FoundViewModel>(h.Main.CurrentContent);
+        h.Shot("page-found");
     }
 
     [AvaloniaFact]

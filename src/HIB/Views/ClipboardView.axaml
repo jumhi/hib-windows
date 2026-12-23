@@ -5,8 +5,8 @@
              x:Class="HIB.Views.ClipboardView"
              x:DataType="vm:ClipboardViewModel">
   <!-- Settings › Clipboard -->
-  <ScrollViewer Padding="22,0,22,24">
-    <StackPanel Spacing="14" MaxWidth="760">
+  <ScrollViewer Padding="24,0,22,24">
+    <StackPanel Spacing="14" Margin="0,4,0,0">
       <c:SectionHeader Title="Clipboard" IconData="{x:Static vm:Icons.Clipboard}"/>
 
       <Border Classes="card">
@@ -24,12 +24,12 @@
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.RefreshCw}" Classes="muted" Margin="0,0,10,0"/>
             <TextBlock Grid.Column="1" Text="Share the clipboard with the phone" VerticalAlignment="Center"/>
-            <ToggleSwitch Grid.Column="2" IsChecked="{Binding SyncEnabled}"/>
+            <ToggleSwitch AutomationProperties.Name="Share the clipboard with the phone" Grid.Column="2" IsChecked="{Binding SyncEnabled}"/>
           </Grid>
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.File}" Classes="muted" Margin="0,0,10,0"/>
             <TextBlock Grid.Column="1" Text="Include pictures" VerticalAlignment="Center"/>
-            <ToggleSwitch Grid.Column="2" IsChecked="{Binding ImagesEnabled}"/>
+            <ToggleSwitch AutomationProperties.Name="Include pictures" Grid.Column="2" IsChecked="{Binding ImagesEnabled}"/>
           </Grid>
           <Border Classes="divider"/>
           <Grid ColumnDefinitions="*,Auto">
@@ -38,7 +38,7 @@
                 <KeyBinding Gesture="Enter" Command="{Binding SendCommand}"/>
               </TextBox.KeyBindings>
             </TextBox>
-            <Button Grid.Column="1" Classes="primary" Margin="8,0,0,0" Command="{Binding SendCommand}">
+            <Button Grid.Column="1" Classes="primary" Margin="8,0,0,0" Command="{Binding SendCommand}" IsEnabled="{Binding !!SendText.Length}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <c:Icon Data="{x:Static vm:Icons.Send}" Size="14" StrokeThickness="2.2"/>
                 <TextBlock Text="Send" VerticalAlignment="Center"/>
@@ -50,8 +50,8 @@
       </Border>
 
       <Grid ColumnDefinitions="*,Auto" Margin="8,4,0,0">
-        <TextBlock Text="HISTORY" Classes="label" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Classes="bare" Command="{Binding ClearCommand}" Padding="10,4">
+        <TextBlock Text="History" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Classes="bare" Command="{Binding ClearCommand}" Padding="10,4" IsVisible="{Binding !IsEmpty}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <c:Icon Data="{x:Static vm:Icons.Wind}" Size="14"/>
             <TextBlock Text="Clear history" FontSize="12.5" VerticalAlignment="Center"/>
@@ -70,7 +70,7 @@
                   </Border>
                   <TextBlock Text="{Binding Time}" Classes="faint" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Button Grid.Column="1" Classes="icon small" ToolTip.Tip="Copy again"
+                <Button Grid.Column="1" Classes="icon small" ToolTip.Tip="Copy again" AutomationProperties.Name="Copy again"
                         Command="{Binding $parent[ItemsControl].((vm:ClipboardViewModel)DataContext).CopyCommand}" CommandParameter="{Binding}">
                   <c:Icon Data="{x:Static vm:Icons.Copy}" Size="13"/>
                 </Button>

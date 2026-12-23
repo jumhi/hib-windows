@@ -70,7 +70,7 @@
                            IsVisible="{Binding HasProgress}"/>
               <!-- actions: reply opens a field, like the Mac -->
               <WrapPanel Margin="0,6,0,0" IsVisible="{Binding HasActions}">
-                <Button Classes="primary icon" Width="34" Height="30" Margin="0,0,6,4" ToolTip.Tip="{Binding ReplyAction}"
+                <Button Classes="primary icon" Width="34" Height="30" Margin="0,0,6,4" ToolTip.Tip="{Binding ReplyAction}" AutomationProperties.Name="{Binding ReplyAction}"
                         Command="{Binding StartReplyCommand}" IsVisible="{Binding CanReply}">
                   <c:Icon Data="{x:Static vm:Icons.Reply}" Size="15" StrokeThickness="2.2"/>
                 </Button>
@@ -91,7 +91,7 @@
                     <KeyBinding Gesture="Enter" Command="{Binding SendReplyCommand}"/>
                   </TextBox.KeyBindings>
                 </TextBox>
-                <Button Grid.Column="1" Classes="primary icon" Width="36" Height="32" Margin="8,0,0,0" ToolTip.Tip="Send"
+                <Button Grid.Column="1" Classes="primary icon" Width="36" Height="32" Margin="8,0,0,0" ToolTip.Tip="Send" AutomationProperties.Name="Send"
                         Command="{Binding SendReplyCommand}">
                   <c:Icon Data="{x:Static vm:Icons.Send}" Size="15" StrokeThickness="2.2"/>
                 </Button>
@@ -100,10 +100,10 @@
           </Grid>
           <!-- hover pill: hide / dismiss -->
           <StackPanel Classes="hover" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-6,0">
-            <Button Classes="icon small" Background="#2E1A2045" ToolTip.Tip="Hide" Command="{Binding HideCommand}">
+            <Button Classes="icon small" Background="#2E1A2045" ToolTip.Tip="Hide" AutomationProperties.Name="Hide" Command="{Binding HideCommand}">
               <c:Icon Data="{x:Static vm:Icons.EyeOff}" Size="13"/>
             </Button>
-            <Button Classes="icon small" Background="#2E1A2045" ToolTip.Tip="Dismiss on phone" Command="{Binding DismissCommand}">
+            <Button Classes="icon small" Background="#2E1A2045" ToolTip.Tip="Dismiss on phone" AutomationProperties.Name="Dismiss on phone" Command="{Binding DismissCommand}">
               <c:Icon Data="{x:Static vm:Icons.X}" Size="13" StrokeThickness="2.4"/>
             </Button>
           </StackPanel>
@@ -127,7 +127,7 @@
           <TextBlock Text="{Binding CountText}" Classes="caption"/>
           <TextBlock Text="{Binding Status}" Classes="faint" TextTrimming="CharacterEllipsis" MaxWidth="320"/>
         </StackPanel>
-        <Button Grid.Column="1" Classes="icon" Margin="0,0,8,0" ToolTip.Tip="{Binding StackTip}" Command="{Binding ToggleStacksCommand}">
+        <Button Grid.Column="1" Classes="icon" Margin="0,0,8,0" ToolTip.Tip="{Binding StackTip}" AutomationProperties.Name="{Binding StackTip}" Command="{Binding ToggleStacksCommand}">
           <c:Icon Data="{Binding StackIcon}" Size="15"/>
         </Button>
         <Button Grid.Column="2" ToolTip.Tip="Clear all (also on the phone)" Command="{Binding ClearAllCommand}" Padding="12,6">
@@ -140,7 +140,7 @@
 
       <!-- stacked by app -->
       <ScrollViewer Grid.Row="1" IsVisible="{Binding IsStacked}" Padding="22,0,22,24">
-        <ItemsControl ItemsSource="{Binding Groups}" MaxWidth="760">
+        <ItemsControl ItemsSource="{Binding Groups}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:NotificationGroupViewModel">
               <StackPanel Margin="0,0,0,10">
@@ -160,7 +160,7 @@
 
       <!-- one flat list, newest first -->
       <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFlat}" Padding="22,0,22,24">
-        <ItemsControl ItemsSource="{Binding Items}" MaxWidth="760"/>
+        <ItemsControl ItemsSource="{Binding Items}"/>
       </ScrollViewer>
     </Grid>
   </Panel>

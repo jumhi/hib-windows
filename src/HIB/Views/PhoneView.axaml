@@ -5,8 +5,8 @@
              x:Class="HIB.Views.PhoneView"
              x:DataType="vm:PhoneViewModel">
   <!-- Settings › Mirroring & ADB -->
-  <ScrollViewer Padding="22,0,22,24">
-    <StackPanel Spacing="14" MaxWidth="760">
+  <ScrollViewer Padding="24,0,22,24">
+    <StackPanel Spacing="14" Margin="0,4,0,0">
       <c:SectionHeader Title="Connection details" IconData="{x:Static vm:Icons.Cast}"/>
 
       <!-- tools missing -->
@@ -47,7 +47,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.RefreshCw}" Classes="muted" Margin="0,0,10,0"/>
             <TextBlock Grid.Column="1" Text="Keep it connected" VerticalAlignment="Center" TextWrapping="Wrap"/>
-            <ToggleSwitch Grid.Column="2" IsChecked="{Binding AutoConnect}"/>
+            <ToggleSwitch AutomationProperties.Name="Keep it connected" Grid.Column="2" IsChecked="{Binding AutoConnect}"/>
           </Grid>
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.QrCode}" Classes="muted" Margin="0,0,10,0"/>
@@ -97,7 +97,7 @@
               <TextBlock Text="Play phone audio here" FontWeight="SemiBold"/>
               <TextBlock Text="Music, videos and calls from the phone come out of this PC's speakers." Classes="caption" TextWrapping="Wrap"/>
             </StackPanel>
-            <ToggleSwitch Grid.Column="2" IsChecked="{Binding Audio.IsActive, Mode=OneWay}" Command="{Binding ToggleAudioCommand}"
+            <ToggleSwitch AutomationProperties.Name="Play phone audio here" Grid.Column="2" IsChecked="{Binding Audio.IsActive, Mode=OneWay}" Command="{Binding ToggleAudioCommand}"
                           IsEnabled="{Binding Adb.IsConnected}" VerticalAlignment="Top"/>
           </Grid>
           <CheckBox Content="Keep playing on the phone too" IsChecked="{Binding Audio.KeepPlayingOnPhone}" Margin="26,0,0,0"/>

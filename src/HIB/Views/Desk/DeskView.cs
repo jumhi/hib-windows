@@ -21,6 +21,9 @@ public static class DeskLayout
 {
     public const double Top = 66, Edge = 18;
 
+    /// <summary>How much of a very wide window a device and its page use: as much as its height can fill.</summary>
+    static double Wide(Size win) => Math.Min(win.Width, Math.Max(1900, win.Height * 2.1));
+
     public static Rect Page(Size win, Stand stand, bool settings)
     {
         double h = Math.Min(win.Height - Top - Edge, 1080), y = Top + (win.Height - Top - Edge - h) / 2;
@@ -29,7 +32,7 @@ public static class DeskLayout
             var w = Math.Min(win.Width - 2 * Edge, settings ? 1080 : 840);
             return new((win.Width - w) / 2, y, w, h);
         }
-        double all = Math.Min(win.Width, 1900), page = Math.Clamp(all * 0.52, 470, 800);
+        double all = Wide(win), page = Math.Clamp(all * 0.52, 470, 800);
         return new((win.Width + all) / 2 - Edge - page, y, page, h);
     }
 
@@ -38,7 +41,7 @@ public static class DeskLayout
     {
         if (stand != Stand.Beside) return new(36, Top + 62, Math.Max(60, win.Width - 72), Math.Max(60, win.Height - Top - 62 - foot));
         var page = Page(win, stand, false);
-        var left = (win.Width - Math.Min(win.Width, 1900)) / 2 + 26;
+        var left = (win.Width - Wide(win)) / 2 + 26;
         return new(left, Top + 40, Math.Max(60, page.X - left - 26), Math.Max(60, win.Height - Top - 40 - 60));
     }
 }

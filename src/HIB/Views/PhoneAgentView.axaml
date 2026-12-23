@@ -5,11 +5,11 @@
              xmlns:pa="using:HIB.Features.PhoneAgent"
              x:Class="HIB.Views.PhoneAgentView"
              x:DataType="vm:PhoneAgentViewModel">
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="22,0,22,16" MaxWidth="800">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24,4,22,16">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel>
         <c:SectionHeader Title="Assistant" IconData="{x:Static vm:Icons.Bot}"/>
-        <TextBlock Text="Tell it what to do. It uses your phone, this PC and your other computers, step by step." Classes="caption" Margin="8,6,0,0"/>
+        <TextBlock Text="Tell it what to do. It uses your phone, this PC and your other computers, step by step." Classes="caption" VerticalAlignment="Center"/>
       </StackPanel>
       <Button Grid.Column="1" Content="Change its key" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
     </Grid>

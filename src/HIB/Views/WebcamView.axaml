@@ -4,10 +4,10 @@
              xmlns:c="using:HIB.Views.Controls"
              x:Class="HIB.Views.WebcamView"
              x:DataType="vm:WebcamViewModel">
-  <ScrollViewer Padding="22,0,22,24">
-    <StackPanel Spacing="14" MaxWidth="760">
+  <ScrollViewer Padding="24,0,22,24">
+    <StackPanel Spacing="14" Margin="0,4,0,0">
       <c:SectionHeader Title="Webcam" IconData="{x:Static vm:Icons.Webcam}"/>
-      <TextBlock Text="Use the phone's camera on this PC: as a real USB webcam, or wirelessly in a window you can share in calls." Classes="caption" Margin="8,-6,8,0" TextWrapping="Wrap"/>
+      <TextBlock Text="Use the phone's camera on this PC: as a real USB webcam, or wirelessly in a window you can share in calls." Classes="caption"  TextWrapping="Wrap"/>
 
       <!-- USB webcam -->
       <Border Classes="hero">

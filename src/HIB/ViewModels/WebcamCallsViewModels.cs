@@ -131,6 +131,7 @@ public partial class CallsViewModel : ViewModelBase
         Audio.PropertyChanged += (_, _) => Ui.Post(Refresh);
         Adb.PropertyChanged += (_, _) => Ui.Post(Refresh);
         app.Core.Link.ConnectionChanged += (_, _) => Ui.Post(Refresh);
+        app.Core.Hub.CallChanged += _ => Ui.Post(Refresh);
         HearThisCall = Audio.AutoHearCalls;
         Refresh();
     }
@@ -143,7 +144,9 @@ public partial class CallsViewModel : ViewModelBase
     [ObservableProperty] public partial string ContactQuery { get; set; } = "";
     [ObservableProperty] public partial bool HearThisCall { get; set; }
     [ObservableProperty] public partial bool CanCall { get; set; }
-    [ObservableProperty] public partial bool CanControl { get; set; }
+    [ObservableProperty] public partial bool HasCall { get; set; }
+    [ObservableProperty] public partial bool IsRinging { get; set; }
+    [ObservableProperty] public partial string CallText { get; set; } = "";
     [ObservableProperty] public partial string AudioStatus { get; set; } = "";
     [ObservableProperty] public partial string AudioButton { get; set; } = "Play call audio now";
     [ObservableProperty] public partial bool HasContacts { get; set; }
@@ -160,7 +163,12 @@ public partial class CallsViewModel : ViewModelBase
     void Refresh()
     {
         CanCall = DialNumber.Sanitize(Number) is not null && !Calls.IsDialing && Adb.CurrentSerial is not null;
-        CanControl = _app.Core.Link.IsConnected || Adb.CurrentSerial is not null;
+        // What the phone says, or what its screen connection saw last.
+        var call = _app.Core.Link.IsConnected ? _app.Core.Hub.CurrentCall : null;
+        IsRinging = call is not null ? call.State == "ringing" && call.Direction == "incoming" : Calls.PhoneCallState == PhoneCallState.Ringing;
+        HasCall = call is not null || Calls.PhoneCallState is PhoneCallState.Ringing or PhoneCallState.OffHook;
+        CallText = !HasCall ? "No call right now. When one comes, you can answer it here." : IsRinging
+            ? $"{call?.DisplayName ?? "Someone"} is calling. \"Answer here\" also plays the call on this PC." : call is null ? "You're in a call" : $"With {call.DisplayName}";
         HasContacts = Calls.Contacts.Count > 0;
         AudioButton = Audio.IsActive || Audio.IsStarting ? "Stop call audio" : "Play call audio now";
         AudioStatus = Audio.IsActive ? $"Playing call audio ({Audio.ActiveSource ?? "voice-call"})"

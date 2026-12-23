@@ -4,7 +4,7 @@
              xmlns:c="using:HIB.Views.Controls"
              x:Class="HIB.Views.SearchPhoneView"
              x:DataType="vm:SearchPhoneViewModel">
-  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="22,0,22,0" MaxWidth="800">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="24,4,22,0">
     <c:SectionHeader Title="Search phone" IconData="{x:Static vm:Icons.Search}"/>
     <Border Grid.Row="1" Classes="hero" Margin="0,14,0,0" Padding="16">
       <StackPanel Spacing="10">
@@ -14,7 +14,7 @@
               <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
             </TextBox.KeyBindings>
           </TextBox>
-          <Button Grid.Column="1" Classes="primary" Content="Search" Margin="10,0,0,0" MinHeight="40" Command="{Binding SearchCommand}"/>
+          <Button Grid.Column="1" Classes="primary" Content="Search" Margin="10,0,0,0" MinHeight="40" Command="{Binding SearchCommand}" IsEnabled="{Binding !!Query.Length}"/>
         </Grid>
         <StackPanel Orientation="Horizontal" Spacing="16">
           <CheckBox Content="Photos" IsChecked="{Binding Photos}"/>

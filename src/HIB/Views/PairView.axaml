@@ -55,7 +55,7 @@
           <TextBlock TextWrapping="Wrap" Classes="muted" Text="Both have to be on the same Wi-Fi the first time. Your phone may also ask whether H.I.B can use the camera."/>
           <WrapPanel>
             <Button Content="Ask the phone to connect" Margin="0,0,8,8" Command="{Binding WakeCommand}"/>
-            <Button Content="Make the code again" Margin="0,0,8,8" Command="{Binding RefreshCommand}"/>
+            <Button Content="Make the code again" Margin="0,0,8,8" Command="{Binding AgainCommand}"/>
             <Button Content="Let it through the Windows firewall" Margin="0,0,8,8" Command="{Binding AddFirewallRuleCommand}" IsVisible="{Binding FirewallSupported}"/>
             <Button Content="Copy the code as text" Margin="0,0,8,8" Command="{Binding CopyCodeCommand}"/>
             <Button Content="Show the code as text" Margin="0,0,8,8" Command="{Binding ToggleQrTextCommand}"/>

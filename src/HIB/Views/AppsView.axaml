@@ -101,7 +101,7 @@
               <KeyBinding Gesture="Escape" Command="{Binding ClearSearchCommand}"/>
             </TextBox.KeyBindings>
           </TextBox>
-          <Button Grid.Column="2" Classes="icon small bare" ToolTip.Tip="Clear" Command="{Binding ClearSearchCommand}" IsVisible="{Binding HasSearch}">
+          <Button Grid.Column="2" Classes="icon small bare" ToolTip.Tip="Clear" AutomationProperties.Name="Clear" Command="{Binding ClearSearchCommand}" IsVisible="{Binding HasSearch}">
             <c:Icon Data="{x:Static vm:Icons.CircleX}" Size="14" Classes="muted"/>
           </Button>
         </Grid>

@@ -10,8 +10,12 @@ namespace HIB.Core.Platform;
 /// <summary>Opening files/folders/URLs in the OS shell.</summary>
 public static class PlatformShell
 {
+    /// <summary>Tests: what would be opened comes here, and nothing opens.</summary>
+    public static Action<string>? Instead { get; set; }
+
     public static void Open(string pathOrUrl)
     {
+        if (Instead is { } instead) { instead(pathOrUrl); return; }
         try
         {
             if (OperatingSystem.IsWindows())
@@ -26,6 +30,7 @@ public static class PlatformShell
 
     public static void RevealInFolder(string path)
     {
+        if (Instead is { } instead) { instead(path); return; }
         try
         {
             if (OperatingSystem.IsWindows())

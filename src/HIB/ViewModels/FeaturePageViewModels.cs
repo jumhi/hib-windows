@@ -245,15 +245,15 @@ public partial class FindMyViewModel : ViewModelBase
     {
         RouteText = FindMy.NearbyRoute switch
         {
-            FindMyRoute.Nearby => "Phone is nearby (connected to H.I.B)",
+            FindMyRoute.Nearby => "Your phone is nearby",
             FindMyRoute.Adb => "Your phone can be reached",
-            FindMyRoute.Internet => "Phone is away — commands go over the internet relay",
+            FindMyRoute.Internet => "Your phone is away. This reaches it over the internet",
             _ => "Phone can't be reached right now",
         };
         var relay = FindMy.Relay;
         RelayText = relay.IsAvailable
-            ? $"Internet relay ready{(relay.IsSubscribed ? " · listening" : "")} · {relay.Settings.NormalizedServer}"
-            : "Internet relay not set up yet — connect the phone to H.I.B once.";
+            ? "Ready"
+            : "Ready once your phone has been connected";
         if (relay.LastError is { Length: > 0 } err) RelayText += $"\nLast error: {err}";
         RingLabel = Ring.IsRinging ? "Stop ringing" : "Ring";
         if (FindMy.LastLocation is { } loc)

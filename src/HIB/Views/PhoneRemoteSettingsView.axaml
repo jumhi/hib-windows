@@ -5,8 +5,8 @@
              x:Class="HIB.Views.PhoneRemoteSettingsView"
              x:DataType="vm:PhoneRemoteSettingsViewModel">
   <!-- Settings › Phone remote (the Mac's PhoneRemoteSettingsView; SPACE.md §15.4) -->
-  <ScrollViewer Padding="22,0,22,24">
-    <StackPanel Spacing="14" MaxWidth="760">
+  <ScrollViewer Padding="24,0,22,24">
+    <StackPanel Spacing="14" Margin="0,4,0,0">
       <c:SectionHeader Title="Phone remote" IconData="{x:Static vm:Icons.MousePointerClick}"/>
 
       <Border Classes="card">
@@ -26,7 +26,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.MousePointerClick}" Classes="muted" Margin="0,0,10,0"/>
             <TextBlock Grid.Column="1" Text="Allow viewing and control" VerticalAlignment="Center"/>
-            <ToggleSwitch Grid.Column="2" IsChecked="{Binding Allowed}"/>
+            <ToggleSwitch AutomationProperties.Name="Allow viewing and control" Grid.Column="2" IsChecked="{Binding Allowed}"/>
           </Grid>
 
           <Grid ColumnDefinitions="Auto,*,Auto">
@@ -51,7 +51,7 @@
               <TextBlock Text="{Binding StayAwakeCaption}" Classes="faint" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding WifiCaption}" Classes="faint" TextWrapping="Wrap"/>
             </StackPanel>
-            <ToggleSwitch Grid.Column="2" IsChecked="{Binding StayReachable}" VerticalAlignment="Top"/>
+            <ToggleSwitch AutomationProperties.Name="Stay reachable when locked" Grid.Column="2" IsChecked="{Binding StayReachable}" VerticalAlignment="Top"/>
           </Grid>
 
           <Border Classes="divider"/>

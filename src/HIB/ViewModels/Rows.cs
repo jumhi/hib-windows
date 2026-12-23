@@ -110,8 +110,11 @@ public sealed partial class TextRow : Row
     public string Label { get; init; } = "Save";
     public string Example { get; init; } = "";
     [ObservableProperty] public partial string Text { get; set; } = "";
+    /// <summary>There is something new to take.</summary>
+    public bool CanSave => Text.Trim() is { Length: > 0 } t && t != Get();
+    partial void OnTextChanged(string value) => OnPropertyChanged(nameof(CanSave));
     public TextRow Filled() { Text = Get(); return this; }
-    [RelayCommand] void Save() { if (Text.Trim().Length > 0) Set(Text.Trim()); Refresh(); }
+    [RelayCommand] void Save() { if (CanSave) Set(Text.Trim()); Refresh(); }
 }
 
 /// <summary>Round dots of colour, for a phone's back.</summary>
