@@ -282,7 +282,10 @@ public sealed partial class GuardSetupViewModel : ViewModelBase, IDisposable
     // ---------------- the normal H.I.B ----------------
 
     readonly SemaphoreSlim _writing = new(1, 1);
-    async Task TellHib(JsonObject m)
+    /// <summary>In order, but never held up for long by an H.I.B that doesn't listen.</summary>
+    Task TellHib(JsonObject m) => Task.WhenAny(SayAsync(m), Task.Delay(2000));
+
+    async Task SayAsync(JsonObject m)
     {
         await _writing.WaitAsync();
         try { await GuardTalk.SayAsync(_hib, m, _cts.Token); }

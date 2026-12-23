@@ -34,11 +34,11 @@ public class GuardUiTests
         await GuardTalk.SayAsync(mine, new() { ["t"] = "hello", ["computer"] = "Desk-PC" });
         await GuardTalk.SayAsync(mine, new() { ["t"] = "links", ["links"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["id"] = SpaceIds.Phone, ["name"] = "My phone" }, new System.Text.Json.Nodes.JsonObject { ["id"] = "Laptop", ["name"] = "Laptop" }) });
         await PumpUntil(() => vm.IsList && vm.Devices.Count == 2);
-        Shot(window, "guard-devices");
-        var text = string.Join("\n", window.GetVisualDescendantsText());
-        Assert.Contains("Lock screen and admin windows", text);
-        Assert.Contains("Allow", text);
+        // The rows are laid out a moment after the list is there.
+        await PumpUntil(() => { var t = string.Join("\n", window.GetVisualDescendantsText()); return t.Contains("Lock screen and admin windows") && t.Contains("Allow"); });
+        Assert.Contains("Allow", string.Join("\n", window.GetVisualDescendantsText()));
 
+        Shot(window, "guard-devices");
         _ = vm.Devices.First(d => d.Name == "My phone").AllowCommand.ExecuteAsync(null);
         var offer = await HearAsync(mine, "offer");
         Assert.NotNull(offer["commit"]);

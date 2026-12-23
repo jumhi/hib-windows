@@ -41,7 +41,7 @@ if (Get-NetFirewallRule -DisplayName 'H.I.B Guard' -ErrorAction SilentlyContinue
 if (Get-Process 'HIB-Guard' -ErrorAction SilentlyContinue) { $wrong += 'it still runs' }
 
 # The same again the way a person does it: H.I.B's own window sets it up, and the uninstaller has the guard's own copy take itself away.
-$pipe = [System.IO.Pipes.NamedPipeServerStream]::new('HIB-GuardSetup-CI', 'InOut', 1, 'Byte', 'Asynchronous')
+$pipe = [System.IO.Pipes.NamedPipeServerStream]::new('HIB-GuardSetup-CI', 'InOut', 1, 'Byte', 'Asynchronous', 4096, 4096)
 $window = Start-Process (Resolve-Path $Exe) -ArgumentList '--guard-setup', 'HIB-GuardSetup-CI' -PassThru
 for ($i = 0; $i -lt 60 -and -not (Get-Service HIBGuard -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running'); $i++) { Start-Sleep 1 }
 Start-Sleep 8
