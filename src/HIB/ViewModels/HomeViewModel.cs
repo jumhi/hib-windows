@@ -377,7 +377,7 @@ public partial class HomeViewModel : ViewModelBase
     [RelayCommand]
     async Task Mirror()
     {
-        if (_app.Features is not { } f) { Problem("Mirroring isn't available in this build."); return; }
+        if (_app.Features is not { } f) { Problem("The phone's screen can't be shown in this version."); return; }
         await f.Launcher.MirrorAsync();
     }
 
@@ -393,5 +393,5 @@ public partial class HomeViewModel : ViewModelBase
     [RelayCommand] void OpenApps() => _app.Navigate?.Invoke("apps");
     [RelayCommand] void OpenMirrorSettings() => _app.Navigate?.Invoke("phone");
 
-    void Problem(string text) => _app.Toasts.Show(new ToastViewModel { Caption = "Mirroring", Title = text, Icon = ImageUtil.AppIcon(), Seconds = 6 });
+    void Problem(string text) => _app.Toasts.Show(new ToastViewModel { Caption = "Phone screen", Title = text, Icon = ImageUtil.AppIcon(), Seconds = 6 });
 }

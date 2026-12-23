@@ -166,8 +166,8 @@ public class AdbSetupUiTests
         Assert.Equal("connect 192.168.1.33:42789", fake.Commands[^1]);
         Assert.True(features.Adb.IsConnected);
         Assert.True(vm.PairItem.IsDone);
-        Assert.Equal("Mirroring is ready", vm.Title);
-        Assert.Equal("Mirror", vm.ReadyButtonText);
+        Assert.Equal("Its screen is connected", vm.Title);
+        Assert.Equal("Open its screen", vm.ReadyButtonText);
         await Pump();
         Shot(window, "windows-adb-setup-ready");
         Assert.DoesNotContain(fake.Commands, c => c.StartsWith("mdns"));

@@ -142,6 +142,21 @@ public class DeskLogicTests
         foreach (var d in SettingsCatalog.Details) { h.Main.Navigate(d.Key); Assert.Equal(d.Key, h.Main.Place); }
     }
 
+    [AvaloniaFact]
+    public async Task The_key_buttons_wait_until_there_is_a_key()
+    {
+        await using var h = await DeskHarness.StartAsync();
+        h.Go("agent.key");
+        var a = (PhoneAgentViewModel)h.Main.CurrentContent!;
+        Assert.Equal((false, false, false), (a.CanSaveKey, a.CanTestKey, a.CanRemoveKey));
+        a.ApiKey = "made-up";
+        Assert.Equal((true, true, false), (a.CanSaveKey, a.CanTestKey, a.CanRemoveKey));
+        a.SaveKeyCommand.Execute(null); // into this test's own folder
+        Assert.Equal((false, true, true), (a.CanSaveKey, a.CanTestKey, a.CanRemoveKey));
+        a.RemoveKeyCommand.Execute(null);
+        Assert.Equal((false, false, false), (a.CanSaveKey, a.CanTestKey, a.CanRemoveKey));
+    }
+
     // ---------------- when it draws ----------------
 
     [AvaloniaFact]

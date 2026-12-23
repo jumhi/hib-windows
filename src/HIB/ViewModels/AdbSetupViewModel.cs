@@ -36,7 +36,7 @@ public sealed partial class AdbSetupStepItem : ObservableObject
 }
 
 /// <summary>
-/// "Set up mirroring" (docs/SPACE.md §8.3), driven by the phone's <c>adbSetupState</c> through
+/// "Connect your phone's screen" (docs/SPACE.md §8.3), driven by the phone's <c>adbSetupState</c> through
 /// <see cref="AdbSetupSession"/>: Developer options → Wireless debugging → pair (QR or 6-digit code) → ready.
 /// </summary>
 public sealed partial class AdbSetupViewModel : ViewModelBase, IDisposable
@@ -107,7 +107,7 @@ public sealed partial class AdbSetupViewModel : ViewModelBase, IDisposable
     {
         MirrorKind.Desktop => "Open desktop",
         MirrorKind.App => "Open " + (Then.WindowTitle ?? "the app"),
-        _ => "Mirror",
+        _ => "Open its screen",
     };
 
     partial void OnStepChanged(AdbSetupStep oldValue, AdbSetupStep newValue)
@@ -146,15 +146,15 @@ public sealed partial class AdbSetupViewModel : ViewModelBase, IDisposable
         var phone = PhoneName;
         (Title, Subtitle) = Step switch
         {
-            AdbSetupStep.Phone => ("Connect your phone first", $"Open H.I.B on {phone}. Mirroring is set up through it."),
+            AdbSetupStep.Phone => ("Connect your phone first", $"Open H.I.B on {phone}. Its screen is connected through it."),
             AdbSetupStep.Checking => ("Checking your phone…", "One moment."),
             AdbSetupStep.DeveloperOptions => ("Turn on Developer options", "On your phone, open About phone › Software information and tap Build number 7 times."),
             AdbSetupStep.WirelessDebugging => ("Turn on Wireless debugging", "In Developer options, switch on Wireless debugging."),
             AdbSetupStep.Pair when IsCodeMode => ("Pair with a code", "On your phone: Wireless debugging → Pair device with pairing code. Type the 6 digits here."),
             AdbSetupStep.Pair => ("Pair this PC", "On your phone: Wireless debugging → Pair device with QR code"),
             AdbSetupStep.Connecting => ("Connecting…", $"Talking to {phone} over Wireless debugging."),
-            AdbSetupStep.Ready => ("Mirroring is ready", $"This PC is paired with {phone}. You won't need to do this again."),
-            _ => ("Set up mirroring", ""),
+            AdbSetupStep.Ready => ("Its screen is connected", $"This PC is paired with {phone}. You won't need to do this again."),
+            _ => ("Connect your phone's screen", ""),
         };
         Status = s.Status;
 

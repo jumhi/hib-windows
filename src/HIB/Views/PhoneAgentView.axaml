@@ -27,9 +27,9 @@
         </Grid>
         <Grid ColumnDefinitions="*,Auto,Auto,Auto">
           <TextBox Text="{Binding ApiKey}" PasswordChar="•" PlaceholderText="Paste your key"/>
-          <Button Grid.Column="1" Classes="primary" Content="Save" Margin="8,0,0,0" Command="{Binding SaveKeyCommand}"/>
-          <Button Grid.Column="2" Content="Test" Margin="8,0,0,0" Command="{Binding TestKeyCommand}"/>
-          <Button Grid.Column="3" Content="Remove" Margin="8,0,0,0" Command="{Binding RemoveKeyCommand}"/>
+          <Button Grid.Column="1" Classes="primary" Content="Save" Margin="8,0,0,0" Command="{Binding SaveKeyCommand}" IsEnabled="{Binding CanSaveKey}"/>
+          <Button Grid.Column="2" Content="Test" Margin="8,0,0,0" Command="{Binding TestKeyCommand}" IsEnabled="{Binding CanTestKey}"/>
+          <Button Grid.Column="3" Content="Remove" Margin="8,0,0,0" Command="{Binding RemoveKeyCommand}" IsEnabled="{Binding CanRemoveKey}"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="{Binding KeyStatus}" IsVisible="{Binding KeyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>

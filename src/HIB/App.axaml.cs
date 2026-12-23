@@ -129,7 +129,7 @@ public partial class App : Application
         var picture = new NativeMenuItem(CameraActions.TakeText);
         picture.Click += async (_, _) => await CameraActions.ToggleAsync(controller);
         var sendItems = new System.Collections.Generic.List<NativeMenuItem>();
-        var mirror = new NativeMenuItem("Mirror phone");
+        var mirror = new NativeMenuItem("Open the phone's screen");
         mirror.Click += async (_, _) =>
         {
             // The launcher connects ADB if needed and shows progress / the real reason it failed.

@@ -107,7 +107,7 @@ public partial class AppsViewModel : ViewModelBase
     async Task Launch(PhoneAppItem? item)
     {
         if (item is null) return;
-        if (_app.Features is not { } f) { Status = "Opening apps needs the mirroring tools."; return; }
+        if (_app.Features is not { } f) { Status = "A part of H.I.B is missing. Install it again to open apps here."; return; }
         Touch(item.Package, launched: true);
         item.IsLaunching = true;
         Status = f.Adb.IsConnected ? "" : "Connecting the phone's screen…";

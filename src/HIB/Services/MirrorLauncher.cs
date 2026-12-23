@@ -52,7 +52,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
         MirrorKind.Desktop => "desktop mode",
         MirrorKind.App => r.WindowTitle ?? "the app",
         MirrorKind.Camera => "the camera",
-        _ => "mirroring",
+        _ => "the phone's screen",
     };
 
     static string Capitalized(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
@@ -210,7 +210,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
     void OnSlow(MirrorSlow e)
     {
         var last = string.IsNullOrWhiteSpace(e.LastLine) ? "Nothing has come from the phone yet." : "Last message: " + e.LastLine;
-        var vm = NewCard("Mirroring is taking long", $"The window hasn't opened yet. {last}", seconds: 25);
+        var vm = NewCard("This is taking long", $"The window hasn't opened yet. {last}", seconds: 25);
         var session = e.Session;
         vm.Buttons.Add(new ToastButton("Stop", () => { _f.Mirror.Stop(session); vm.Close(); }, "danger"));
         vm.Buttons.Add(new ToastButton("Keep waiting", vm.Close));
@@ -254,7 +254,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
         LastProblem = reason;
         HibFeatures.Log?.Invoke($"[mirror] {title}: {reason}");
         var vm = NewCard(title, reason, seconds: 20);
-        if (setupButton) vm.Buttons.Add(new ToastButton("Set up mirroring", () => { _f.Setup.Show(reason); vm.Close(); }, "primary"));
+        if (setupButton) vm.Buttons.Add(new ToastButton("Connect its screen", () => { _f.Setup.Show(reason); vm.Close(); }, "primary"));
         if (HibLog.Current is { } log)
             vm.Buttons.Add(new ToastButton("Show log", () => { PlatformShell.RevealInFolder(log.FilePath); vm.Close(); }));
         Show(vm);
@@ -263,7 +263,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
     ToastViewModel NewCard(string title, string body, int seconds) => new()
     {
         Key = ToastKey,
-        Caption = "Mirroring",
+        Caption = "Phone screen",
         Title = title,
         Body = body,
         Icon = ImageUtil.AppIcon(),

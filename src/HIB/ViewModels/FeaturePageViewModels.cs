@@ -182,9 +182,9 @@ public partial class PhoneViewModel : ViewModelBase
     [RelayCommand]
     async Task MirrorScreen()
     {
-        Status = "Starting mirroring…";
+        Status = "Opening its screen…";
         var s = await _f.Launcher.MirrorAsync();
-        Status = s is null ? Problem("Couldn't start mirroring.") : "Mirroring in a separate window.";
+        Status = s is null ? Problem("Couldn't open its screen.") : "Its screen is open in its own window.";
     }
 
     [RelayCommand]
@@ -332,6 +332,12 @@ public partial class PhoneAgentViewModel : ViewModelBase
     [ObservableProperty] public partial string CustomModel { get; set; } = "";
     [ObservableProperty] public partial string ApiKey { get; set; } = "";
     [ObservableProperty] public partial string KeyStatus { get; set; } = "";
+    /// <summary>A key is typed; one can be tried (typed or saved); one is saved.</summary>
+    public bool CanSaveKey => ApiKey.Trim().Length > 0;
+    public bool CanTestKey => CanSaveKey || CanRemoveKey;
+    public bool CanRemoveKey => Agent.Keys.HasKey(Agent.Settings.Provider);
+    partial void OnApiKeyChanged(string value) => KeyButtons();
+    void KeyButtons() { OnPropertyChanged(nameof(CanSaveKey)); OnPropertyChanged(nameof(CanTestKey)); OnPropertyChanged(nameof(CanRemoveKey)); }
     [ObservableProperty] public partial string Answer { get; set; } = "";
     [ObservableProperty] public partial bool ShowSettings { get; set; }
 
@@ -374,6 +380,7 @@ public partial class PhoneAgentViewModel : ViewModelBase
 
     void UpdateKeyText()
     {
+        KeyButtons();
         var provider = Agent.Settings.Provider;
         KeyStatus = Agent.Keys.HasKey(provider)
             ? $"{provider.KeyName()} saved on this PC (encrypted for your Windows account)."

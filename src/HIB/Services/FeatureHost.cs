@@ -237,7 +237,7 @@ public sealed class FeatureHost : IDisposable
                 Icon = ImageUtil.AppIcon(),
                 Seconds = 12,
             };
-            vm.Buttons.Add(new ToastButton("Set up mirroring", () => { Setup.Show(); vm.Close(); }, "primary"));
+            vm.Buttons.Add(new ToastButton("Connect its screen", () => { Setup.Show(); vm.Close(); }, "primary"));
             app.Toasts.Show(vm);
         });
         // Mirror/Desktop/app launcher: progress, real reasons, and the setup card when ADB isn't ready.
