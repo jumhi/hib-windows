@@ -120,6 +120,11 @@ public sealed class HibCore : IDisposable
         var host = new HIB.Core.Assistant.AssistantHost(Options.Assistant, () => Deck.Control, () => Settings.AssistantAllowed);
         host.Log += AddLog;
         Assistant = new HIB.Core.Assistant.AssistantComputers(space, host, Options.Assistant);
+        if (host.Files is { } files) files.Copy = async path =>
+        {
+            try { return ClipboardBridge is { } clipboard && await clipboard.SetFilesAsync([path]).ConfigureAwait(false); }
+            catch { return false; } // another program holds the clipboard
+        };
         Roam.HandsUsed += host.NoteHands;
         Deck.InputUsed += host.NoteHands;
         Link.ConnectionChanged += (_, connected) =>

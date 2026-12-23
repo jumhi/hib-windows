@@ -40,6 +40,42 @@ public partial class AssistantTests
     }
 
     [Fact]
+    public async Task A_file_is_put_on_the_clipboard_where_the_chat_is_and_goes_there_first()
+    {
+        var c = new Computers { Answer = (id, op) => op == "files" ? id.Length == 0 ? List(("aa", "Plan.pdf")) : List(("zz", "Other plan.pdf"), ("bb", "Plan (2).pdf")) : null };
+        var r = Make(null, c,
+            [Call("find_files", new { place = "selected" })],
+            [Call("copy_file", new { file = "c1", device = "" }), Call("copy_file", new { file = "c1", device = "mac" }), Call("copy_file", new { file = "c1", device = "phone" }), Call("copy_file", new { file = "c9", device = "" }), Call("copy_file", new { file = "c1", device = "fridge" })],
+            [Call("done", new { summary = "" })]);
+        await r.RunAsync("send this file to Ali");
+        Assert.Equal(["pc files", "pc copyFile", "pc give", "mac-1 files", "mac-1 copyFile"], c.Ops);
+        Assert.Equal(["aa", "bb"], c.Asked.Where(a => a.Op == "copyFile").Select(a => a.Fields["file"]!.GetValue<string>())); // the one that just arrived
+        var said = r.Model.Replies.Select(x => x.Text).ToList();
+        Assert.Equal("Plan.pdf is on the clipboard of this PC. Click the chat's text field there and press ctrl+v.", said[1]);
+        Assert.EndsWith("press cmd+v.", said[2]);
+        Assert.Contains("can't be pasted on the phone", said[3]);
+        Assert.StartsWith("Unknown file", said[4]);
+        Assert.StartsWith("There is no such device", said[5]);
+        Assert.Empty(r.Confirmations);
+    }
+
+    [Fact]
+    public async Task A_copied_file_pasted_into_a_chat_waits_for_the_yes_and_isnt_pasted_into_a_page()
+    {
+        foreach (var (app, title, pasted) in new[] { ("WhatsApp", "Ali", true), ("Google Chrome", "Free PDF tools", false) })
+        {
+            var c = Chat(app, title);
+            var look = c.Answer!;
+            c.Answer = (id, op) => op == "files" ? List(("aa", "Plan.pdf")) : look(id, op);
+            var r = Make(null, c, [Call("use_device", new { device = "mac" }), Call("find_files", new { device = "mac", query = "plan" })],
+                [Call("copy_file", new { file = "c1" }), Call("press_keys", new { keys = "cmd+v" }), Call("press_keys", new { keys = "enter" })], [Call("done", new { summary = "" })]);
+            await r.RunAsync("send the plan to Ali");
+            Assert.Equal(pasted, r.Model.Replies[3].Text == "Done.");
+            if (pasted) Assert.Contains("would send", r.Model.Replies[4].Text);
+        }
+    }
+
+    [Fact]
     public async Task A_file_that_cant_go_says_why()
     {
         var c = new Computers

@@ -49,6 +49,7 @@ public sealed partial class PhoneAgentController
                     return toPhone ? new ToolResult("That file is already on the phone.", IsError: true) : await SendFromPhoneAsync(onPhone, to!, ct);
                 return UnknownFile(Str("file"));
             }
+            case "copy_file": return await CopyAsync(Str("file"), Str("device"), ct);
             case "open_file":
             {
                 if (!_computerFiles.TryGetValue(Str("file"), out var f))
@@ -126,6 +127,37 @@ public sealed partial class PhoneAgentController
         if (Json.Bool(r["ok"]) != true) return new ToolResult($"It didn't arrive on {where}: {Why(r, from)}", IsError: true);
         Append(PhoneAgentStepKind.Info, $"{name} arrived on {where}.");
         return new ToolResult($"{name} arrived on {where}.");
+    }
+
+    /// <summary>
+    /// A file onto a computer's clipboard, to paste it into a chat or a mail there. One that lies elsewhere goes there first.
+    /// </summary>
+    private async Task<ToolResult> CopyAsync(string file, string device, CancellationToken ct)
+    {
+        var all = AllComputers();
+        var far = _computerFiles.TryGetValue(file, out var f);
+        if (!far && !_phoneFiles.ContainsKey(file)) return UnknownFile(file);
+        var (phone, to) = device.Length > 0 ? AgentWords.Find(device, PhoneName, all) : (false, far ? f.On : all.FirstOrDefault(c => c.IsThis));
+        if (phone) return new ToolResult("A file can't be pasted on the phone from here. send_file puts it in the phone's Downloads; attach it from there in the app.", IsError: true);
+        if (to is null) return NoSuchDevice();
+        if (!far || f.On.Id != to.Id)
+        {
+            var name = far ? f.Name : _phoneFiles[file].Name;
+            var sent = far ? await SendFromComputerAsync(f, false, to, ct) : await SendFromPhoneAsync(_phoneFiles[file], to, ct);
+            if (sent.IsError) return sent;
+            // It's known there by an id of its own.
+            string stem = Path.GetFileNameWithoutExtension(name), end = Path.GetExtension(name);
+            var there = await AskAsync(to, "files", new JsonObject { ["place"] = "anywhere", ["kind"] = "any", ["query"] = stem, ["minutes"] = 15 }, ct);
+            var got = (there["files"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(g => Json.Str(g["name"]) is { } n
+                && (n.Equals(name, StringComparison.OrdinalIgnoreCase) || n.StartsWith(stem + " (", StringComparison.OrdinalIgnoreCase) && n.EndsWith(end, StringComparison.OrdinalIgnoreCase)));
+            if (got is null || Json.Str(got["id"]) is not { Length: > 0 } id) return new ToolResult($"{sent.Text} But it couldn't be found there to copy it. Look for it with find_files.", IsError: true);
+            f = (to, id, name);
+        }
+        AppendAction($"Copy {f.Name} on {to.Called}");
+        var r = await AskAsync(to, "copyFile", new JsonObject { ["file"] = f.Id }, ct);
+        if (Json.Bool(r["ok"]) != true) return new ToolResult(Why(r, to), IsError: true);
+        _copied.Add(to.Id);
+        return new ToolResult($"{f.Name} is on the clipboard of {to.Called}. Click the chat's text field there and press {(to.IsWindows ? "ctrl+v" : "cmd+v")}.");
     }
 
     private async Task<ToolResult> SendFromPhoneAsync(AgentFile f, AgentComputer to, CancellationToken ct)

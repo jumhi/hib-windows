@@ -137,7 +137,7 @@ public sealed class AssistantHost : IDisposable
                 End(owner, run);
                 result = Ok();
             }
-            else if (op is "files" or "give" or "openFile") result = await FilesAsync(op, d, ct).ConfigureAwait(false);
+            else if (op is "files" or "give" or "openFile" or "copyFile") result = await FilesAsync(op, d, ct).ConfigureAwait(false);
             else
             {
                 await _one.WaitAsync(ct).ConfigureAwait(false);

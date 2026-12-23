@@ -142,6 +142,21 @@ public class AssistantFilesTests
     }
 
     [Fact]
+    public async Task A_file_goes_on_the_clipboard_by_its_id()
+    {
+        using var disk = new FakeFiles();
+        var path = disk.Add("desktop/Setup.exe");
+        await using var t = await AssistantLinkTests.TwoComputers.StartAsync(o => o.Files = () => disk);
+        var id = S((await t.Do("files", new JsonObject { ["place"] = "desktop" }))["files"]![0]!, "id")!;
+        Assert.True((await t.Do("copyFile", new JsonObject { ["file"] = id }))["ok"]!.GetValue<bool>()); // pasting doesn't run it
+        Assert.Equal([path], t.B.Clipboard.Files);
+        Assert.Equal(AssistantFiles.Forgotten, S(await t.Do("copyFile", new JsonObject { ["file"] = path }), "text"));
+        using var d = new Desk(); // no clipboard there
+        d.Disk.Add("desktop/a.txt");
+        Assert.Equal(AssistantFiles.DidNotCopy, S(await d.Do("copyFile", new { file = (await d.Find(new { place = "desktop" })).Single().Id }), "text"));
+    }
+
+    [Fact]
     public async Task Only_what_cannot_run_is_opened_and_nothing_when_locked_or_off()
     {
         using var d = new Desk();
@@ -155,10 +170,10 @@ public class AssistantFilesTests
         Assert.Equal(["Plan.pdf"], d.Disk.Opened);
 
         d.Platform.Locked = true;
-        foreach (var op in new[] { "files", "give", "openFile" }) Assert.Equal("locked", S(await d.Do(op, new { file = f[0].Id, to = "phone" }), "error"));
+        foreach (var op in new[] { "files", "give", "openFile", "copyFile" }) Assert.Equal("locked", S(await d.Do(op, new { file = f[0].Id, to = "phone" }), "error"));
         d.Platform.Locked = false;
         d.Allowed = false;
-        foreach (var op in new[] { "files", "give", "openFile" }) Assert.Equal("off", S(await d.Do(op, new { file = f[0].Id, to = "phone" }), "error"));
+        foreach (var op in new[] { "files", "give", "openFile", "copyFile" }) Assert.Equal("off", S(await d.Do(op, new { file = f[0].Id, to = "phone" }), "error"));
         Assert.Single(d.Disk.Opened);
     }
 

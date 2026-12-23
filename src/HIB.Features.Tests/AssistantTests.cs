@@ -292,7 +292,7 @@ public partial class AssistantTests : IDisposable
         var names = PhoneAgentController.Tools.Select(t => t.Name).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
         Assert.Superset(new HashSet<string> { "use_device", "click", "double_click", "right_click", "drag", "scroll", "type_text", "press_keys", "open_app", "open_page", "list_apps",
-            "find_files", "send_file", "open_file", "tap", "long_press", "swipe", "key", "wait", "screenshot", "ask_user", "request_confirmation", "done" }, names.ToHashSet());
+            "find_files", "send_file", "open_file", "copy_file", "tap", "long_press", "swipe", "key", "wait", "screenshot", "ask_user", "request_confirmation", "done" }, names.ToHashSet());
         var prompt = PhoneAgentController.SystemPrompt(new PhoneAgentSettings(new InMemorySettingsStore()));
         Assert.Contains("open the Mac's WhatsApp, not the phone's", prompt);
         Assert.Contains("you MUST call request_confirmation", prompt);

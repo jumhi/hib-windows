@@ -35,6 +35,7 @@ public sealed class AssistantFiles(IAssistantFileSource source)
     public const string NotToOpen = "H.I.B only opens documents, pictures, videos and sound. The user has to open that one.";
     public const string AlreadyHere = "That file is already on this PC.";
     public const string DidNotOpen = "It couldn't be opened.";
+    public const string DidNotCopy = "It couldn't be copied.";
     public const string DidNotArrive = "It didn't arrive.";
     public static readonly TimeSpan Longest = TimeSpan.FromSeconds(4);
     public const int Deepest = 5;
@@ -44,6 +45,9 @@ public sealed class AssistantFiles(IAssistantFileSource source)
 
     /// <summary>Sends a file to a device of the user's, the way a dropped one goes; null when it arrived, else why not. Set by the app.</summary>
     public Func<string, string, CancellationToken, Task<string?>>? Send { get; set; }
+
+    /// <summary>Puts a file on this computer's clipboard, to paste it into a chat or a mail; false when it couldn't. Set by the app.</summary>
+    public Func<string, Task<bool>>? Copy { get; set; }
 
     readonly object _gate = new();
     readonly Dictionary<string, string> _known = new();
@@ -69,6 +73,7 @@ public sealed class AssistantFiles(IAssistantFileSource source)
         lock (_gate) path = _known.GetValueOrDefault(d.Str("file") ?? "");
         var problem = path is null ? Forgotten : !File.Exists(path) ? Gone
             : op == "openFile" ? !AgentFiles.MayOpen(path) ? NotToOpen : source.Open(path) ? null : DidNotOpen
+            : op == "copyFile" ? Copy is { } copy && await copy(path).ConfigureAwait(false) ? null : DidNotCopy
             : d.Str("to") is not { Length: > 0 } to || Send is not { } send ? DidNotArrive
             : await send(path, to, ct).ConfigureAwait(false);
         return problem is null ? new JsonObject { ["ok"] = true } : new JsonObject { ["ok"] = false, ["error"] = AssistantError.Failed, ["text"] = problem };

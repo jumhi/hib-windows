@@ -1353,7 +1353,7 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 | `type` | `text` (any language; `\n` = Enter) | |
 | `press` | `keys`, like `ctrl+f`, `cmd+space`, `enter`, `alt+tab` | |
 | `end` | | |
-| `files`, `give`, `openFile`, `what` | §20.4 | |
+| `files`, `give`, `openFile`, `copyFile`, `what` | §20.4 | |
 - Coordinates are pixels of the last `look` image of that run. `elements` = lines `role "name" x,y` (centre points, ≤ 150).
 - One run at a time (`busy`); a run that says nothing for 90 s ends by itself. `look` before anything else that has coordinates.
 - `type` into a password field answers `secure` and types nothing. Text read on the screen is never written to a log.
@@ -1389,12 +1389,13 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 ### 20.4 Files, and asking once and for all (2026-12-23)
 Haitham: "send this file from here to there", in any direction, and "I just give it permission once, always allowed".
 
-Three more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting for someone's hands, and a long one keeps no other op waiting.
+Four more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting for someone's hands, and a long one keeps no other op waiting.
 | op | fields | reply (besides ok) |
 |---|---|---|
 | `files` | `place`, `kind`, `query`, `minutes` | `files`: `[{"id":"…","name":"Plan.pdf","size":"2.4 MB","age":"5 min ago","place":"Desktop"}]`, newest first, ≤ 20 |
 | `give` | `file` (an id from `files`), `to` (a device id, or `phone`) | answers when the file has arrived |
 | `openFile` | `file` | |
+| `copyFile` | `file` | |
 - `place`: `selected` (what is chosen in the front Finder/Explorer window, or on the desktop), `clipboard` (copied files), `desktop`, `documents`,
   `downloads`, `screenshots`, `camera` (= Pictures); anything else = all of those folders and Movies/Videos.
 - `kind`: `document` `photo` `video` `audio` `any`. `query`: words that are all in the name, in any order. `minutes`: 1 to ten years; the newer of
@@ -1405,8 +1406,11 @@ Three more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting 
 - `give` sends the way a dropped file goes. It takes as long as it takes: the asker waits as long as the link is up, up to 30 minutes. When it
   didn't arrive: `failed` with `text`.
 - `openFile` is a double-click, but only for documents, pictures, video and sound. Anything that would run, and anything unknown, is `failed`.
+- `copyFile` puts the file on that computer's clipboard, as if copied in its file window, to be pasted into a chat or a mail there. Any file: pasting doesn't
+  run it.
 - `off` and `locked` as for every other op. A computer that doesn't know these ops answers `failed` without a `text`.
-- The assistant has `find_files` (with a device), `send_file` (from any device to any device; from the phone over ADB) and `open_file`. "This file"
+- The assistant has `find_files` (with a device), `send_file` (from any device to any device; from the phone over ADB) `copy_file` (a file from
+  elsewhere is sent there first) and `open_file`. "This file"
   is `selected` on the computer in front of the user. Sending to the user's own devices isn't asked for.
 
 **Asking.** The question has three answers: *Yes, do it*, *Always* (yes, and never again for this kind: sending, deleting, calling, running and uploading, or the rest)

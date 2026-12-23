@@ -266,8 +266,8 @@ Claude is optional.
 - `use_device` picks the device and returns its screen; `click`, `double_click`, `right_click`, `drag`,
   `scroll`, `press_keys` and `open_page` are for computers. The first 20 tools are `strict` for Claude: the most
   its API takes in one request.
-- `find_files`, `send_file`, `open_file` (`PhoneAgentController.Files.cs`, docs/SPACE.md §20.4): files on any device, from any to any,
-  without a screen. Computers answer `files`/`give`/`openFile` (`HIB/Core/Assistant/AssistantFiles.cs`); the phone is
+- `find_files`, `send_file`, `copy_file`, `open_file` (`PhoneAgentController.Files.cs`, docs/SPACE.md §20.4): files on any device, from any to any,
+  without a screen. Computers answer `files`/`give`/`openFile`/`copyFile` (`HIB/Core/Assistant/AssistantFiles.cs`); the phone is
   searched and copied over ADB. `AgentFiles` has the rules (kinds, words, what may be opened).
 - Before a computer's pictures go to the provider the user is asked, once per computer and provider.
 - The loop, phone tools (`tap`, `long_press`, `swipe`, `type_text`, `key`, `open_app`, `list_apps`,
