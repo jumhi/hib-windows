@@ -252,6 +252,7 @@ They work and are stored, but can't be reached in 1.13.0. They get one, on the d
 | N10 ✓ | Move mouse there | Computer › Controls |
 | N11 ✓ | Keep my mouse on this PC, as a switch (a shortcut today) | This PC › Controls |
 | N12 – | Live voice assistant ("Hey Jarvis", or a button). Only after everything above is good | Not in: a separate stage later |
+| N13 ✓ | A newer H.I.B is told, once a day at most, and loaded only on Update, checked against the release's checksums (`Services/Updates.cs`) | Settings › General, Desk |
 
 ## On the Mac, not on Windows
 

@@ -21,6 +21,7 @@ public partial class GuardSetupWindow : Window
         InitializeComponent();
         Icon = ImageUtil.WindowIcon();
         WindowDecorationProperties.SetElementRole(TitleStrip, WindowDecorationsElementRole.TitleBar);
+        WindowFit.Keep(this);
     }
 
     public GuardSetupWindow(GuardSetupViewModel vm) : this()

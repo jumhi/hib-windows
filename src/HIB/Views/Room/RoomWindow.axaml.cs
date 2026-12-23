@@ -21,6 +21,7 @@ public partial class RoomWindow : Window
         InitializeComponent();
         Icon = ImageUtil.WindowIcon();
         WindowDecorationProperties.SetElementRole(TitleStrip, WindowDecorationsElementRole.TitleBar);
+        WindowFit.Keep(this);
         CancelButton.Click += (_, _) => _editor?.Cancel();
         DoneButton.Click += (_, _) => _editor?.Done();
     }

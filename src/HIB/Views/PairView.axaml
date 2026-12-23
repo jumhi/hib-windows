@@ -27,7 +27,7 @@
             <c:Icon Data="{x:Static vm:Icons.TriangleAlert}" Size="15" Foreground="{StaticResource HibWarning}"/>
             <TextBlock Text="{Binding ServerText}" FontSize="12.5"/>
           </StackPanel>
-          <TextBlock Text="{Binding ConnectionStatus}" Classes="muted" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding ConnectionStatus}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ConnectionStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
           <TextBlock Text="{Binding Status}" Foreground="{StaticResource HibCyan}" TextWrapping="Wrap" IsVisible="{Binding HasStatus}"/>
         </StackPanel>
       </c:SideBySide>

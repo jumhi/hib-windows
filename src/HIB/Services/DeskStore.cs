@@ -17,6 +17,10 @@ public sealed class DeskStore
         public int HintUses { get; set; }
         public bool Flat { get; set; }
         public bool LoudGames { get; set; }
+        public WindowSpot? Window { get; set; }
+        public bool NoUpdates { get; set; }
+        public DateTime UpdateLookedAt { get; set; }
+        public string? UpdateFound { get; set; }
     }
 
     readonly string _path;
@@ -55,7 +59,17 @@ public sealed class DeskStore
     /// <summary>No pop-ups but calls while a game or a film fills a screen.</summary>
     public bool QuietGames { get { lock (_gate) return !_m.LoudGames; } set => Set(m => m.LoudGames = !value); }
 
-    void Set(Action<Model> change)
+    /// <summary>It doesn't look for new versions by itself.</summary>
+    public bool NoUpdates { get { lock (_gate) return _m.NoUpdates; } set => Set(m => m.NoUpdates = value, false); }
+    /// <summary>When it last asked for a new version.</summary>
+    public DateTime UpdateLookedAt { get { lock (_gate) return _m.UpdateLookedAt; } set => Set(m => m.UpdateLookedAt = value, false); }
+    /// <summary>The new version it found.</summary>
+    public string? UpdateFound { get { lock (_gate) return _m.UpdateFound; } set { if (value != UpdateFound) Set(m => m.UpdateFound = value, false); } }
+
+    /// <summary>Where the window was and how large. Nothing on the desk depends on it, so nobody is told.</summary>
+    public WindowSpot? Window { get { lock (_gate) return _m.Window; } set { if (value != Window) Set(m => m.Window = value, false); } }
+
+    void Set(Action<Model> change, bool tell = true)
     {
         lock (_gate)
         {
@@ -68,6 +82,6 @@ public sealed class DeskStore
             }
             catch { /* it still holds until H.I.B closes */ }
         }
-        Changed?.Invoke();
+        if (tell) Changed?.Invoke();
     }
 }

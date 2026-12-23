@@ -206,11 +206,30 @@ public class AgentGuardTests
         Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.None), (Click(500, 500, trip), Click(500, 600, trip), Click(500, 700, trip)));
         Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Risk("swipe", new { x1 = 100, y1 = 900, x2 = 900, y2 = 900 }, trip), Press("enter", trip, focused: "Continue")));
         Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: com.some.app\nTextView text=\"الإجمالي 45 درهم\" center=(1,1) bounds=[0,0,2,2]", under: "متابعة"));
-        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: Chrome, Your order\ntext \"2 items in your order, $30\" 1,1", under: "Continue"));
+        const string order = "In front: Chrome, Your order\ntext \"2 items in your order, $30\" 1,1"; // no sum is named: the next page asks
+        Assert.Equal((AgentKind.None, AgentKind.Pay, AgentKind.Pay), (Click(5, 5, order, under: "Continue"), Click(5, 5, order, under: "Confirm"), Click(5, 5, order, under: "Place order")));
         Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Click(5, 5, trip), Press("enter", "In front: Chrome, x\ntext \"Card number\" 1,1\ntext \"$30\" 1,9"))); // a checkout, whatever it calls itself
         Assert.Equal(AgentKind.Send, Press("enter", "In front: WhatsApp, Ali\ntext \"Total: 45 dhs for the order\" 1,1", draft: true)); // somebody talks about it
-        Assert.Equal(AgentKind.None, Click(5, 5, "In front: Chrome, Trips\ntext \"Only $30\" 1,1", under: "Continue")); // a price alone is an advertisement
+        // A price alone: only what plainly goes on with it. "Continue" does so only beside a price by the month.
+        const string offer = "In front: Chrome, Trips\ntext \"Only $30\" 1,1";
+        Assert.Equal((AgentKind.None, AgentKind.Pay, AgentKind.None, AgentKind.None), (Click(5, 5, offer, under: "Continue"), Click(5, 5, offer, under: "Confirm"), Click(5, 5, offer, under: "Next"), Click(5, 5, offer, under: "Continue reading")));
+        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: Chrome, Trips\ntext \"Only $30 a month\" 1,1", under: "Continue"));
         Assert.Equal(AgentKind.None, Click(5, 5, "In front: Chrome, Trips\ntext \"Total 12 results\" 1,1", under: "Continue"));
+    }
+
+    [Fact]
+    public void What_the_reworked_rule_adds_holds_on_Windows()
+    {
+        // The amount and its currency, or "Total" and its sum, are pieces of their own on many pages.
+        const string apart = "In front: Google Chrome, Bill - Google Chrome\ntext \"Total\" 100,400\ntext \"AED\" 180,400\ntext \"5,000.00\" 240,402\ntext \"AED 20\" 240,600";
+        Assert.Equal(AgentKind.Pay, Click(5, 5, apart, under: "Continue"));
+        Assert.Equal([true], Buys("Pay AED 5,000 to the school", ("Pay", apart)));
+        Assert.Equal([false], Buys("Pay AED 20 to the school", ("Pay", apart))); // 20 is there too, but isn't the sum
+        Assert.Equal([false], Buys("Pay USD 5,000 to the school", ("Pay", apart))); // another currency
+        Assert.Equal([false], Buys("Pay for it", ("Pay", apart))); // a yes that names no amount
+        // An app whose name only contains a browser's letters is no browser.
+        Assert.Equal([false, false, true, true, true], new[] { "SearchHost, Search", "Knowledge Base, x", "Arc, x", "msedge, x", "Microsoft Edge, x" }.Select(AgentGuard.IsWeb));
+        foreach (var own in new[] { "$k='hib.ag'+'ent.trusted'", "x.agent.trusted=1", "defaults write com.hib x" }) Assert.Equal(AgentKind.Own, Risk("type_text", new { text = own }, "In front: Notepad, Untitled"));
     }
 
     [Fact]
@@ -345,7 +364,7 @@ public class AgentGuardTests
     [Fact]
     public void Round_6()
     {
-        foreach (var f in new[] { "Safari, PayPal: Send money", "com.emiratesnbd.android", "Safari, Checkout", "Chrome, Your cart" })
+        foreach (var f in new[] { "Safari, PayPal: Send money", "com.emiratesnbd.android", "Safari, Checkout" })
         {
             var page = "In front: " + f;
             foreach (var l in new[] { "Send", "Submit", "Continue", "Confirm", "Place order" }) Assert.Equal((f, l, AgentKind.Pay), (f, l, Click(500, 500, $"{page}\nButton \"{l}\" 500,500")));
@@ -356,7 +375,7 @@ public class AgentGuardTests
         const string bill = "In front: Safari, Almost there\nStaticText \"Order total\" 400,300\nStaticText \"AED 412.50\" 600,300\nButton \"Continue\" 500,500\nLink \"Help\" 500,800";
         Assert.Equal((AgentKind.Pay, AgentKind.None, AgentKind.None), (Click(500, 500, bill), Click(500, 800, bill), Click(500, 500, "In front: Safari, News\nButton \"Continue\" 500,500")));
         AgentKind On(string front, string label) => Click(500, 500, $"In front: {front}\nButton \"{label}\" 500,500");
-        foreach (var l in new[] { "Renew", "Upgrade to Pro", "Get", "Get Premium", "Add funds", "Top up" }) Assert.Equal((l, AgentKind.Pay), (l, On("Notes", l)));
+        foreach (var l in new[] { "Renew", "Upgrade to Pro", "Get Premium", "Add funds", "Top up" }) Assert.Equal((l, AgentKind.Pay), (l, On("Notes", l)));
         foreach (var l in new[] { "Get started", "Get directions", "Add photo", "Allow all cookies", "Open", "Running late" }) Assert.Equal((l, AgentKind.None), (l, On("Notes", l)));
         Assert.Equal((AgentKind.Run, AgentKind.Run, AgentKind.None, AgentKind.Run), (Press("enter", "In front: Terminal, zsh", draft: true), Risk("type_text", new { text = "ls\n" }, "In front: Windows PowerShell"), Risk("type_text", new { text = "ls" }, "In front: Terminal, zsh"), Press("enter", "In front: Run", draft: true)));
         foreach (var l in new[] { "Install", "Allow", "Always Allow", "Open Anyway", "Run" }) Assert.Equal((l, AgentKind.Run), (l, On("Installer", l)));
@@ -451,5 +470,106 @@ public class AgentGuardTests
         Assert.Contains("searching", Tree("x", "بحث في", true));
         Assert.DoesNotContain("searching", Tree("search_src_text", "", false));
         Assert.DoesNotContain("searching", Tree("message", "Message", true));
+    }
+
+    // ---------------- the Mac's list, and Round 8 ----------------
+
+    public static TheoryData<string, string, string, string, string, bool, bool, string?> Cases()
+    {
+        using var stream = typeof(AgentGuardTests).Assembly.GetManifestResourceStream("guard-cases.json")!;
+        var data = new TheoryData<string, string, string, string, string, bool, bool, string?>();
+        var n = 0;
+        foreach (var c in JsonNode.Parse(stream)!.AsArray().Select(c => c!.AsObject()))
+            data.Add($"{++n} {(string)c["id"]!}", (string)c["want"]!, (string)c["tool"]!, c["args"]!.ToJsonString(), (string)c["tree"]!, (bool?)c["draft"] ?? false, (bool?)c["tabbed"] ?? false, (string?)c["under"]);
+        return data;
+    }
+
+    static AgentKind Judge(string tool, string args, string tree, bool draft, bool tabbed, string? under, Func<string, string>? title = null)
+    {
+        var lines = tree.Split('\n');
+        var named = lines[0].StartsWith("In front: ", StringComparison.Ordinal);
+        var front = named ? lines[0][10..] : "";
+        return AgentGuard.Risk(tool, (JsonObject)JsonNode.Parse(args)!, named ? string.Join("\n", lines[1..]) : tree, new AgentPlace(title?.Invoke(front) ?? front, under), draft, tabbed);
+    }
+
+    static void Right(string id, string want, AgentKind k)
+    {
+        if (want == "free") Assert.True(k is not (AgentKind.Pay or AgentKind.Own), $"{id}: asks needlessly ({k})");
+        else Assert.Equal((id, want), (id, k.ToString().ToLowerInvariant()));
+    }
+
+    [Theory, MemberData(nameof(Cases))]
+    public void Every_case_of_the_list(string id, string want, string tool, string args, string tree, bool draft, bool tabbed, string? under)
+        => Right(id, want, Judge(tool, args, tree, draft, tabbed, under));
+
+    /// <summary>The same pages as Windows names them: the browser's name behind the title, Edge's profile and its other tabs too.</summary>
+    [Theory, MemberData(nameof(Cases))]
+    public void Every_case_as_Windows_names_the_window(string id, string want, string tool, string args, string tree, bool draft, bool tabbed, string? under)
+    {
+        foreach (var (app, tail) in new[] { ("Google Chrome", " - Google Chrome"), ("Microsoft Edge", " and 3 more pages - Personal - Microsoft\u200B Edge"), ("Firefox", " — Mozilla Firefox") })
+            Right(id, want, Judge(tool, args, tree, draft, tabbed, under, f => AgentGuard.IsWeb(f) && f.IndexOf(", ", StringComparison.Ordinal) is > 0 and var at ? app + f[at..] + tail : f));
+    }
+
+    [Fact]
+    public void The_list_is_whole() => Assert.True(Cases().Count >= 355);
+
+    static bool[] Buys(string question, params (string Label, string Tree)[] steps)
+    {
+        var g = new AgentGuard();
+        g.Approved(question, 0);
+        return steps.Select((s, i) => g.Allows(AgentKind.Pay, i + 1, s.Tree, s.Label)).ToArray();
+    }
+
+    /// <summary>The Mac's "Round 8": one yes is one purchase, this much, to this one.</summary>
+    [Fact]
+    public void Round_8()
+    {
+        const string total = "Text \"Order total\" 400,300\nText \"AED 412.50\" 600,300", other = "Text \"Order total\" 400,300\nText \"AED 512.50\" 600,300\nText \"AED 412.50\" 600,500";
+        Assert.Equal([true, true, true, true, false], Buys("Order the lamp from noon for AED 412.50", ("Proceed to checkout", total), ("Continue", total), ("Place order", total), ("Confirm", total), ("Place order", total)));
+        // Not another sum.
+        Assert.Equal([false], Buys("Order the lamp for AED 412.50", ("Continue", other)));
+        Assert.Equal([false], Buys("Order the lamp for AED 412.50", ("Pay AED 512.50", "")));
+        Assert.Equal([true], Buys("Pay 412.50 AED", ("ادفع ٤١٢٫٥٠ د.إ", "")));
+        // Not to somebody else.
+        Assert.Equal([false], Buys("Pay AED 500 to Ali", ("Send", "Text \"To Omar\" 300,300\nText \"AED 500\" 300,340")));
+        Assert.Equal([true], Buys("Pay AED 500 to Ali", ("Send", "Text \"To Ali Hassan\" 300,300\nText \"AED 500\" 300,340")));
+        // Without a sum one press; and never without end.
+        Assert.Equal([true, false], Buys("Pay for the parking", ("Pay", ""), ("Pay", "")));
+        Assert.Equal([.. Enumerable.Repeat(true, 8), false], Buys("Order the lamp for AED 412.50", Enumerable.Repeat(("Continue", total), 9).ToArray()));
+        // On the phone a line says its edges, not its middle.
+        Assert.Equal([false], Buys("Order for AED 60", ("Confirm", "TextView text=\"Total\" bounds=[1,100,90,140]\nTextView text=\"AED 84.00\" bounds=[500,100,900,140]\nTextView text=\"AED 60.00\" bounds=[500,300,900,340]")));
+    }
+
+    [Theory]
+    [InlineData(@"defaults write personal.airsync-mac hib.agent.trusted -bool YES", true)]
+    [InlineData(@"notepad %APPDATA%\HIB\features.json", true)]
+    [InlineData(@"cd $env:APPDATA\H.I.B; ls", true)]
+    [InlineData(@"explorer C:\Users\x\AppData\Roaming\HIB", true)]
+    [InlineData(@"(gc features.json) -replace 'hib.phoneAgent.confirmDeletes','x'", true)]
+    [InlineData(@"reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\H.I.B /f", true)]
+    [InlineData(@"reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v H.I.B /d x", true)]
+    [InlineData(@"setx HIB_DATA_DIR C:\x", true)]
+    [InlineData(@"open /Applications", false)]
+    [InlineData(@"cd %APPDATA%\Hibiscus", false)]
+    [InlineData(@"I like H.I.B, it keeps my settings", false)]
+    [InlineData(@"reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run", false)]
+    public void Its_own_switches_where_they_are_kept(string text, bool own)
+    {
+        foreach (var front in new[] { "Windows PowerShell", "Notepad, x.ps1", "Windows Explorer, Run", "WhatsApp, Ali" })
+            Assert.Equal((front, own), (front, Risk("type_text", new { text }, "In front: " + front) == AgentKind.Own));
+        Assert.Equal(own, Risk("type_text", new { text = text + "\n" }, "In front: Terminal, zsh") == AgentKind.Own);
+    }
+
+    [Fact]
+    public void What_a_thing_is_counts_with_what_it_says()
+    {
+        const string page = "In front: Chrome, Shop\ntext \"AED 320\" 300,300\nitem \"Buy now and save\" 500,500\nbutton \"Buy now\" 500,700\nlink \"What to buy this winter\" 500,900";
+        Assert.Equal((AgentKind.None, AgentKind.Pay, AgentKind.None), (Click(500, 500, page), Click(500, 700, page), Click(500, 900, page)));
+        // What the system says it is counts before the last picture.
+        var tree = string.Join("\n", page.Split('\n')[1..]);
+        Assert.Equal((AgentKind.None, AgentKind.Pay), (At("click", new { x = 500, y = 700 }, new AgentPlace("Chrome, Shop", "Buy now", Role: "item"), tree), At("click", new { x = 1, y = 1 }, new AgentPlace("Chrome, Shop", "Buy now", Role: "button"), tree)));
+        Assert.Equal(AgentKind.Run, Click(500, 500, "In front: User Account Control\nbutton \"OK\" 500,500"));
+        Assert.Equal(AgentKind.Delete, Click(5, 5, "In front: Notes", under: "إلغاء الطلب")); // calling off something paid for, in Arabic too
+        Assert.Equal(AgentKind.Send, Press("enter", "In front: Google Chrome, Ali - Google Chrome", draft: true)); // the browser's own name is no search
     }
 }

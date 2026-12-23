@@ -22,4 +22,9 @@
     <ProjectReference Include="..\HIB.Features\HIB.Features.csproj" />
   </ItemGroup>
 
+  <!-- The Mac's list (tools/tests/guard-cases.json there), word for word: what has to be stopped, and an ordinary hour that has to stay quiet. -->
+  <ItemGroup>
+    <EmbeddedResource Include="guard-cases.json" LogicalName="guard-cases.json" />
+  </ItemGroup>
+
 </Project>

@@ -146,9 +146,9 @@ public sealed partial class DeskView : Panel
     public bool HasSurface => _surface is not null;
     public Control? Surface => _surface;
     /// <summary>The monitor a full-screen app fills, or null. Tests replace it.</summary>
-    public Func<PixelRect?> FullScreen { get; set; } = Shelf.FullScreenDetector.InFront;
+    public Func<PixelRect?> FullScreen { get; set { field = value; LookForGame(); } } = Shelf.FullScreenDetector.InFront;
     public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
-    public Func<bool> WantsCalm { get; set; } = SystemWantsCalm;
+    public Func<bool> WantsCalm { get; set { field = value; Check(); } } = SystemWantsCalm;
 
     /// <summary>How much at the bottom of the whole desk is taken.</summary>
     public double Foot { get => _foot; set { if (Math.Abs(_foot - value) < 1) return; _foot = value; Place(); } }

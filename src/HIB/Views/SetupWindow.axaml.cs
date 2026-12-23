@@ -14,6 +14,7 @@ public partial class SetupWindow : Window
         InitializeComponent();
         Icon = ImageUtil.WindowIcon();
         WindowDecorationProperties.SetElementRole(TitleStrip, WindowDecorationsElementRole.TitleBar);
+        WindowFit.Keep(this);
     }
 
     public SetupWindow(SetupViewModel vm) : this()

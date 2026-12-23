@@ -235,6 +235,35 @@ public partial class AssistantTests
         Assert.Equal("Pay 210 dirhams to Noon for the shoes", r.Confirmations[^1]);
     }
 
+    [Fact]
+    public async Task With_several_steps_in_one_go_each_is_judged_by_the_page_it_lands_on()
+    {
+        // The first press leads from the cart to the checkout; the second was planned on the old picture.
+        var pressed = 0;
+        Computers Shop(string sum) => new()
+        {
+            Answer = (_, op) =>
+            {
+                if (op == "click") pressed++;
+                if (op != "look") return null;
+                return pressed == 0
+                    ? new JsonObject { ["ok"] = true, ["image"] = "AQID", ["w"] = 1280, ["h"] = 800, ["front"] = "Chrome", ["title"] = "Lamps", ["elements"] = new JsonArray("button \"Details\" 500,500") }
+                    : new JsonObject { ["ok"] = true, ["image"] = "AQID", ["w"] = 1280, ["h"] = 800, ["front"] = "Chrome", ["title"] = "Checkout", ["elements"] = new JsonArray($"text \"Order total\" 400,300", $"text \"{sum}\" 600,300", pressed == 1 ? "button \"Continue\" 500,500" : "button \"Place order\" 500,500") };
+            },
+        };
+        var press = Call("click", new { x = 500, y = 500 });
+        var c = Shop("AED 412.50");
+        var r = Make(null, c, [Call("use_device", new { device = "mac" })], [press, press], [Call("request_confirmation", new { summary = "Order the lamp for AED 412.50" }), press, press, press], [Call("done", new { summary = "" })]);
+        await r.RunAsync("buy the lamp");
+        Assert.Equal(3, c.Ops.Count(o => o == "mac-1 click")); // Details, Continue, Place order once
+        Assert.Equal([false, true, false, false, true], r.Model.Replies.Where(x => x.Call.Name == "click").Select(x => x.Text.StartsWith("Not done:")));
+        // The page asks for more than was agreed to.
+        (pressed, c) = (0, Shop("AED 512.50"));
+        r = Make(null, c, [Call("use_device", new { device = "mac" })], [press], [Call("request_confirmation", new { summary = "Order the lamp for AED 412.50" }), press], [Call("done", new { summary = "" })]);
+        await r.RunAsync("buy the lamp");
+        Assert.Equal(1, c.Ops.Count(o => o == "mac-1 click"));
+    }
+
     /// <summary>A Mac's chat where what is typed waits to be sent.</summary>
     static Computers Chat(string front = "WhatsApp", string title = "Ali", params string[] elements) => new()
     {
@@ -348,7 +377,7 @@ public partial class AssistantTests
             : new JsonObject { ["ok"] = true, ["front"] = "Notes", ["title"] = "x", ["label"] = "Delete note" };
         var r = Make(null, c, [Call("use_device", new { device = "mac" })], [Call("click", new { x = 500, y = 500 }), Call("type_text", new { text = "hi\n" }), Call("type_text", new { text = "hi" })], [Call("done", new { summary = "" })]);
         await r.RunAsync("x");
-        Assert.Equal(["mac-1 begin", "mac-1 look", "mac-1 type", "mac-1 look", "mac-1 end"], c.Ops);
+        Assert.Equal(["mac-1 begin", "mac-1 look", "mac-1 look", "mac-1 look", "mac-1 type", "mac-1 look", "mac-1 end"], c.Ops); // another window: it looks again
         Assert.Contains("would delete", r.Model.Replies[1].Text);
         Assert.Contains("would send", r.Model.Replies[2].Text);
     }

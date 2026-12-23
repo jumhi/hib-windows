@@ -169,8 +169,8 @@ public partial class AssistantTests : IDisposable
             [Call("swipe", new { }), Call("key", new { name = "home" })],
             [Call("done", new { summary = "" })]);
         await r.RunAsync("find it on this pc");
-        Assert.Equal(["pc begin", "pc look", "pc click", "pc click", "pc drag", "pc scroll", "pc type", "pc press", "pc open", "pc look", "pc apps", "pc end"], r.Computers.Ops);
-        var a = r.Computers.Asked;
+        Assert.Equal(["pc begin", "pc look", "pc click", "pc look", "pc click", "pc look", "pc drag", "pc scroll", "pc look", "pc type", "pc look", "pc press", "pc open", "pc look", "pc apps", "pc end"], r.Computers.Ops); // it looks again before each step
+        var a = r.Computers.Asked.Where((x, i) => i < 2 || x.Op != "look").ToList();
         Assert.Equal(2, a[2].Fields["count"]!.GetValue<int>());
         Assert.Equal("right", a[3].Fields["button"]!.GetValue<string>());
         Assert.Equal(["x1", "x2", "y1", "y2"], a[4].Fields.Select(p => p.Key).Order());

@@ -56,11 +56,11 @@ jobs:
         shell: pwsh
         run: .github/windows/get-tools.ps1
       - name: Build HIB.exe
-        run: dotnet publish src/HIB/HIB.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o out/win-x64
+        run: dotnet publish src/HIB/HIB.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o out/win-x64
       - name: Build H.I.B-Setup.exe
         shell: pwsh
         run: |
-          dotnet publish src/HIB/HIB.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:HibSetup=true -o out/setup
+          dotnet publish src/HIB/HIB.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:HibSetup=true -p:DebugType=none -p:DebugSymbols=false -o out/setup
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item out/setup/HIB.exe dist/H.I.B-Setup.exe
@@ -71,6 +71,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: .github/windows/start.ps1 -Exe out/win-x64/HIB.exe -Out shots -Name portable -Seconds 60
+      - name: Start it on a small screen
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/windows/small.ps1 -Exe out/win-x64/HIB.exe -Out shots
       - name: Install it, start that one, remove it
         if: ${{ !cancelled() }}
         shell: pwsh

@@ -86,6 +86,7 @@ public partial class App : Application
 
             var window = new MainWindow();
             desktop.MainWindow = window;
+            window.Fit(controller.Desk);
             window.HideOnClose = () => core.Settings.CloseToTray;
             window.Closed += (_, _) => controller.Quit();
 

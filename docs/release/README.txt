@@ -40,5 +40,7 @@ Tips
 - Settings > General > "Start with Windows" starts H.I.B when you sign in.
 - When you close the window, H.I.B stays beside the clock and your devices stay connected.
   To end it, right-click its picture there and choose Quit.
+- H.I.B looks once a day whether there's a newer version and tells you. It installs nothing
+  by itself. Off switch: Settings > General > "Tell me about new versions".
 - Your settings are in %APPDATA%\HIB. Uninstalling keeps it unless you tick
   "Also delete my settings and pairings".
