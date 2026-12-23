@@ -209,6 +209,7 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
             throw;
         }
         if (tried?.Code == HIB.Services.CheckResult.Still && Paths.DataDirs.Count > 0) HIB.Services.DeskStart.KeepStill(Paths.DataDirs[0], InstallLayout.AppVersion, tried.Text == HIB.Services.SelfCheck.ByDriver);
+        else if (tried?.Code == HIB.Services.CheckResult.Ok && Paths.DataDirs.Count > 0) HIB.Services.DeskStart.ForgetCheck(Paths.DataDirs[0]);
         Tried = tried;
 
         Report(0.86, "Adding H.I.B to the Start menu…");

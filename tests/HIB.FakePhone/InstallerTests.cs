@@ -396,7 +396,7 @@ public class InstallerTests : IDisposable
         // Windows' own cmd leads there: it takes the entry away afterwards, which 1.13.0 can't.
         var script = Path.Combine(Path.GetDirectoryName(before)!, "go-back.cmd");
         Assert.EndsWith("cmd.exe", shell.Shortcuts.Last(s => s.Path == paths.GoBackShortcut).Target);
-        Assert.Equal(($"/d /s /c \"\"{script}\" \"{paths.GoBackShortcut}\"\"", before, true), shell.More[paths.GoBackShortcut]);
+        Assert.Equal(($"/d /s /c \"if exist \"{script}\" (\"{script}\" \"{paths.GoBackShortcut}\") else del \"{paths.GoBackShortcut}\"\"", before, true), shell.More[paths.GoBackShortcut]);
         var lines = File.ReadAllText(script).Split("\r\n");
         Assert.Contains("start \"\" /wait \"%~dp0HIB.exe\" --install", lines);
         Assert.Contains("\"%SystemRoot%\\System32\\fc.exe\" /b \"%~dp0HIB.exe\" \"%~dp0..\\HIB.exe\" >nul 2>nul && del \"%~1\"", lines);
@@ -487,6 +487,9 @@ public class InstallerTests : IDisposable
         i.Install(setup, desktopShortcut: null);
         Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));
         Assert.True(new DeskStart(paths.DataDirs[0], InstallLayout.AppVersion).StaysStill);
+        i.TryOut = _ => new(CheckResult.Ok, "ok"); // a new driver, and Setup once more
+        i.Install(setup, desktopShortcut: null);
+        Assert.False(new DeskStart(paths.DataDirs[0], InstallLayout.AppVersion).StaysStill);
     }
 
     [Theory]

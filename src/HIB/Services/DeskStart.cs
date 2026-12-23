@@ -66,6 +66,13 @@ public sealed class DeskStart
     /// <summary>The user wants it again.</summary>
     public void TryAgain() { _failed = 0; Why = StillReason.None; Write("still"); }
 
+    /// <summary>A later check found that 3D works: what an earlier one said doesn't count any more. A start that failed still does.</summary>
+    public static void ForgetCheck(string dir)
+    {
+        var path = Path.Combine(dir, "desk-start.txt");
+        try { if (File.Exists(path) && File.ReadAllText(path).Trim().Split(' ').Length == 4) File.Delete(path); } catch { }
+    }
+
     /// <summary>What a check before the first start is sure of: this version shows still pictures here.</summary>
     public static void KeepStill(string dir, string version, bool byDriver)
     {

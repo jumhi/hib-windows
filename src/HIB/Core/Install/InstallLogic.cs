@@ -239,8 +239,8 @@ public static class GoBack
         "rem Done: there is nothing left to go back to, so the entry in the Start menu goes too.\r\n" +
         "\"%SystemRoot%\\System32\\fc.exe\" /b \"%~dp0HIB.exe\" \"%~dp0..\\HIB.exe\" >nul 2>nul && del \"%~1\"\r\n";
 
-    /// <summary>For cmd.exe: the script, and which entry is its own.</summary>
-    public static string Arguments(string script, string shortcut) => $"/d /s /c \"\"{script}\" \"{shortcut}\"\"";
+    /// <summary>For cmd.exe: the script, and which entry is its own. Is H.I.B gone and only the entry left, it removes itself.</summary>
+    public static string Arguments(string script, string shortcut) => $"/d /s /c \"if exist \"{script}\" (\"{script}\" \"{shortcut}\") else del \"{shortcut}\"\"";
 }
 
 /// <summary>The detached command that deletes the install folder once the uninstaller has exited.</summary>
