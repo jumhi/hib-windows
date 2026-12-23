@@ -234,7 +234,7 @@ public static class SendToShortcuts
     }
 
     /// <summary>Writes a .lnk (also used by Setup for the Start menu and desktop shortcuts).</summary>
-    internal static void CreateShortcut(string path, string target, string args, string description, string? icon = null, bool minimized = false)
+    internal static void CreateShortcut(string path, string target, string args, string description)
     {
         if (!OperatingSystem.IsWindows()) return;
         var link = (IShellLinkW)new ShellLink();
@@ -243,8 +243,7 @@ public static class SendToShortcuts
             link.SetPath(target);
             link.SetArguments(args);
             link.SetDescription(description);
-            link.SetIconLocation(icon ?? target, 0);
-            if (minimized) link.SetShowCmd(7); // SW_SHOWMINNOACTIVE
+            link.SetIconLocation(target, 0);
             link.SetWorkingDirectory(Path.GetDirectoryName(target) ?? "");
             ((IPersistFile)link).Save(path, true);
         }

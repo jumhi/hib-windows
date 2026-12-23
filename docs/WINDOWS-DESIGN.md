@@ -67,8 +67,8 @@ page, of the window or that end the app count, not a task in the background; slo
 **Setup** runs the new file's `--check` before it closes or replaces anything: 1 changes nothing and says why, 2 installs it with the still desk, 3 lets the real
 window try (`desk-start.txt` protects that); its last page says so. After 1 there is "Install anyway", as long as the old one can be kept;
 if there was no room for that after another answer, the last page says there is no way back. A quiet install never insists. The old `HIB.exe` stays in
-`before\`, and Start › "Go back to the H.I.B from before" runs its own `--install` through
-`before\go-back.cmd`, which takes that entry away once the old one is back (1.13.0's uninstaller doesn't know it, and it would lead nowhere). What `%APPDATA%\HIB` held is
+`before\`, and Start › "Go back to the H.I.B from before" is a plain shortcut to its own
+`--install`. 2.0.0 takes that entry away when it is uninstalled; 1.13.0 doesn't know it and leaves it behind, leading nowhere. What `%APPDATA%\HIB` held is
 copied to `before\data`, without received files and icons. If copying stops halfway the old one goes back. A quiet install leaves the desktop shortcut as
 it is. `publish-release.sh` moves the last release to `dist/older/<version>`.
 

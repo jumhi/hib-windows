@@ -33,10 +33,10 @@ sealed class FakeInstallShell : IInstallShell
     public string? ReadRunEntry() => Run;
     public void WriteRunEntry(string command) { Calls.Add("run"); Run = command; }
     public void DeleteRunEntry() { Calls.Add("delete-run"); Run = null; }
-    public readonly Dictionary<string, (string Arguments, string? Icon, bool Minimized)> More = new();
-    public void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false)
+    public readonly Dictionary<string, string> Arguments = new();
+    public void CreateShortcut(string path, string target, string arguments, string description)
     {
-        More[path] = (arguments, icon, minimized);
+        Arguments[path] = arguments;
         Shortcuts.Add((path, target));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, target);
@@ -389,18 +389,16 @@ public class InstallerTests : IDisposable
     {
         var (i, shell, paths, setup) = Installed();
         Assert.False(File.Exists(paths.GoBackShortcut)); // nothing to go back to yet
-        i.Install(setup, desktopShortcut: null);
         var before = InstallLayout.BeforeExe(paths.InstallDir);
+        var script = Path.Combine(Path.GetDirectoryName(before)!, "go-back.cmd"); // an earlier 2.0.0 left one
+        Directory.CreateDirectory(Path.GetDirectoryName(before)!);
+        File.WriteAllText(script, "@echo off");
+        i.Install(setup, desktopShortcut: null);
         Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));
         Assert.Equal("exe 1.13.0", File.ReadAllText(before));
-        // Windows' own cmd leads there: it takes the entry away afterwards, which 1.13.0 can't.
-        var script = Path.Combine(Path.GetDirectoryName(before)!, "go-back.cmd");
-        Assert.EndsWith("cmd.exe", shell.Shortcuts.Last(s => s.Path == paths.GoBackShortcut).Target);
-        Assert.Equal(($"/d /s /c \"if exist \"{script}\" (\"{script}\" \"{paths.GoBackShortcut}\") else del \"{paths.GoBackShortcut}\"\"", before, true), shell.More[paths.GoBackShortcut]);
-        var lines = File.ReadAllText(script).Split("\r\n");
-        Assert.Contains("start \"\" /wait \"%~dp0HIB.exe\" --install", lines);
-        Assert.Contains("\"%SystemRoot%\\System32\\fc.exe\" /b \"%~dp0HIB.exe\" \"%~dp0..\\HIB.exe\" >nul 2>nul && del \"%~1\"", lines);
-        Assert.DoesNotContain(lines, l => l.Contains('\n') || l.Any(c => c > 126));
+        // Straight at the old one, which puts itself back. No script, no window.
+        Assert.Equal((before, "--install"), (shell.Shortcuts.Last(s => s.Path == paths.GoBackShortcut).Target, shell.Arguments[paths.GoBackShortcut]));
+        Assert.False(File.Exists(script));
         Assert.EndsWith("Go back to the H.I.B from before.lnk", paths.GoBackShortcut);
 
         i.Install(setup, desktopShortcut: null); // the same once more: the way back is still 1.13.0

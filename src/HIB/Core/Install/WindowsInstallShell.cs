@@ -78,8 +78,8 @@ public sealed class WindowsInstallShell : IInstallShell
         catch { }
     }
 
-    public void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false)
-        => SendToShortcuts.CreateShortcut(path, target, arguments, description, icon, minimized);
+    public void CreateShortcut(string path, string target, string arguments, string description)
+        => SendToShortcuts.CreateShortcut(path, target, arguments, description);
 
     public void RetargetSendToShortcuts(string exePath) => SendToShortcuts.Retarget(exePath);
 

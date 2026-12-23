@@ -22,9 +22,7 @@ public interface IInstallShell
     void WriteRunEntry(string command);
     void DeleteRunEntry();
 
-    /// <param name="icon">Whose icon it shows, when it's not the target's.</param>
-    /// <param name="minimized">Its window starts minimised.</param>
-    void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false);
+    void CreateShortcut(string path, string target, string arguments, string description);
     /// <summary>Points the Explorer "Send to" shortcuts H.I.B made at <paramref name="exePath"/>.</summary>
     void RetargetSendToShortcuts(string exePath);
     void RemoveSendToShortcuts();
@@ -223,10 +221,9 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
             if (InstallLayout.SamePath(source.ExePath, before)) TryDelete(Paths.GoBackShortcut); // gone back: there's nothing before this one
             else if (File.Exists(before))
             {
-                var script = Path.Combine(Path.GetDirectoryName(before)!, InstallLayout.GoBackScript);
-                File.WriteAllText(script, GoBack.Script);
-                Shell.CreateShortcut(Paths.GoBackShortcut, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"), GoBack.Arguments(script, Paths.GoBackShortcut),
-                    "Puts the H.I.B from before the last update back. Your settings and phones stay.", icon: before, minimized: true);
+                // Straight at the old one. 1.13.0 doesn't know this entry: uninstalled after going back, it leaves it behind, leading nowhere.
+                Shell.CreateShortcut(Paths.GoBackShortcut, before, "--install", "Puts the H.I.B from before the last update back. Your settings and phones stay.");
+                TryDelete(Path.Combine(Path.GetDirectoryName(before)!, "go-back.cmd")); // an earlier 2.0.0 went through a script
             }
         }
         catch (Exception ex) { throw new InstallException("Couldn't add the Start menu shortcut: " + ex.Message, ex); }
@@ -469,7 +466,7 @@ public sealed class NullInstallShell : IInstallShell
     public string? ReadRunEntry() => null;
     public void WriteRunEntry(string command) { }
     public void DeleteRunEntry() { }
-    public void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false) { }
+    public void CreateShortcut(string path, string target, string arguments, string description) { }
     public void RetargetSendToShortcuts(string exePath) { }
     public void RemoveSendToShortcuts() { }
     public void CloseRunningCopies(string installDir, int selfPid) { }
