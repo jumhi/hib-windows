@@ -1442,8 +1442,11 @@ side keep working as they are.
 - **Computer → phone**, once right after the phone's `device` message arrived, and again when the wallpaper, the monitors or `can` change
   (at most once per 10 s):
   ```json
-  {"type":"look","data":{"look":{…§21.1, with `monitors` and `wall`…},"can":["undo","land"]}}
+  {"type":"look","data":{"look":{…§21.1, with `monitors` and `wall`…},"can":["undo","land"],"keeps":"Desktop"}}
   ```
+- `keeps` (optional): the name of the folder flicks and pictures are saved in when nothing else is asked, as a person calls it: the last part of
+  the path, at most 40 characters, no `/`. Send `look` again when that setting changes. Without it the phone says "Downloads" for a Windows PC
+  and "Its usual folder" for a Mac.
 - `can` lists what this computer understands beyond the basics: `undo` (§22.3), `land` (§22.2). Leave out what isn't built yet; unknown words
   are ignored. A message replaces the earlier one as a whole.
 - The phone drops a message larger than 400 KB (as JSON text), and the limits of §21.3 hold. It keeps the last look of each paired
