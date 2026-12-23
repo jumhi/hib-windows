@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -75,6 +76,7 @@ public partial class SetupViewModel : ViewModelBase
     {
         CheckResult.Still => (tried.Text == SelfCheck.ByDriver ? "This PC's graphics stopped when Setup tried out the 3D desk" : "This PC has no graphics card that can draw the desk in 3D")
                              + ", so it shows still pictures of your devices. To try 3D anyway: Settings, General, “Move the desk in 3D”.",
+        CheckResult.Unsure when tried.Text.StartsWith(SelfCheck.TooLong) => "This PC was too busy for Setup to try everything out first. That's usually nothing to worry about.",
         CheckResult.Unsure => "Setup couldn't try out the 3D desk here. H.I.B tries it when it opens, and shows still pictures if it doesn't work.",
         _ => "",
     };
@@ -138,16 +140,21 @@ public partial class SetupViewModel : ViewModelBase
 
     [RelayCommand] void Uninstall() => _ = RunAsync();
 
+    /// <summary>Trying it out said no, which can be wrong; the H.I.B from before is kept, so the user may insist.</summary>
+    [ObservableProperty] public partial bool CanInsist { get; set; }
+    [RelayCommand] Task InstallAnyway() => RunAsync(anyway: true);
+
     [RelayCommand] void Secondary() => Close?.Invoke();
 
     /// <summary>Installs or uninstalls on a worker thread, reporting progress here.</summary>
-    public async Task RunAsync()
+    public async Task RunAsync(bool anyway = false)
     {
         if (Phase == SetupPhase.Working) return;
+        CanInsist = false;
         Phase = SetupPhase.Working;
         Error = "";
         Progress = 0;
-        Status = IsUninstall ? "Closing H.I.B…" : "Trying it out on this PC…";
+        Status = IsUninstall || anyway ? "Closing H.I.B…" : "Trying it out on this PC…";
         var progress = new Progress<InstallProgress>(p =>
         {
             Progress = p.Fraction * 100;
@@ -168,12 +175,16 @@ public partial class SetupViewModel : ViewModelBase
             }
             else
             {
-                _installedExe = await Task.Run(() => _installer.Install(_source, desktop, progress));
-                DoneNote = DeskNote(_installer.Tried);
+                _installedExe = await Task.Run(() => _installer.Install(_source, desktop, progress, anyway: anyway));
+                DoneNote = string.Join("\n", new[]
+                {
+                    _installer.NoWayBack ? "There was no room to keep the H.I.B you had, so you can't go back to it from the Start menu." : "",
+                    DeskNote(_installer.Tried),
+                }.Where(s => s.Length > 0));
                 Progress = 100;
                 DoneTitle = _kind == InstallKind.Upgrade ? $"Updated to {Version}" : "Ready in the Start menu";
                 DoneBody = "Search for H.I.B in Start. To remove it later, use Settings › Apps › H.I.B."
-                           + (_kind == InstallKind.Upgrade && File.Exists(InstallLayout.BeforeExe(InstallDir)) ? $" If this one doesn't suit you: Start, “{InstallLayout.GoBackName}”." : "")
+                           + (_kind == InstallKind.Upgrade && !_installer.NoWayBack && File.Exists(InstallLayout.BeforeExe(InstallDir)) ? $" If this one doesn't suit you: Start, “{InstallLayout.GoBackName}”." : "")
                            + (FromPortableCopy && Path.GetDirectoryName(_runningExe) is { } old
                                ? $" You can delete the copy you unzipped ({old})."
                                : "");
@@ -183,6 +194,8 @@ public partial class SetupViewModel : ViewModelBase
         catch (Exception ex)
         {
             Error = ex is InstallException ? ex.Message : (IsUninstall ? "Couldn't uninstall: " : "Couldn't install: ") + ex.Message;
+            CanInsist = ex is InstallException { CanInsist: true };
+            if (CanInsist && _state.ExeExists) Error += "\n\nIf you install it anyway, the one you have is kept: you can go back to it from the Start menu.";
             Phase = SetupPhase.Failed;
         }
     }

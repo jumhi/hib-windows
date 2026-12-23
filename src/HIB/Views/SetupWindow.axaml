@@ -102,6 +102,8 @@
       <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
         <Button Content="{Binding SecondaryText}" Command="{Binding SecondaryCommand}" IsVisible="{Binding ShowSecondary}" MinWidth="92"
                 HorizontalContentAlignment="Center"/>
+        <Button Content="Install anyway" Command="{Binding InstallAnywayCommand}" IsVisible="{Binding CanInsist}" MinWidth="110"
+                HorizontalContentAlignment="Center"/>
         <Button Classes="danger" Content="Uninstall" Command="{Binding UninstallCommand}" IsVisible="{Binding ShowDanger}" MinWidth="110"
                 HorizontalContentAlignment="Center"/>
         <Button Classes="primary" Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}" IsVisible="{Binding ShowPrimary}"

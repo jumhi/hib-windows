@@ -97,7 +97,10 @@ public class StartSafelyTests
         Assert.Equal(new(CheckResult.Unsure, "3D took too long"), SelfCheck.Read(null, SelfCheck.PagesDone));
         Assert.Equal(new(CheckResult.Unsure, "3D never drew"), SelfCheck.Read(3, "3D never drew"));
         Assert.Equal(new(CheckResult.Bad, "s.general: boom"), SelfCheck.Read(1, "s.general: boom"));
-        Assert.Equal(CheckResult.Bad, SelfCheck.Read(null, "It ended while starting.").Code);
+        // Slow isn't broken; ending by itself while starting is.
+        Assert.Equal(new(CheckResult.Unsure, SelfCheck.TooLong), SelfCheck.Read(null, "It ended while starting."));
+        Assert.Equal(new(CheckResult.Unsure, "It took too long at: s.general"), SelfCheck.Read(3, "It took too long at: s.general"));
+        Assert.Equal(CheckResult.Bad, SelfCheck.Read(-1073740791, "It ended while starting.").Code);
         Assert.Equal(CheckResult.Bad, SelfCheck.Read(-1, null).Code);
         Assert.Equal(CheckResult.Bad, SelfCheck.Read(0, "").Code); // an H.I.B that doesn't know --check says nothing
         Assert.Null(SelfCheck.From(["--minimized"]));
@@ -136,7 +139,9 @@ public class StartSafelyTests
             check.Listen();
             await check.PagesAsync();
             Assert.Equal("none", Wrong(check) ?? "none");
-            Crash.GoOn("anywhere", new InvalidOperationException("boom"), true);
+            Crash.GoOn(Crash.InTask, new System.Net.Sockets.SocketException(10065), false); // no network: not this version's fault
+            Assert.Null(Wrong(check));
+            Crash.GoOn("in the window", new InvalidOperationException("boom"), true);
             Assert.EndsWith("InvalidOperationException: boom", Wrong(check));
         }
         finally { Crash.Instead = null; }

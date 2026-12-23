@@ -97,7 +97,11 @@ public sealed record InstallState(string InstallDir, string? Version, bool ExeEx
     public InstallKind KindFor(string setupVersion) => UpgradeDecision.Decide(Version, ExeExists, setupVersion);
 }
 
-public sealed class InstallException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class InstallException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Only trying it out said no: the user may install it anyway.</summary>
+    public bool CanInsist { get; init; }
+}
 
 public sealed class Installer(IInstallShell shell, InstallPaths paths)
 {
@@ -109,6 +113,9 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
 
     /// <summary>What trying it out found, for the last page; null when it wasn't tried.</summary>
     public HIB.Services.CheckResult? Tried { get; private set; }
+
+    /// <summary>The H.I.B from before couldn't be kept (no room): the user should know that there's no way back.</summary>
+    public bool NoWayBack { get; private set; }
 
     static HIB.Services.CheckResult RunCheck(string exe)
     {
@@ -157,8 +164,9 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
     /// copies HIB.exe and the tools, adds the Start menu shortcut (and the one on the desktop: true adds it, false removes it, null
     /// leaves it as it is), registers the Settings › Apps entry and re-points Start with Windows / Send to at the installed exe.
     /// Settings and pairings (%APPDATA%\HIB) are never touched, so an update keeps them.
+    /// <paramref name="anyway"/>: the user read why it may not run here and wants it all the same; then there must be a way back.
     /// </summary>
-    public string Install(InstallSource source, bool? desktopShortcut, IProgress<InstallProgress>? progress = null, int? selfPid = null)
+    public string Install(InstallSource source, bool? desktopShortcut, IProgress<InstallProgress>? progress = null, int? selfPid = null, bool anyway = false)
     {
         var dir = Paths.InstallDir;
         var exe = InstallLayout.InstalledExe(dir);
@@ -166,13 +174,14 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
 
         var fresh = !InstallLayout.SamePath(source.ExePath, exe);
         HIB.Services.CheckResult? tried = null;
-        if (fresh)
+        (Tried, NoWayBack) = (null, false);
+        if (fresh && !anyway)
         {
             Report(0.01, "Trying it out on this PC…");
             tried = TryOut(source.ExePath);
             if (tried.Code == HIB.Services.CheckResult.Bad)
                 throw new InstallException((File.Exists(exe) ? "This version can't run on this PC, so nothing was changed. The H.I.B you have still works." : "H.I.B can't run on this PC, so nothing was changed.")
-                                           + $"\n\nWhy: {tried.Text}");
+                                           + $"\n\nWhy: {tried.Text}") { CanInsist = true };
         }
 
         Report(0.04, "Closing H.I.B…");
@@ -180,7 +189,10 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
 
         Report(0.08, "Copying H.I.B…");
         Directory.CreateDirectory(dir);
-        var kept = fresh && KeepBefore(source.ExePath, exe, InstallLayout.BeforeExe(dir));
+        var keep = fresh ? KeepBefore(source.ExePath, exe, InstallLayout.BeforeExe(dir)) : Keep.Nothing;
+        var kept = keep == Keep.Kept;
+        NoWayBack = keep == Keep.Failed;
+        if (NoWayBack && anyway) throw new InstallException("There's no room to keep the H.I.B you have, so nothing was changed: without it there would be no way back. Make some room on this disk and try again.") { CanInsist = true };
         try
         {
             if (fresh) CopyWithRetry(source.ExePath, exe, f => Report(0.08 + f * 0.5, "Copying H.I.B…"));
@@ -253,20 +265,21 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
 
     /// <summary>
     /// The installed H.I.B becomes the way back, unless it's the same as the new one (then the one kept before stays). An H.I.B that is
-    /// being put back is itself the kept one: nothing to keep. False: there was nothing to keep, or no room for it.
+    /// being put back is itself the kept one: nothing to keep.
     /// </summary>
-    static bool KeepBefore(string fresh, string installed, string before)
+    static Keep KeepBefore(string fresh, string installed, string before)
     {
-        if (!File.Exists(installed) || InstallLayout.SamePath(fresh, before) || SameFile(fresh, installed)) return false;
+        if (!File.Exists(installed) || InstallLayout.SamePath(fresh, before) || SameFile(fresh, installed)) return Keep.Nothing;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(before)!);
             File.Copy(installed, before + ".new", true);
             File.Move(before + ".new", before, true);
-            return true;
+            return Keep.Kept;
         }
-        catch { TryDelete(before + ".new"); return false; }
+        catch { TryDelete(before + ".new"); return Keep.Failed; }
     }
+    enum Keep { Nothing, Kept, Failed }
 
     static bool SameFile(string a, string b)
     {

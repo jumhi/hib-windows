@@ -61,10 +61,12 @@ again until H.I.B starts anew. Either way one line on the desk says so, with "Tr
 **When something unexpected happens** (`Crash.cs`): it's in `hib.log`, a small plain window says what to do and the app goes on; if it can't, Windows' own box says so and offers to
 start again. **`HIB.exe --check [file]`** builds every page and draws one 3D picture in a window nobody sees, compares it with `Assets/check.png` and ends with 0 "ok", 2 "works, with
 still pictures: why" (the processor draws, or the driver ended the check), 3 "works, but 3D couldn't be tried out: why" (never drew, came out wrong, took too long: a hint, no
-verdict) or 1 and the reason. It opens no port and touches no settings.
+verdict) or 1 and the reason. Only errors of a
+page, of the window or that end the app count, not a task in the background; slow (45 s) is 3, not 1. It opens no port and touches no settings.
 
 **Setup** runs the new file's `--check` before it closes or replaces anything: 1 changes nothing and says why, 2 installs it with the still desk, 3 lets the real
-window try (`desk-start.txt` protects that); its last page says so. The old `HIB.exe` stays in
+window try (`desk-start.txt` protects that); its last page says so. After 1 there is "Install anyway", as long as the old one can be kept;
+if there was no room for that after another answer, the last page says there is no way back. A quiet install never insists. The old `HIB.exe` stays in
 `before\`, and Start › "Go back to the H.I.B from before" runs its own `--install`. If copying stops halfway the old one goes back. A quiet install leaves the desktop shortcut as
 it is. `publish-release.sh` moves the last release to `dist/older/<version>`.
 

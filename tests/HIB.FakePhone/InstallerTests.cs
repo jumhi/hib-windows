@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using HIB.Core.Install;
 using HIB.Services;
 using HIB.ViewModels;
@@ -407,6 +408,32 @@ public class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void The_user_may_insist_as_long_as_there_is_a_way_back()
+    {
+        var (i, _, paths, setup) = Installed();
+        i.TryOut = _ => new(CheckResult.Bad, "s.general: XamlLoadException");
+        Assert.True(Assert.Throws<InstallException>(() => i.Install(setup, null)).CanInsist);
+        // The place for the old one is blocked: without a way back nothing is replaced.
+        var folder = Path.GetDirectoryName(InstallLayout.BeforeExe(paths.InstallDir))!;
+        File.WriteAllText(folder, "in the way");
+        Assert.StartsWith("There's no room to keep", Assert.Throws<InstallException>(() => i.Install(setup, null, anyway: true)).Message);
+        Assert.Equal("exe 1.13.0", File.ReadAllText(paths.InstalledExe));
+        // A version that works is installed all the same, and it's said.
+        i.TryOut = _ => new(CheckResult.Ok, "ok");
+        i.Install(setup, null);
+        Assert.True(i.NoWayBack);
+        Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));
+        Assert.False(File.Exists(paths.GoBackShortcut));
+
+        File.Delete(folder);
+        File.WriteAllText(setup.ExePath, "exe 2.0.1");
+        i.TryOut = _ => throw new InvalidOperationException("not asked twice");
+        i.Install(setup, null, anyway: true);
+        Assert.False(i.NoWayBack);
+        Assert.Equal(("exe 2.0.1", "exe 2.0.0"), (File.ReadAllText(paths.InstalledExe), File.ReadAllText(InstallLayout.BeforeExe(paths.InstallDir))));
+    }
+
+    [Fact]
     public void An_update_that_stops_halfway_puts_the_old_one_back()
     {
         var (i, _, paths, setup) = Installed();
@@ -590,6 +617,45 @@ public class SetupWindowTests : IDisposable
         var again = new SetupViewModel(SetupAction.Install, installer, source, exe);
         Assert.Equal(InstallKind.Reinstall, again.Kind);
         Assert.Equal("Reinstall", again.PrimaryText);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task What_Setup_found_is_said_and_the_user_may_insist()
+    {
+        var (installer, source, exe) = Setup();
+        installer.TryOut = _ => new(CheckResult.Ok, "ok");
+        installer.Install(source, desktopShortcut: true);
+        File.WriteAllText(exe, "newer");
+        installer.TryOut = _ => new(CheckResult.Bad, "s.general: XamlLoadException");
+        var vm = new SetupViewModel(SetupAction.Install, installer, source, exe);
+        var w = new SetupWindow(vm);
+        w.Show();
+        await vm.RunAsync();
+        Assert.True(vm is { IsFailed: true, CanInsist: true, PrimaryText: "Try again" });
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(w.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Single(b => b.Content as string == "Install anyway").IsEffectivelyVisible);
+        Save(w, "setup-7-insist");
+        await vm.InstallAnywayCommand.ExecuteAsync(null);
+        Assert.True(vm is { IsDone: true, CanInsist: false, HasDoneNote: false }, vm.Error);
+        Assert.Equal("newer", File.ReadAllText(installer.Paths.InstalledExe));
+
+        foreach (var (found, says) in new[] { (new CheckResult(CheckResult.Still, "no graphics card draws here"), "This PC has no graphics card"), (new CheckResult(CheckResult.Still, SelfCheck.ByDriver), "This PC's graphics stopped"),
+                     (new CheckResult(CheckResult.Unsure, "3D never drew"), "Setup couldn't try out the 3D desk here"), (new CheckResult(CheckResult.Unsure, SelfCheck.TooLong), "This PC was too busy") })
+        {
+            installer.TryOut = _ => found;
+            await vm.RunAsync();
+            Assert.StartsWith(says, vm.DoneNote);
+        }
+        installer.TryOut = _ => new(CheckResult.Still, SelfCheck.ByDriver);
+        var before = Path.GetDirectoryName(InstallLayout.BeforeExe(installer.Paths.InstallDir))!;
+        Directory.Delete(before, true);
+        File.WriteAllText(before, "in the way");
+        File.WriteAllText(exe, "newest");
+        await vm.RunAsync();
+        Assert.Contains("There was no room to keep the H.I.B you had", vm.DoneNote);
+        Assert.Contains("This PC's graphics stopped", vm.DoneNote);
+        Save(w, "setup-8-notes"); // the longest it gets
         w.Close();
     }
 

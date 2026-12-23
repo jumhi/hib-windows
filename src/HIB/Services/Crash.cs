@@ -51,6 +51,7 @@ public static class Crash
     static readonly CrashRules Rules = new();
     static readonly object Gate = new();
     static bool _ending;
+    public const string InTask = "in a task";
 
     /// <summary>The self-check hears about every error instead of the user.</summary>
     public static Action<string, Exception>? Instead { get; set; }
@@ -64,7 +65,7 @@ public static class Crash
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             e.SetObserved();
-            GoOn("in a task", e.Exception.InnerExceptions.Count == 1 ? e.Exception.InnerException! : e.Exception, false);
+            GoOn(InTask, e.Exception.InnerExceptions.Count == 1 ? e.Exception.InnerException! : e.Exception, false);
         };
     }
 

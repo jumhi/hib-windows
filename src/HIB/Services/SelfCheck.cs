@@ -34,14 +34,15 @@ public sealed record CheckResult(int Code, string Text)
 
 public sealed class SelfCheck(string? file)
 {
-    public const string Flag = "--check", PagesDone = "The pages are fine.", ByDriver = "3D ended the check";
+    public const string Flag = "--check", PagesDone = "The pages are fine.", ByDriver = "3D ended the check", TooLong = "It took too long";
     public static readonly TimeSpan Longest = TimeSpan.FromSeconds(45);
     public const int PictureW = 320, PictureH = 200;
 
     readonly object _gate = new();
     volatile string _at = "starting";
     volatile string? _wrong;
-    bool _pages, _said;
+    volatile bool _pages;
+    bool _said;
 
     /// <summary><c>--check [file]</c>: the answer goes to the file, or beside the log.</summary>
     public static SelfCheck? From(string[] args)
@@ -57,16 +58,19 @@ public sealed class SelfCheck(string? file)
     {
         Write("It ended while starting.");
         Listen();
-        AppDomain.CurrentDomain.UnhandledException += (_, _) => Leave(_pages && _wrong is null ? new(CheckResult.Unsure, "3D stopped with an error") : new(CheckResult.Bad, _wrong ?? _at));
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => Leave(_pages ? new(CheckResult.Unsure, "3D stopped with an error") : new(CheckResult.Bad, _wrong ?? _at));
         new Thread(() =>
         {
             Thread.Sleep(Longest);
-            Leave(_pages ? new(CheckResult.Unsure, "3D took too long") : new(CheckResult.Bad, "It took too long at: " + _at));
+            Leave(_pages ? new(CheckResult.Unsure, "3D took too long") : _wrong is { } wrong ? new(CheckResult.Bad, wrong) : new(CheckResult.Unsure, $"{TooLong} at: {_at}"));
         }) { IsBackground = true }.Start();
     }
 
-    /// <summary>Every error of the app is the check's from here on.</summary>
-    public void Listen() => Crash.Instead = (_, e) => _wrong ??= $"{_at}: {e.GetType().Name}: {e.Message}";
+    /// <summary>
+    /// The app's errors are the check's from here on: those of a page, of the window, and those that end the app. A task in the background
+    /// that failed (no network, a device that isn't there) is nothing against this version.
+    /// </summary>
+    public void Listen() => Crash.Instead = (where, e) => { if (where != Crash.InTask && !_pages) _wrong ??= $"{_at}: {e.GetType().Name}: {e.Message}"; };
 
     void Leave(CheckResult r) { Say(r); Environment.Exit(r.Code); }
 
@@ -93,7 +97,8 @@ public sealed class SelfCheck(string? file)
         (null, PagesDone) => new(CheckResult.Unsure, "3D took too long"),
         // The graphics driver ended it while it drew.
         (_, PagesDone) => new(CheckResult.Still, ByDriver),
-        (null, _) => new(CheckResult.Bad, "It didn't start, or never ended"),
+        // Slow (a virus scanner reading the new file, a PC that just started) isn't broken.
+        (null, _) => new(CheckResult.Unsure, TooLong),
         (_, { Length: > 0 } why) when why != "ok" => new(CheckResult.Bad, why),
         _ => new(CheckResult.Bad, $"It ended with {code}"),
     };
