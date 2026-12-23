@@ -122,26 +122,23 @@ public sealed class KeyShare : IDisposable
     public bool All
     {
         get => _settings.Get<bool?>(AllKey) ?? false;
-        set { _settings.Set(AllKey, value); Again(); }
+        set => Again(() => _settings.Set(AllKey, value));
     }
 
     Dictionary<string, bool> Choices => _settings.Get<Dictionary<string, bool>>(ChoiceKey) ?? [];
     public bool IsOn(string id) => KeyShareRules.On(All, Choices.TryGetValue(id, out var c) ? c : null, Of(id)?.Managed ?? false);
     public void Set(string id, bool on)
-    {
-        lock (_gate) { var c = Choices; c[id] = on; _settings.Set(ChoiceKey, c); }
-        Again();
-    }
+        => Again(() => { var c = Choices; c[id] = on; _settings.Set(ChoiceKey, c); });
 
     /// <summary>The user typed a key in, or removed one.</summary>
     public void Typed(PhoneAgentProvider p)
     {
-        _settings.Set(FromKey + p.Raw(), "");
+        Again(() => _settings.Set(FromKey + p.Raw(), ""));
         Tell();
-        Again();
     }
 
-    void Again() { lock (_gate) { _gave.Clear(); foreach (var id in _states.Keys) Decide(id); } Changed?.Invoke(); }
+    // The change and what follows from it in one go: a device that says what it has in between would get the key twice.
+    void Again(Action change) { lock (_gate) { change(); _gave.Clear(); foreach (var id in _states.Keys) Decide(id); } Changed?.Invoke(); }
 
     KeyHeld Held(PhoneAgentProvider p) => _keys.Load(p) is not { } key ? default : From(p) is { } from ? new(KeyHas.Shared, from, KeyShareRules.Mark(key)) : new(KeyHas.Own);
     KeyShareState State() => new(_managed.Value, Enum.GetValues<PhoneAgentProvider>().ToDictionary(p => p.Raw(), Held), TakesRequests());

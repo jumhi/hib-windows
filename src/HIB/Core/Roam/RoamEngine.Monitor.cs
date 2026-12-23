@@ -71,7 +71,7 @@ public sealed partial class RoamEngine
 
     readonly MonitorWatch _watch = new();
     /// <summary>What H.I.B is switching a monitor to right now, until the monitor says so.</summary>
-    readonly Dictionary<string, (string To, DateTime Since)> _switching = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (string To, DateTime Since, bool Again)> _switching = new(StringComparer.Ordinal);
 
     /// <summary>Something to tell the person: a monitor is changing, has changed, or didn't (§18.7).</summary>
     public event Action<MonitorNews>? MonitorTold;
@@ -453,7 +453,7 @@ public sealed partial class RoamEngine
     void OnMonitorSwitch(Peer p, MonitorSwitch sw)
     {
         if (Group(sw.Monitor) is { } known) sw = sw with { Monitor = known.Key };
-        if (_switches.TryGetValue(sw.Monitor, out var old) && old.Sw == sw) return;
+        if (_switches.TryGetValue(sw.Monitor, out var old) && (old.Sw == sw || MonitorLogic.GivesWay(sw, old.Sw, _clock() - old.Received))) return;
         RecordSwitch(sw);
         var g = Group(sw.Monitor);
         var toName = IsSelf(sw.To) ? "this PC" : g?.Copy(sw.To)?.Name ?? sw.To;
@@ -469,7 +469,11 @@ public sealed partial class RoamEngine
         m.ShownBySwitch = true;
         var value = InputOf(sw.To, monitor);
         if (value > 0) QueueWrite(monitor, value, IsSelf(sw.To) ? "this PC" : Group(monitor)?.Copy(sw.To)?.Name ?? sw.To);
-        else WriteLog($"Roam: monitor {NameOf(monitor)} — which input {(IsSelf(sw.To) ? "this PC" : sw.To)} uses isn't known; not switched here");
+        else
+        {
+            lock (_ddcGate) _pendingWrite.Remove(monitor); // what waits is for the switch before this one
+            WriteLog($"Roam: monitor {NameOf(monitor)} — which input {(IsSelf(sw.To) ? "this PC" : sw.To)} uses isn't known; not switched here");
+        }
         BeginSwitching(monitor, sw.To);
         ScheduleRead(monitor, ConfirmAfterSwitch);
         MonitorStateMaybeChanged();
@@ -530,7 +534,7 @@ public sealed partial class RoamEngine
         if (Group(monitor) is not { HasSelf: true } g || g.Copy(to) is not { } copy) return;
         if (InputOf(to, monitor) == 0) { TellMonitor(g, $"Choose what {(copy.IsSelf ? "this PC" : Called(copy))} is plugged into, in Arrange screens", MonitorTurn.Failed); return; }
         var since = _clock();
-        _switching[monitor] = (to, since);
+        _switching[monitor] = (to, since, false);
         TellMonitor(g, $"Switching to {(copy.IsSelf ? "this PC" : Called(copy))}", MonitorTurn.Working);
         _ = Task.Delay(TimeSpan.FromSeconds(6.5)).ContinueWith(_ =>
         {
@@ -559,6 +563,14 @@ public sealed partial class RoamEngine
         {
             _switching.Remove(monitor);
             TellMonitor(there, $"{Called(now)} is on {there.Name}", MonitorTurn.Done);
+        }
+        // Still not there: the monitor lost the command, or another computer's older one came after it. Once more, once.
+        else if (read is > 0 && _switching.TryGetValue(monitor, out sw) && !sw.Again && _clock() - sw.Since > TimeSpan.FromSeconds(1.5)
+            && InputOf(sw.To, monitor) is > 0 and var wanted)
+        {
+            _switching[monitor] = sw with { Again = true };
+            WriteLog($"Roam: monitor {NameOf(monitor)} is still on {MonitorInputs.Name(read.Value)}: once more");
+            QueueWrite(monitor, wanted, IsSelf(sw.To) ? "this PC" : Group(monitor)?.Copy(sw.To)?.Name ?? sw.To);
         }
         if (!_ownMon.TryGetValue(monitor, out var m)) _ownMon[monitor] = m = new OwnMonitor();
         var others = Group(monitor)?.Others.Select(c => c.Input).Where(v => v > 0).ToList() ?? new List<int>();

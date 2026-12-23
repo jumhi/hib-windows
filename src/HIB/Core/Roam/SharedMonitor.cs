@@ -125,6 +125,14 @@ public static class MonitorLogic
     }
 
     /// <summary>
+    /// Two people (or two computers) switch at the same moment and the messages cross: the one with the lower <c>at</c> gives way, the same one
+    /// on every computer. Only for two seconds: a computer that started again may have a slower clock, and it still has a say.
+    /// </summary>
+    public static bool GivesWay(MonitorSwitch got, MonitorSwitch known, TimeSpan knownFor)
+        => knownFor <= Crossing && (got.At < known.At || got.At == known.At && SpaceIds.Compare(got.To, known.To) < 0);
+    public static readonly TimeSpan Crossing = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// A read of VCP 0x60 on this computer (§18.2). <paramref name="read"/> null (or 0) = it failed: input kept, shown unknown. The value
     /// is another sharing computer's known input → not shown. The user chose this computer's input and the value is something else →
     /// not shown (a third source). Otherwise it is this computer's input and it is shown.

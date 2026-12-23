@@ -1208,6 +1208,10 @@ computer that shares that monitor).
   row says "Choose which input <name> uses" (opens the Room's picker).
 - Right after a switch every computer treats the monitor as showing `to` (no waiting for reads), then confirms
   with a read 2 s later.
+- **Two at once** (2026-12-23): `at` is never lower than any switch seen before + 1, so when two cross, the one with the lower `at` (the same: the lower
+  `to`) gives way on every computer. Only against one known for 2 s or less: a computer that started again may have a slower clock.
+- **Once more:** a read more than 1.5 s after a switch still says another input → the value is written a second time, once. A waiting write is dropped when a newer
+  switch goes to a computer whose input isn't known.
 - **The cursor goes with it** (keyboard too): after a switch started by the user, the cursor lands at the centre of
   that monitor on the computer it now shows (a Roam jump to that point; nothing when Roam is off for the pair).
 - **Mac:** Apple silicon writes over `IOAVService` (I²C address 0x37, sub-address 0x51, message

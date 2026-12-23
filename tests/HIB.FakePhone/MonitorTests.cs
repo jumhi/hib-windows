@@ -407,8 +407,17 @@ public class MonitorTests
         public required FakeRoamPlatform PcInput, MacInput;
         public required FakeMonitorControl PcDdc, MacDdc;
         public required FakeMonitorWire Wire;
+        /// <summary>What both computers wrote down and what reached the monitor, in order (printed with a test that fails).</summary>
+        readonly System.Collections.Concurrent.ConcurrentQueue<(DateTime At, string Line)> _diary = new();
+        public void Keep()
+        {
+            Pc.Core.Roam.Log += l => _diary.Enqueue((DateTime.UtcNow, "PC   " + l));
+            Mac.Core.Roam.Log += l => _diary.Enqueue((DateTime.UtcNow, "Mac  " + l));
+        }
         public async ValueTask DisposeAsync()
         {
+            foreach (var (at, line) in _diary.Concat(Wire.Writes.Select(w => (w.At, $"WIRE {w.Who} wrote {w.Value:X2}"))).OrderBy(x => x.Item1))
+                TestContext.Current.TestOutputHelper?.WriteLine($"{at:ss.fff} {line}");
             await Pc.DisposeAsync();
             await Mac.DisposeAsync();
         }
@@ -434,7 +443,9 @@ public class MonitorTests
         pc.Core.Roam.SetDisplays(new[] { PcDell });
         mac.Core.Roam.SetDisplays(new[] { MacPanel, MacDell with { Monitor = macKey } });
         Assert.True(await Eventually.TrueAsync(() => pc.Core.Roam.InRoom(Mac) && mac.Core.Roam.InRoom(Pc), TimeSpan.FromSeconds(10)));
-        return new SharedDesk { Pc = pc, Mac = mac, PcInput = pcIn, MacInput = macIn, PcDdc = pcDdc, MacDdc = macDdc, Wire = wire };
+        var desk = new SharedDesk { Pc = pc, Mac = mac, PcInput = pcIn, MacInput = macIn, PcDdc = pcDdc, MacDdc = macDdc, Wire = wire };
+        desk.Keep();
+        return desk;
     }
 
     static (double, double, double, double) Mm(RoamRect r) => (Math.Round(r.X, 6), Math.Round(r.Y, 6), Math.Round(r.W, 6), Math.Round(r.H, 6));
@@ -509,6 +520,48 @@ public class MonitorTests
     }
 
     [Fact]
+    public void Of_two_switches_that_cross_the_same_one_gives_way_everywhere()
+    {
+        MonitorSwitch a = new(Key, Mac, 1000), b = new(Key, Pc, 1004), tie = new(Key, Pc, 1000);
+        var now = TimeSpan.FromMilliseconds(5);
+        Assert.True(MonitorLogic.GivesWay(a, b, now));
+        Assert.False(MonitorLogic.GivesWay(b, a, now));
+        Assert.True(MonitorLogic.GivesWay(a, tie, now) ^ MonitorLogic.GivesWay(tie, a, now));
+        Assert.False(MonitorLogic.GivesWay(a, b, TimeSpan.FromSeconds(3))); // a slower clock still has a say
+    }
+
+    [Fact]
+    public async Task Both_switch_at_the_same_moment_and_end_up_agreeing()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        d.Mac.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)!.Copy(Mac)!.Input == MonitorInputs.Hdmi1));
+        for (var i = 0; i < 4; i++)
+        {
+            d.Mac.Core.Roam.SwitchMonitor(Key, Mac);
+            d.Pc.Core.Roam.SwitchMonitor(Key, Pc);
+            Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows is { } s && Shared(d.Mac)?.Shows == s
+                && d.Wire.Input == (s == Pc ? MonitorInputs.Vga1 : MonitorInputs.Hdmi1), TimeSpan.FromSeconds(10)));
+            await Task.Delay(700, TestContext.Current.CancellationToken);
+            Assert.Equal(Shared(d.Pc)!.Shows, Shared(d.Mac)!.Shows);
+        }
+    }
+
+    [Fact]
+    public async Task A_command_the_monitor_lost_is_sent_once_more()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        d.Pc.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        d.Pc.Core.Roam.SwitchMonitor(Key, Mac);
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 1));
+        d.Wire.Input = MonitorInputs.Vga1; // it stayed where it was
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Writes.Count == 2 && d.Wire.Input == MonitorInputs.Hdmi1, TimeSpan.FromSeconds(10)));
+        Assert.Equal(Mac, Shared(d.Pc)!.Shows);
+    }
+
+    [Fact]
     public async Task Switching_is_told_at_once_and_when_it_is_done()
     {
         await using var d = await SharedDeskAsync();
@@ -522,7 +575,7 @@ public class MonitorTests
         d.Pc.Core.Roam.SwitchMonitor(Key, Pc);
         d.Pc.Core.Roam.SwitchMonitor(Key, Mac);
         Assert.True(await Eventually.TrueAsync(() => told.Any(n => n.Turn == MonitorTurn.Working && n.Text.StartsWith("Switching to ") && n.Screen == PcDell.Id)));
-        Assert.True(await Eventually.TrueAsync(() => told.LastOrDefault() is { Turn: MonitorTurn.Done }));
+        Assert.True(await Eventually.TrueAsync(() => told.LastOrDefault() is { Turn: MonitorTurn.Done }, TimeSpan.FromSeconds(10)));
     }
 
     [Fact]
