@@ -141,7 +141,7 @@ public sealed class KeyShare : IDisposable
         Again();
     }
 
-    void Again() { _gave.Clear(); foreach (var id in _states.Keys) Decide(id); Changed?.Invoke(); }
+    void Again() { lock (_gate) { _gave.Clear(); foreach (var id in _states.Keys) Decide(id); } Changed?.Invoke(); }
 
     KeyHeld Held(PhoneAgentProvider p) => _keys.Load(p) is not { } key ? default : From(p) is { } from ? new(KeyHas.Shared, from, KeyShareRules.Mark(key)) : new(KeyHas.Own);
     KeyShareState State() => new(_managed.Value, Enum.GetValues<PhoneAgentProvider>().ToDictionary(p => p.Raw(), Held), TakesRequests());
@@ -156,8 +156,7 @@ public sealed class KeyShare : IDisposable
         {
             case "aiKeyState":
                 if (KeyShareState.Parse(d) is not { } s) return;
-                _states[from] = s;
-                Decide(from);
+                lock (_gate) { _states[from] = s; Decide(from); }
                 Changed?.Invoke();
                 break;
             case "aiKeyGive":
@@ -186,6 +185,7 @@ public sealed class KeyShare : IDisposable
 
     void Answer(string id) { _ = _bus.SendAsync(id, "aiKeyState", State().ToWire()); Changed?.Invoke(); }
 
+    // One decision at a time (_gate): a give and a take must never cross.
     void Decide(string id)
     {
         if (Of(id) is not { } theirs) return;
