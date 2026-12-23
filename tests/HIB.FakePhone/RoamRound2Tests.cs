@@ -236,7 +236,7 @@ public class RoamRound2Tests
         var pill = pills[0]!;
         Assert.Equal(RoamPillKind.AdminApp, pill.Kind);
         Assert.Equal("The app in front runs as administrator — H.I.B can't type into it", pill.Text);
-        Assert.Contains(host.Core.LogLines, l => l.Contains("powershell.exe runs as administrator"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("powershell.exe runs as administrator"))));
         Assert.True(host.Core.Roam.DrainInput(TimeSpan.FromSeconds(2)));
         lock (pills) Assert.Single(pills);
     }

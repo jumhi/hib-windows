@@ -124,7 +124,7 @@ public class PhonePowerTests
 
         await phone.SendAsync("phonePower", new { idle = true });
         Assert.True(await Eventually.TrueAsync(() => host.Core.Link.PhoneIdle));
-        Assert.Contains(host.Core.LogLines, l => l.EndsWith("[phone] idle: pings every 60 s"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.EndsWith("[phone] idle: pings every 60 s"))));
         phone.AutoPong = false; // a sleeping phone says nothing
         await Task.Delay(500); // a ping already on its way may still land
         var before = phone.PingsReceived;
@@ -138,7 +138,7 @@ public class PhonePowerTests
         await phone.SendAsync("phonePower", new { idle = false });
         Assert.True(await Eventually.TrueAsync(() => phone.PingsReceived >= before + 3, TimeSpan.FromSeconds(3)));
         Assert.False(host.Core.Link.PhoneIdle);
-        Assert.Contains(host.Core.LogLines, l => l.EndsWith("[phone] awake: pings every 0.3 s"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.EndsWith("[phone] awake: pings every 0.3 s"))));
         // phonePower is the link's own business: no "handler threw" or other noise from it.
         Assert.DoesNotContain(host.Core.LogLines, l => l.Contains("phonePower"));
 

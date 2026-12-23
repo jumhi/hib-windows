@@ -25,7 +25,7 @@ public class PeerWakeTests
         await Task.Delay(2500); // several keepalive ticks (500 ms) after the wake
         Assert.True(host.Core.SpaceEngine.Network.IsLinked("A Mac"));
         Assert.DoesNotContain(host.Core.LogLines, l => l.Contains("silent for"));
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[peer] woke after"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[peer] woke after"))));
     }
 
     [Fact]

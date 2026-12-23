@@ -189,7 +189,7 @@ public class DeskHealthTests
             ((PaintedSurface)h.Desk.Surface!).Break("the graphics card was reset twice");
             h.Settle(4);
             Assert.IsType<StillDesk>(h.Desk.Surface);
-            Assert.Contains(h.Host.Core.LogLines, l => l.EndsWith("[desk] still pictures from here on: the graphics card was reset twice"));
+            Assert.True(await Eventually.TrueAsync(() => h.Host.Core.LogLines.Any(l => l.EndsWith("[desk] still pictures from here on: the graphics card was reset twice"))));
             for (var i = 0; i < 3; i++) { h.Window.Hide(); h.Settle(2); Assert.Null(h.Desk.Surface); h.Window.Show(); h.Settle(2); Assert.IsType<StillDesk>(h.Desk.Surface); }
             Assert.Equal(0, made);
             var row = (HIB.ViewModels.SwitchRow)h.Main.Catalog.Rows(HIB.ViewModels.AreaId.General).SelectMany(g => g.Rows).First(r => r.Id == "flat");

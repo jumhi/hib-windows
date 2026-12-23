@@ -43,8 +43,8 @@ public class ClipboardSyncTests
         Assert.InRange(ts, before - 50, Now + 50);
         Assert.Equal(host.Core.Space.ThisDeviceName, msg.Data.GetProperty("origin").GetString());
         // The log says what happened, never the content (§16.4).
-        Assert.Contains(host.Core.LogLines, l => l.Contains($"[clip] copied id={id[..6]} from={host.Core.Space.ThisDeviceName}"));
-        Assert.Contains(host.Core.LogLines, l => l.Contains($"[clip] sent id={id[..6]}") && l.Contains("via=phone"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains($"[clip] copied id={id[..6]} from={host.Core.Space.ThisDeviceName}"))));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains($"[clip] sent id={id[..6]}") && l.Contains("via=phone"))));
         Assert.DoesNotContain(host.Core.LogLines, l => l.Contains("copied on the PC"));
     }
 
@@ -79,7 +79,7 @@ public class ClipboardSyncTests
         await phone.SendAsync("clipboardUpdate", new { text = "from the Mac", id = "macclip0000000000000001", ts = Now, origin = "A Mac" });
         await Task.Delay(600);
         Assert.Equal("newer on the PC", host.Clipboard.Text);
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] ignored(seen) id=maccli"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] ignored(seen) id=maccli"))));
     }
 
     // ---------------- newest wins (finding 2) ----------------
@@ -96,7 +96,7 @@ public class ClipboardSyncTests
         await phone.SendAsync("clipboardUpdate", new { text = "stale from the Mac", id = "staleclip0000000000001", ts = stale, origin = "A Mac" });
         await Task.Delay(600);
         Assert.Equal("newer on the PC", host.Clipboard.Text);
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] ignored(older) id=stalec from=A Mac via=phone"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] ignored(older) id=stalec from=A Mac via=phone"))));
 
         // Within the 1.5 s skew allowance it is still applied.
         await phone.SendAsync("clipboardUpdate", new { text = "just now on the Mac", id = "freshclip0000000000001", ts = Now - 500, origin = "A Mac" });
@@ -132,7 +132,7 @@ public class ClipboardSyncTests
         await using var again = await host.ConnectPhoneAsync();
         var msg = await NextClipAsync(again, "copied while away");
         Assert.Equal(host.Core.Space.ThisDeviceName, msg.Data.GetProperty("origin").GetString());
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] sent(catch-up) id="));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] sent(catch-up) id="))));
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class ClipboardSyncTests
         host.Clipboard.FailReads = 12; // more than one look's retries
         host.Clipboard.Copy("held for a while");
         await NextClipAsync(phone, "held for a while", seconds: 6);
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] read failed"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] read failed"))));
     }
 
     [Fact]
@@ -245,8 +245,8 @@ public class ClipboardSyncTests
         pc.Raise(RoamInput.Pointer(1925, 540, false)); // cross to the Mac: no clipboard goes along
         Assert.True(await Eventually.TrueAsync(() => mac.Of("ctlEnter").Count == 1));
         Assert.Equal(JsonValueKind.Null, mac.Of("ctlEnter")[0].GetProperty("clipboard").ValueKind);
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] ignored(off)") && l.Contains("via=phone"));
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] ignored(off)") && l.Contains("via=roam"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] ignored(off)") && l.Contains("via=phone"))));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] ignored(off)") && l.Contains("via=roam"))));
     }
 
     // ---------------- Roam (§9.4, finding 8, finding 3 for Roam) ----------------
@@ -276,7 +276,7 @@ public class ClipboardSyncTests
         await mac.SendRawAsync("""{"type":"ctlEnter","data":{"x":0,"y":420,"clipboard":{"text":"from the Mac","id":"roamclip0000000000001","ts":TS,"origin":"A Mac"}}}""".Replace("TS", Now.ToString()));
         Assert.True(await Eventually.TrueAsync(() => host.Clipboard.Text == "from the Mac"));
         Assert.False(await phone.ReceivesWithinAsync("clipboardUpdate", TimeSpan.FromSeconds(1))); // the Mac sends its own copy
-        Assert.Contains(host.Core.LogLines, l => l.Contains("[clip] applied id=roamcl from=A Mac via=roam"));
+        Assert.True(await Eventually.TrueAsync(() => host.Core.LogLines.Any(l => l.Contains("[clip] applied id=roamcl from=A Mac via=roam"))));
 
         // The same clip relayed by the phone later is an echo.
         await mac.SendRawAsync("""{"type":"ctlLeave","data":{"clipboard":null}}""");

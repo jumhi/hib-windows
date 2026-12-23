@@ -867,7 +867,7 @@ public class PhoneRemoteScreenTests
         Assert.Equal(0.5f, frame.Header.CursorY, 3);
         Assert.Equal("Fake Pixel", viewer);
         Assert.Equal("Fake Pixel", rig.Remote.ViewingPhone);
-        Assert.Contains(rig.Host.Core.LogLines, l => l.Contains(@"[remote] opened by Fake Pixel display Odyssey G9 2400x674 h264"));
+        Assert.True(await Eventually.TrueAsync(() => rig.Host.Core.LogLines.Any(l => l.Contains(@"[remote] opened by Fake Pixel display Odyssey G9 2400x674 h264"))));
         lock (rig.System.Awake) Assert.Equal(RemoteAwake.System | RemoteAwake.Display, rig.System.Awake[^1]);
     }
 
@@ -913,7 +913,7 @@ public class PhoneRemoteScreenTests
         Assert.Null(rig.Remote.ViewingPhone);
         Assert.True(rig.Screens.Last.Disposed);
         Assert.True(await Eventually.TrueAsync(() => { lock (rig.System.Awake) return rig.System.Awake[^1] == RemoteAwake.None; }));
-        Assert.Contains(rig.Host.Core.LogLines, l => l.Contains("[remote] closed (no ping for 5 s)"));
+        Assert.True(await Eventually.TrueAsync(() => rig.Host.Core.LogLines.Any(l => l.Contains("[remote] closed (no ping for 5 s)"))));
     }
 
     [Fact]
