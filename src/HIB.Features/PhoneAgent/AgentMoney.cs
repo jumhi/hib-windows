@@ -437,15 +437,16 @@ internal sealed partial class AgentPurchase
 
     public IReadOnlyList<AgentSum> Sums { get; }
 
-    /// <param name="says">The question itself was about paying.</param>
-    public AgentPurchase(string question, AgentSeen? shown = null, bool says = true)
+    /// <summary>The yes is for the page the question showed.</summary>
+    public bool ForPage => _shown is not null;
+
+    public AgentPurchase(string question, AgentSeen? shown = null)
     {
         var q = Regex.Replace(question, "[“”\"«»]", " ");
         Sums = AgentSum.All(q, loose: true);
         _to = To().Match(q) is { Success: true } m ? AgentGuard.Split(m.Value).Skip(1).Take(4).ToHashSet() : [];
-        // The question has to name one of the amounts there. Where there are none it has to be about paying itself: a yes to "Send Ali a message"
-        // buys nothing (stricter than the Mac).
-        _shown = shown is not null && (shown.Sums.Count == 0 ? says : shown.Sums.Any(Mine)) ? shown : null;
+        // The question has to name one of the amounts there, where there are any.
+        _shown = shown is not null && (shown.Sums.Count == 0 || shown.Sums.Any(Mine)) ? shown : null;
     }
 
     [GeneratedRegex(@"\b(?:to|at|from|لـ|الى|إلى)\s+([^,.;:]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex To();

@@ -514,7 +514,7 @@ public sealed partial class PhoneAgentController : ObservableObject
                 case "request_confirmation":
                 {
                     // A payment was held back: the question says what the page really shows, whatever the model wrote.
-                    var approved = await ApproveAsync(Str("summary"), ct, page: _guard.Looked(Now));
+                    var approved = await ApproveAsync(Str("summary"), ct, page: _guard.Looked(Now, Str("summary")));
                     if (ct.IsCancellationRequested) return new ToolResult("Cancelled.", IsError: true, Finished: true);
                     return new ToolResult(approved
                         ? "approved: the user approved exactly this action. Perform it now."

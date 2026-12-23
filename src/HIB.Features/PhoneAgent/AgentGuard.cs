@@ -428,14 +428,26 @@ internal sealed class AgentGuard
         return _seen?.Page;
     }
 
+    /// <summary>The page to show with this question. A question that is plainly about something else, with none of its amounts, goes without.</summary>
+    internal AgentSeen? Looked(double now, string question)
+    {
+        if (Looked(now) is not { } page) return null;
+        var k = Of(question, all: true);
+        var named = AgentSum.All(question, loose: true);
+        return k == AgentKind.None || k.HasFlag(AgentKind.Pay) || page.Sums.Any(a => named.Any(n => n.Same(a))) ? page : null;
+    }
+
     /// <summary>The user said yes to one thing: only what the question was about.</summary>
     public void Approved(string question, double now)
     {
         (_until, _agreed, _again, _handed) = (now + 120, Of(question), double.NegativeInfinity, double.NegativeInfinity);
-        var says = _agreed.HasFlag(AgentKind.Pay);
-        if (_seen is not null) _agreed |= AgentKind.Pay; // the question said that it pays, and what the page shows
-        _purchase = _agreed.HasFlag(AgentKind.Pay) ? new AgentPurchase(question, _seen?.Page, says) : null;
-        _seen = null;
+        // The question said what the page shows. Where that is no amount, it has to be about paying itself: a yes to a message buys nothing.
+        bool about = _agreed.HasFlag(AgentKind.Pay);
+        var shown = Looked(now, question) is { } page && (about || page.Sums.Count > 0) ? page : null;
+        var purchase = about || shown is not null ? new AgentPurchase(question, shown) : null;
+        _purchase = about || purchase is { ForPage: true } ? purchase : null;
+        if (_purchase is not null) _agreed |= AgentKind.Pay;
+        if (shown is not null) _seen = null;
     }
 
     /// <summary>A new task starts without any yes.</summary>

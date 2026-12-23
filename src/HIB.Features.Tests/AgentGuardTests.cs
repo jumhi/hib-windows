@@ -566,8 +566,15 @@ public class AgentGuardTests
         Assert.Equal([true], Buy("Pay AED 10 for parking", true, ("In front: Google Chrome, Payment", "Confirm")));
         Assert.Equal([false], Buy("Send AED 500 to Ahmed", false, ("In front: Google Chrome, FAB Transfer\nText \"To\" 100,200\nText \"Bilal Khan\" 100,226\nText \"AED 500.00\" 100,300", "Confirm"))); // somebody else, on the line below
         // A yes to something else buys nothing, also where no amount can be read.
-        Assert.Equal([false], Buy("Send Ali a message", true, ("In front: Google Chrome, Payment", "Confirm")));
+        Assert.Equal([false], Buy("Send Ali a message", true, ("In front: Google Chrome, Payment", "Place order")));
         Assert.Equal([false], Buy("Send Ali a message", true, (uber, "Confirm UberX")));
+        // Only a question about the payment says what the page shows.
+        g = new AgentGuard();
+        Assert.False(g.Allows(AgentKind.Pay, 0, uberTree, "Confirm UberX", "Google Chrome, Uber"));
+        Assert.Equal([false, false, true, true, true], new[] { "Send Ali the file", "Upload the file to the site", "Confirm the UberX", "Send AED 45 with it", "Order the ride" }.Select(q => g.Looked(1, q) is not null));
+        g.Approved("Send Ali the file", 1); // sending goes, paying doesn't, and the real question still says it
+        Assert.Equal((true, false), (g.Allows(AgentKind.Send, 2), g.Allows(AgentKind.Pay, 3, uberTree, "Confirm UberX", "Google Chrome, Uber")));
+        Assert.NotNull(g.Looked(4, "Order the ride"));
         const string end = "In front: Safari, Checkout\nText \"Order total AED 240\" 3,3";
         Assert.Equal([true, true, true, false], Buy("Place the noon order for AED 240", false, ("In front: Safari, Cart | noon\nText \"Total AED 240\" 300,340", "Checkout"), (end, "Continue"), (end, "Place order"), (end, "Place order")));
     }
