@@ -1,0 +1,40 @@
+# H.I.B Guard on this throw-away machine: set up, tried, tried as a normal user, removed, and nothing left behind.
+param([string]$Exe, [string]$Out)
+. "$PSScriptRoot/common.ps1"
+New-Item -ItemType Directory -Force $Out | Out-Null
+$check = 'C:\hib-check'
+dotnet publish tests/HIB.GuardCheck -c Release -r win-x64 --self-contained -o $check
+if ($LASTEXITCODE) { throw 'the check could not be built' }
+
+# A password this script knows, for the user who is signed in; the machine is thrown away afterwards.
+$password = 'Hib-' + [Guid]::NewGuid().ToString('N').Substring(0, 12) + '-aA1'
+Write-Host "::add-mask::$password"
+net user $env:USERNAME $password | Out-Null
+if ($LASTEXITCODE) { Write-Host '::warning::the password could not be set: no try at the lock screen' } else { $env:HIB_CHECK_PASSWORD = $password }
+$env:HIB_CHECK_SCRIPTS = $PSScriptRoot
+$wrong = @()
+try {
+    & "$check\HIB.GuardCheck.exe" try (Resolve-Path $Exe) $Out
+    if ($LASTEXITCODE) { $wrong += 'the guard' }
+
+    # The same as somebody without rights.
+    net user hibnormal $password /add | Out-Null
+    $who = [pscredential]::new("$env:COMPUTERNAME\hibnormal", (ConvertTo-SecureString $password -AsPlainText -Force))
+    $file = 'C:\hib-check\deny.txt'
+    icacls $check /grant 'Users:(OI)(CI)RX' | Out-Null
+    $p = Start-Process "$check\HIB.GuardCheck.exe" -ArgumentList 'deny' -Credential $who -WorkingDirectory $check -PassThru -RedirectStandardOutput $file
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); $wrong += 'the normal user (no end)' }
+    Get-Content $file | Write-Host
+    if (-not (Select-String -Path $file -Pattern 'Everything as it should be' -Quiet)) { $wrong += 'the normal user' }
+}
+finally {
+    if (Test-Path "$env:ProgramFiles\H.I.B\Guard\log\guard.log") { Copy-Item "$env:ProgramFiles\H.I.B\Guard\log\guard.log" "$Out\guard.log" }
+}
+& "$check\HIB.GuardCheck.exe" remove
+if ($LASTEXITCODE) { $wrong += 'removing it' }
+if (Test-Path "$env:ProgramFiles\H.I.B") { $wrong += 'its folder is still there' }
+if (Get-Service HIBGuard -ErrorAction SilentlyContinue) { $wrong += 'its service is still there' }
+if (Get-NetFirewallRule -DisplayName 'H.I.B Guard' -ErrorAction SilentlyContinue) { $wrong += 'its firewall rule is still there' }
+if (Get-Process 'HIB-Guard' -ErrorAction SilentlyContinue) { $wrong += 'it still runs' }
+if ($wrong) { throw ('Wrong: ' + ($wrong -join '; ')) }
+Write-Host 'Set up, tried and removed.'

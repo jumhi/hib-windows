@@ -1550,19 +1550,19 @@ the remote department should not have any hindrance." Changes §9 ("can't drive 
 ### 23.1 Why a part of its own
 Windows keeps the lock screen, sign-in and "allow this app?" (UAC) on a separate desktop, and shields admin windows from normal programs. Only a
 part running as the system may see and drive them. **H.I.B Guard** (name in the UI: "Lock screen and admin windows") is that part: the same
-`HIB.exe --guard`, copied to `%ProgramFiles%\H.I.B\Guard\` (admins only may write there), a LocalSystem service with automatic start, and a worker
+`HIB.exe --guard`, copied to `%ProgramFiles%\H.I.B\Guard\HIB-Guard.exe` (admins only may write there), a LocalSystem service with automatic start, and a worker
 it starts in the active console session, which follows the input desktop (`OpenInputDesktop` + `SetThreadDesktop`), sends input with `SendInput` and
 takes pictures of it. Set up once from H.I.B with one UAC prompt; "Turn off" and the uninstaller remove service, folder, firewall rule and keys.
 - **Not on managed PCs** (domain, Entra or MDM): not offered, with the same words as unlock. Checked again by the elevated part and by the service at start.
 - **Nobody but a device the person allowed can use it**, not even other programs of the same user (they could otherwise press Yes in UAC). So it doesn't
-  listen to H.I.B's own window or pipe for input: devices talk to it directly, over a sealed line of its own (§23.2), with keys only the system can read.
+  listen to H.I.B's own window or pipe for input (a local pipe tells H.I.B only the state and the names of the allowed devices, and takes Stop): devices talk to it directly, over a sealed line of its own (§23.2), with keys only the system can read.
 - A pill "● <device> is controlling this PC" on the normal desktop as long as a device drives it; Stop there ends it for 60 s. Everything is
   logged without keys or text. **The assistant never uses this line**: no password, no UAC answer by an AI (§20 stays as it is: `locked`).
 
 ### 23.2 The sealed line
 TCP **6997**, all addresses, one firewall rule for exactly this program (private and domain networks, and the Tailscale adapter). Frames: `u32` little-endian length
 (≤ 4 MB) + body. P-256 keys as X9.63 uncompressed points (65 bytes), base64 in JSON. `G` = the guard's long-term key (private part: file readable only by SYSTEM,
-DPAPI machine scope), `D` = the device's long-term key (Mac: Keychain; phone: Keystore-wrapped; one per device and PC).
+DPAPI under the system's own account; machine scope would let any user open a copy), `D` = the device's long-term key (Mac: Keychain; phone: Keystore-wrapped; one per device and PC).
 1. Device → guard, plain JSON: `{"v":1,"device":"<device id>","e":"<ephemeral public key>","n":"<16 random bytes, base64>"}`
 2. Guard → device, plain JSON: `{"v":1,"e":"<ephemeral public key>","n":"<16 random bytes>"}`; an unknown device gets exactly the same answer and fails at step 3.
 3. `ikm = ECDH(eD,eG) ‖ ECDH(D,eG) ‖ ECDH(eD,G)` (raw X coordinates, 32 bytes each), `salt = SHA256(body1 ‖ body2)`, HKDF-SHA256 with info
@@ -1584,16 +1584,20 @@ DPAPI machine scope), `D` = the device's long-term key (Mac: Keychain; phone: Ke
 
 ### 23.4 What goes over it (JSON inside the sealed frames; a picture frame begins with byte 0x01 instead of `{`)
 ```json
-G→D {"t":"state","desk":"user|lock|signin|uac","admin":false,"user":"<shown name or \"\">","screens":[{"id","x","y","w","h","main"}],"unlock":false}
+G→D {"t":"state","desk":"user|lock|signin|uac","admin":false,"user":"<shown name or \"\">","screens":[{"id","x","y","w","h","main"}],"unlock":false,"drive":"on|off|stopped"}
 D→G {"t":"drive","on":true}                       // from here this device's input counts; one device at a time, the newest wins
 D→G {"t":"move","x":,"y":} {"t":"rel","dx":,"dy":} {"t":"button","b":"left","down":true} {"t":"wheel","dx":,"dy":} {"t":"key","usage":4,"down":true}   // as ctl* in §9.3
 D→G {"t":"text","s":"…"}                          // Unicode typing (phone keyboard, password field); ≤ 512 characters; never logged, buffers wiped
-D→G {"t":"see","on":true,"maxW":1600}             // pictures of the desk while it isn't "user"
+D→G {"t":"see","on":true,"maxW":1600,"display":"<screen id or \"\" = main>"}   // pictures of that screen while the desk isn't "user"
 G→D 0x01 ‖ u32 seq ‖ u16 w ‖ u16 h ‖ f32 cursorX ‖ f32 cursorY ‖ JPEG     // little-endian; only when something changed, ≤ 8 a second, newest wins
 D→G {"t":"wakeScreen"}                            // lifts the curtain: display on, one harmless key
 D→G {"t":"cad"}                                   // Ctrl+Alt+Del, only while the PC asks for it
 D→G {"t":"ping","n":1} / G→D {"t":"pong","n":1}   // every 5 s; 15 s of silence closes; all held keys and buttons are let go on close
 ```
+- `drive` in `state`: `on` = this device drives; `off` = nobody or another device does; `stopped` = someone pressed Stop at the PC, `drive` is refused until it says `off` again (60 s).
+  Input of a device that doesn't drive is ignored. A `text` of more than 512 characters is ignored whole, never cut. `see` and `drive` don't need each other.
+- `x`,`y` of `move` are the PC's points like in `screens` (§9.3). `cursorX`,`cursorY` are fractions of the picture = of that one screen, so a tap at (fx, fy) is `move` to
+  (`x + fx·w`, `y + fy·h`) of the screen that was asked for.
 - `desk`: `signin` = nobody is signed in yet (after a restart), `lock` = someone is, `uac` = "allow this app?". `admin` = the window in front belongs to an admin program.
 - **Who sends what where:** while `desk` ≠ `user` or `admin` is true, a device that is allowed sends its input over this line **instead of** `ctl*` / `remoteControl`. Otherwise as today.
   Shared mouse: the controller keeps the line open from `ctlEnter` on; crossing onto a locked PC (or one at sign-in, where H.I.B itself doesn't run yet) works, edges and the way home stay as they are.

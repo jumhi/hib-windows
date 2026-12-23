@@ -13,6 +13,8 @@ sealed class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // H.I.B Guard (SPACE.md §23) is this same exe, run by Windows as the system: nothing of the app may start there.
+        if (HIB.Core.Guard.GuardEntry.Run(args) is { } guard) return guard;
         HIB.Services.Crash.Install();
         HIB.Services.Crash.WayBack = HIB.Core.Install.SetupLauncher.WayBack;
         try { return Run(args); }
