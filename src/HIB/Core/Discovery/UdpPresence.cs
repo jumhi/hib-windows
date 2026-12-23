@@ -80,14 +80,10 @@ public sealed class UdpPresence : IDisposable
         {
             Log?.Invoke($"UDP {BroadcastPort} listen failed: {ex.Message} (broadcasting only)");
         }
-        _ = PeriodicLoopAsync(_cts.Token);
         _ = BurstAsync();
-        if (Beacon is not null)
-        {
-            try { NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged; } catch { /* not on every platform */ }
-            _ = BeaconLoopAsync(_cts.Token);
-            _ = BeaconBurstAsync();
-        }
+        _ = BeaconBurstAsync();
+        try { NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged; } catch { /* not on every platform */ }
+        _ = SearchLoopAsync(_cts.Token);
     }
 
     public void Stop()
@@ -195,15 +191,30 @@ public sealed class UdpPresence : IDisposable
         catch { }
     }
 
+    readonly SearchPace _phonePace = new(DateTime.UtcNow), _peerPace = new(DateTime.UtcNow);
+    readonly Dictionary<string, DateTime> _heard = new();
+
+    /// <summary>Finding something just became likely (someone opened H.I.B, another network, this computer woke up): call out now and quickly again.</summary>
+    public void LookAgain()
+    {
+        var now = DateTime.UtcNow;
+        _phonePace.Quicken(now);
+        _peerPace.Quicken(now);
+        Beacon?.LookAgain();
+    }
+
     /// <summary>
-    /// The periodic beacon: every 10 s while a known peer has no live link (every 5 minutes while the linked phone sleeps).
+    /// Calls out for the phone while it isn't linked and for known computers that aren't, at the pace of <see cref="SearchPace"/>.
     /// A tick that comes far too late means this computer slept: a burst goes out on wake.
     /// </summary>
-    async Task BeaconLoopAsync(CancellationToken ct)
+    async Task SearchLoopAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(BeaconTick);
         var lastTick = DateTime.UtcNow;
-        var lastSent = DateTime.UtcNow; // the start burst just went out
+        _phonePace.Called(lastTick); // the start bursts just went out
+        _peerPace.Called(lastTick);
+        var linked = _isConnected();
+        var missing = Beacon?.Missing ?? "";
         try
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
@@ -213,20 +224,27 @@ public sealed class UdpPresence : IDisposable
                 lastTick = now;
                 try
                 {
-                    if (gap > BeaconTick * 5)
+                    var slept = gap > BeaconTick * 5;
+                    if (slept) LookAgain();
+                    // It just left: look for it quickly again.
+                    if (_isConnected() is var up && up != linked) { linked = up; if (!up) _phonePace.Quicken(now); }
+                    if ((Beacon?.Missing ?? "") is var gone && gone != missing) { missing = gone; _peerPace.Quicken(now); }
+
+                    if (!linked && (slept || _phonePace.Due(now))) SendOnce();
+                    if (slept)
                     {
-                        lastSent = now;
+                        _peerPace.Called(now);
                         if (Beacon is { CanBeacon: true })
                         {
                             Log?.Invoke($"[peer] woke after {gap.TotalSeconds:0}s: sending a beacon burst");
                             _ = BeaconBurstAsync();
                         }
                     }
-                    else if (now - lastSent >= PhonePower.BeaconInterval(PhoneIdle(), PeerBeacon.PeriodicInterval) || now < lastSent)
-                    {
-                        lastSent = now;
-                        if (Beacon is { ShouldBeacon: true }) SendBeacon();
-                    }
+                    else if (missing.Length > 0 && _peerPace.Due(now, PhoneIdle())) SendBeacon();
+
+                    var stale = _phones.Where(p => now - p.Value.LastSeenUtc > TimeSpan.FromSeconds(35)).Select(p => p.Key).ToList();
+                    foreach (var k in stale) _phones.TryRemove(k, out _);
+                    if (stale.Count > 0) PhonesChanged?.Invoke();
                 }
                 catch { }
             }
@@ -244,6 +262,8 @@ public sealed class UdpPresence : IDisposable
             try { await Task.Delay(NetworkSettle, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
             finally { Interlocked.Exchange(ref _networkBurstPending, 0); }
+            LookAgain();
+            if (!_isConnected()) await BurstAsync().ConfigureAwait(false);
             if (Beacon is { CanBeacon: true })
             {
                 Log?.Invoke("[peer] network changed: sending a beacon burst");
@@ -258,22 +278,6 @@ public sealed class UdpPresence : IDisposable
         var source = from.Address.IsIPv4MappedToIPv6 ? from.Address.MapToIPv4() : from.Address;
         if (source.AddressFamily != AddressFamily.InterNetwork) return;
         if (host.OnPeerBeacon(packet, source.ToString()) && host.CanBeacon) ReplyBeacon(source);
-    }
-
-    async Task PeriodicLoopAsync(CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
-            {
-                if (!_isConnected()) SendOnce();
-                var stale = _phones.Where(p => DateTime.UtcNow - p.Value.LastSeenUtc > TimeSpan.FromSeconds(35)).Select(p => p.Key).ToList();
-                foreach (var k in stale) _phones.TryRemove(k, out _);
-                if (stale.Count > 0) PhonesChanged?.Invoke();
-            }
-        }
-        catch (OperationCanceledException) { }
     }
 
     async Task ListenLoopAsync(UdpClient udp, CancellationToken ct)
@@ -307,6 +311,9 @@ public sealed class UdpPresence : IDisposable
                         if (!ips.Contains(sender) && NetworkInfo.IsPrivate(sender) && !localIps.Contains(sender)) ips.Insert(0, sender);
                         var isNew = !_phones.ContainsKey(id);
                         _phones[id] = new DiscoveredPhone(id, root.Str("name") ?? "Android", ips, DateTime.UtcNow);
+                        // A phone that wasn't there for a while: answer it quickly. (One that merely answers us doesn't count.)
+                        if (!_heard.TryGetValue(id, out var before) || DateTime.UtcNow - before > TimeSpan.FromMinutes(10)) _phonePace.Quicken(DateTime.UtcNow);
+                        _heard[id] = DateTime.UtcNow;
                         if (isNew)
                         {
                             Log?.Invoke($"UDP: found phone {root.Str("name")} at {string.Join(",", ips)}");

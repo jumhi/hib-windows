@@ -157,6 +157,12 @@ public class PeerBeaconTests
         Assert.False(PeerBeacon.ShouldSendPeriodic(true, [], [], "Office PC"));
         // This computer listed among the known peers doesn't count.
         Assert.False(PeerBeacon.ShouldSendPeriodic(true, [Peer("office pc")], [], "Office PC"));
+        // Nobody has seen it for 21 days: nothing goes out for it. One that was never linked is still looked for.
+        var now = DateTimeOffset.Now;
+        KnownPeer[] some = [Peer("Old Mac") with { LastSeen = now.AddDays(-21) }, Peer("New Mac") with { LastSeen = now.AddDays(-20) }, Peer("Never")];
+        Assert.Equal("Never|New Mac", PeerBeacon.Missing(true, some, [], "Office PC", now));
+        Assert.Equal("", PeerBeacon.Missing(true, some[..1], [], "Office PC", now));
+        Assert.Equal("Never", PeerBeacon.Missing(true, some, ["new mac"], "Office PC", now));
     }
 
     // ---------------- wired into the Space engine ----------------

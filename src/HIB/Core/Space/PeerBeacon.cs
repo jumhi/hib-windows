@@ -24,6 +24,10 @@ public interface IPeerBeaconHost
     bool CanBeacon { get; }
     /// <summary>The periodic beacon is due: a space key and at least one known peer with no live link.</summary>
     bool ShouldBeacon { get; }
+    /// <summary>Which computers it's for: a change starts the quick pace over. Empty: none.</summary>
+    string Missing => ShouldBeacon ? "someone" : "";
+    /// <summary>Finding them just became likely: try their last addresses again too.</summary>
+    void LookAgain() { }
     /// <summary>This computer's beacon packet (null: none to send).</summary>
     string? BeaconJson();
     /// <summary>Handles a received beacon; true when a unicast beacon should go back to <paramref name="sourceIp"/>.</summary>
@@ -175,10 +179,15 @@ public sealed class PeerBeacon
     /// peer (other than itself) has no live link. Silent otherwise.
     /// </summary>
     public static bool ShouldSendPeriodic(bool hasSpaceKey, IEnumerable<KnownPeer> known, IEnumerable<string> linkedIds, string selfId)
+        => Missing(hasSpaceKey, known, linkedIds, selfId, DateTimeOffset.Now).Length > 0;
+
+    /// <summary>The computers it's sent for, without those nobody has seen for 21 days (<see cref="Discovery.SearchPace.Forgotten"/>).</summary>
+    public static string Missing(bool hasSpaceKey, IEnumerable<KnownPeer> known, IEnumerable<string> linkedIds, string selfId, DateTimeOffset now)
     {
-        if (!hasSpaceKey) return false;
+        if (!hasSpaceKey) return "";
         var linked = linkedIds.ToList();
-        return known.Any(k => !string.IsNullOrWhiteSpace(k.Id) && !SpaceIds.Same(k.Id, selfId) && !linked.Any(l => SpaceIds.Same(l, k.Id)));
+        return string.Join("|", known.Where(k => !string.IsNullOrWhiteSpace(k.Id) && !SpaceIds.Same(k.Id, selfId) && !linked.Any(l => SpaceIds.Same(l, k.Id))
+                                                 && !Discovery.SearchPace.IsForgotten(k.LastSeen, now)).Select(k => k.Id).Order(StringComparer.Ordinal));
     }
 
     /// <summary>The log line for an accepted beacon.</summary>

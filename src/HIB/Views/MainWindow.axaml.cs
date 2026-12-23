@@ -36,6 +36,7 @@ public partial class MainWindow : Window
             else AppController.Current?.SendDroppedFiles(paths);
         });
         Desk.Glass = new PhoneGlass();
+        Activated += (_, _) => AppController.Current?.Core.SomeoneIsHere();
         SizeChanged += (_, _) => Arrange();
         Foot.SizeChanged += (_, _) => Arrange();
         AddHandler(KeyDownEvent, Keys, Avalonia.Interactivity.RoutingStrategies.Bubble);

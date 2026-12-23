@@ -22,7 +22,8 @@ public sealed class PeerNetworkOptions
     public TimeSpan HelloTimeout { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(5);
     /// <summary>Retry delays after failed dials: 5 s, 10 s, 20 s, … capped at 60 s.</summary>
-    public TimeSpan[] Backoff { get; set; } = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(60) };
+    public TimeSpan[] Backoff { get; set; } = { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(60),
+        TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(120), TimeSpan.FromSeconds(300) };
     /// <summary>How often the dialler looks for peers without a link.</summary>
     public TimeSpan DialTick { get; set; } = TimeSpan.FromSeconds(1);
     /// <summary>
@@ -248,6 +249,8 @@ public sealed class PeerNetwork : IDisposable
             foreach (var peer in _known())
             {
                 if (SpaceIds.Same(peer.Id, own) || peer.Port <= 0 || peer.Ips.Count == 0) continue;
+                // Not seen for 21 days: it calls when it's back (a beacon, or the phone names it).
+                if (Discovery.SearchPace.IsForgotten(peer.LastSeen, DateTimeOffset.Now)) continue;
                 DialState st;
                 lock (_gate)
                 {

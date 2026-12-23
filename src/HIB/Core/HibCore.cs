@@ -248,6 +248,15 @@ public sealed class HibCore : IDisposable
         Mdns.Start();
     }
 
+    DateTime _lookedAgain;
+    /// <summary>Someone opened H.I.B's window: whoever isn't linked is looked for quickly again (SPACE.md §17), at most once a minute.</summary>
+    public void SomeoneIsHere()
+    {
+        if (DateTime.UtcNow - _lookedAgain < TimeSpan.FromMinutes(1)) return;
+        _lookedAgain = DateTime.UtcNow;
+        if (Udp is { } udp) udp.LookAgain(); else SpaceEngine.LookAgain();
+    }
+
     /// <summary>Restart discovery (after a rename or network change).</summary>
     public void RestartDiscovery()
     {

@@ -91,6 +91,49 @@ public class DiscoveryTests
         Assert.Contains(ParseAll(reply), x => x.Type == 33);
     }
 
+    // ---------------- how often this computer calls out (SPACE.md §17) ----------------
+
+    static readonly DateTime T0 = new(2026, 12, 23, 1, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>How often it calls in the hours from the start, looking every two seconds like the real loop.</summary>
+    static int[] Hours(SearchPace p, int hours, bool phoneIdle = false)
+    {
+        var n = new int[hours];
+        for (var s = 2; s <= hours * 3600; s += 2) if (p.Due(T0.AddSeconds(s), phoneIdle)) n[(s - 1) / 3600]++;
+        return n;
+    }
+
+    [Fact]
+    public void Calling_for_someone_who_is_away_gets_rare()
+    {
+        var p = new SearchPace(T0);
+        p.Called(T0);
+        var n = Hours(p, 3);
+        TestContext.Current.TestOutputHelper?.WriteLine("calls an hour, 360 before: " + string.Join(", ", n));
+        Assert.InRange(n[0], 36, 42);
+        Assert.Equal(12, n[1]);
+        Assert.Equal(12, n[2]);
+        var asleep = new SearchPace(T0);
+        asleep.Called(T0);
+        Assert.All(Hours(asleep, 2, phoneIdle: true), h => Assert.InRange(h, 11, 12)); // a sleeping phone: rare from the first minute
+    }
+
+    [Fact]
+    public void Something_new_makes_it_quick_again()
+    {
+        var p = new SearchPace(T0);
+        Assert.Equal(SearchPace.Quick, p.Gap(T0.AddMinutes(1)));
+        Assert.Equal(SearchPace.Calm, p.Gap(T0.AddMinutes(4)));
+        Assert.Equal(SearchPace.Rare, p.Gap(T0.AddHours(5)));
+        p.Called(T0.AddHours(5));
+        Assert.False(p.Due(T0.AddHours(5).AddMinutes(2)));
+        p.Quicken(T0.AddHours(5).AddMinutes(2)); // someone opened H.I.B
+        Assert.True(p.Due(T0.AddHours(5).AddMinutes(2)));
+        Assert.False(p.Due(T0.AddHours(5).AddMinutes(2).AddSeconds(8)));
+        Assert.True(p.Due(T0.AddHours(5).AddMinutes(2).AddSeconds(10)));
+        Assert.True(p.Due(T0.AddDays(-1))); // the clock was set back
+    }
+
     [Fact]
     public void Presence_and_wakeup_payloads_match_phone_parser()
     {

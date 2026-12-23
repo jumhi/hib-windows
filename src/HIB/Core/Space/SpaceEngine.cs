@@ -411,6 +411,11 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     public bool ShouldBeacon
         => _options.PeerLinks && PeerBeacon.ShouldSendPeriodic(HasSpaceKey, _peers.All, _net.Links.Select(l => l.PeerId), ThisDeviceName);
 
+    public string Missing => _options.PeerLinks ? PeerBeacon.Missing(HasSpaceKey, _peers.All, _net.Links.Select(l => l.PeerId), ThisDeviceName, DateTimeOffset.Now) : "";
+
+    /// <summary>Someone opened H.I.B, or the network changed: try the other computers now.</summary>
+    public void LookAgain() => _net.ResetBackoff();
+
     public string? BeaconJson() => PeerBeacon.BuildJson(ThisDeviceName, SpaceIds.ThisPlatform, _server.Port);
 
     public bool OnPeerBeacon(PeerBeaconPacket packet, string sourceIp)
@@ -430,7 +435,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         if (!_options.PeerLinks) return false;
         var d = _beacon.Decide(packet, sourceIp, ThisDeviceName, _peers.All, _net.Links.Select(l => l.PeerId), localIps);
         if (!d.Accepted || d.PeerId is not { } id) return false;
-        var changed = _peers.Upsert(id, null, null, null, null, d.Port, preferredIp: sourceIp);
+        var changed = _peers.Upsert(id, null, null, null, null, d.Port, preferredIp: sourceIp, seen: true);
         _net.ResetBackoff(id);
         if (d.Log) WriteLog(PeerBeacon.LogLine(id, sourceIp));
         if (changed) RaiseChanged();

@@ -188,7 +188,7 @@ two computers on the same network never linked.
   - a burst of 3, 100 ms apart, at start, on a network change and on wake from sleep, when this computer
     has a space key (a computer may skip the burst while every known peer is linked). Where there is no
     wake event, a 10 s tick that arrives late counts as a wake;
-  - then one every **10 s** while this computer has a space key and at least one known peer with no live
+  - then one every **10 s** (rarer the longer it takes, §17) while this computer has a space key and at least one known peer with no live
     link (every 5 minutes while the linked phone sleeps, §17). Silent otherwise.
 - **Receiving** runs all the time, whether or not the phone is connected:
   - Ignore your own id, and ids that aren't known peers (new computers still come from the phone). Ids
@@ -1106,8 +1106,13 @@ with two computers the phone could barely sleep (battery data: awake 61% of scre
 - **Broadcasts** reach a sleeping phone too (it holds a multicast lock): while its link is idle the periodic peer beacon
   (§3.3.1) goes out every **5 minutes**, not 10 s, and a built-in mDNS responder makes no announcements by itself. Bursts
   (start, network change, wake), answers and replies stay.
+- **Calling for a device that isn't there** (presence to an unlinked phone, and the peer beacon): every **10 s** for the first 3 minutes,
+  every **minute** until a quarter of an hour, then every **5 minutes**. The quick pace starts over when the device just left, on another
+  network, when this computer wakes up, when someone opens H.I.B's window, and when a phone is heard that was silent for 10 minutes. The
+  direct attempts to reach a known computer slow down the same way (5 s … 60 s … 5 minutes).
+- **A computer nobody has seen for 21 days** gets nothing: no beacon, no attempts. Its own beacon, or the phone naming it, brings it back.
 - **The measure:** a linked phone that sleeps while nothing happens gets about 60 pings an hour and nothing else, and no adb
-  command runs.
+  command runs. Calling for one that is away: about 40 times in the first hour and 12 in each hour after that (it was 360).
 - **Computer, on `idle:false`, on a new link, or if it never got `phonePower`:** the awake behaviour (4.5 s pings,
   its usual timeout). A computer that doesn't know `phonePower` ignores it, which is safe.
 - **Phone:** its own WebSocket-level ping (OkHttp) goes from 5 s to **30 s** on every link; computers' pings and
