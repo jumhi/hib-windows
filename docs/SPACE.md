@@ -640,7 +640,7 @@ left on the desktop it stays on the desktop; one card with the right icon while 
   install, which would void the grant). The main app talks to it over a 0600 Unix socket in that
   folder. Settings shows "Allow H.I.B Input" with a button that opens the right Privacy pane, and a
   live tick once granted.
-- **Windows:** works without admin; it can't drive elevated (admin) windows or the lock screen — say
+- **Windows:** works without admin; without the guard (§23) it can't drive elevated (admin) windows or the lock screen — say
   so in one line in the Devices row's info.
 
 ## 10. Room: arrange your desk
@@ -1542,3 +1542,80 @@ side keep working as they are.
 
 ### 22.6 A computer without a name
 - `desktopsList` never contains a computer the phone knows only by its address. It appears once it has said its name in `macInfo`.
+
+## 23. Remote without gaps: lock screen, passwords, admin windows, waking, seeing (2026-12-23)
+Haitham: "if I want to write a password on my Windows, my keyboard cannot control it … wake up the PC … I can type the password in the remote …
+the remote department should not have any hindrance." Changes §9 ("can't drive the lock screen"), §15 (no picture while locked, `unlock` on Windows).
+
+### 23.1 Why a part of its own
+Windows keeps the lock screen, sign-in and "allow this app?" (UAC) on a separate desktop, and shields admin windows from normal programs. Only a
+part running as the system may see and drive them. **H.I.B Guard** (name in the UI: "Lock screen and admin windows") is that part: the same
+`HIB.exe --guard`, copied to `%ProgramFiles%\H.I.B\Guard\` (admins only may write there), a LocalSystem service with automatic start, and a worker
+it starts in the active console session, which follows the input desktop (`OpenInputDesktop` + `SetThreadDesktop`), sends input with `SendInput` and
+takes pictures of it. Set up once from H.I.B with one UAC prompt; "Turn off" and the uninstaller remove service, folder, firewall rule and keys.
+- **Not on managed PCs** (domain, Entra or MDM): not offered, with the same words as unlock. Checked again by the elevated part and by the service at start.
+- **Nobody but a device the person allowed can use it**, not even other programs of the same user (they could otherwise press Yes in UAC). So it doesn't
+  listen to H.I.B's own window or pipe for input: devices talk to it directly, over a sealed line of its own (§23.2), with keys only the system can read.
+- A pill "● <device> is controlling this PC" on the normal desktop as long as a device drives it; Stop there ends it for 60 s. Everything is
+  logged without keys or text. **The assistant never uses this line**: no password, no UAC answer by an AI (§20 stays as it is: `locked`).
+
+### 23.2 The sealed line
+TCP **6997**, all addresses, one firewall rule for exactly this program (private and domain networks, and the Tailscale adapter). Frames: `u32` little-endian length
+(≤ 4 MB) + body. P-256 keys as X9.63 uncompressed points (65 bytes), base64 in JSON. `G` = the guard's long-term key (private part: file readable only by SYSTEM,
+DPAPI machine scope), `D` = the device's long-term key (Mac: Keychain; phone: Keystore-wrapped; one per device and PC).
+1. Device → guard, plain JSON: `{"v":1,"device":"<device id>","e":"<ephemeral public key>","n":"<16 random bytes, base64>"}`
+2. Guard → device, plain JSON: `{"v":1,"e":"<ephemeral public key>","n":"<16 random bytes>"}`; an unknown device gets exactly the same answer and fails at step 3.
+3. `ikm = ECDH(eD,eG) ‖ ECDH(D,eG) ‖ ECDH(eD,G)` (raw X coordinates, 32 bytes each), `salt = SHA256(body1 ‖ body2)`, HKDF-SHA256 with info
+   `"hib-guard-v1 d2g"` and `"hib-guard-v1 g2d"` → two 32-byte keys. From here every body is `ct ‖ tag16`, AES-256-GCM, nonce = 4 zero bytes ‖ `u64` big-endian counter
+   per direction from 0, no gaps. First frame of the device: `{"t":"hi","name":"<device name>"}`; of the guard: `state` (below).
+- 5 s for the handshake, 8 open handshakes at most, after 5 failures from an address 30 s of silence. Test vectors: `docs/guard-vectors.json` (made by
+  Windows, checked by all three apps).
+
+### 23.3 Allowing a device (once, at the PC)
+1. In H.I.B on the PC, "Set up" starts the elevated window. Per linked device it wants: PC → device over the existing encrypted link
+   `{"type":"guardOffer","data":{"id":"<pc id>","commit":"<base64 SHA256(G ‖ r)>","port":6997}}`
+2. device → PC `{"type":"guardKey","data":{"device":"<id>","name":"…","key":"<D>"}}` 3. PC → device `{"type":"guardReveal","data":{"key":"<G>","r":"<32 bytes>"}}`; the
+   device checks the commit, else stops.
+4. Both show the same six digits: first 8 bytes of `SHA256("hib-guard-pair" ‖ G ‖ D ‖ r)` as a big-endian number mod 1 000 000. The person compares and presses **Allow** in the
+   elevated window on the PC and "They match" on the device. Only then either side keeps the key. (H.I.B's normal window only carries these messages; the elevated window decides.)
+- `{"type":"guardState","data":{"state":"off|ready|managed","device":true,"port":6997}}` PC → each linked device at link-up and on change; `device` = this device is allowed.
+
+### 23.4 What goes over it (JSON inside the sealed frames; a picture frame begins with byte 0x01 instead of `{`)
+```json
+G→D {"t":"state","desk":"user|lock|signin|uac","admin":false,"user":"<shown name or \"\">","screens":[{"id","x","y","w","h","main"}],"unlock":false}
+D→G {"t":"drive","on":true}                       // from here this device's input counts; one device at a time, the newest wins
+D→G {"t":"move","x":,"y":} {"t":"rel","dx":,"dy":} {"t":"button","b":"left","down":true} {"t":"wheel","dx":,"dy":} {"t":"key","usage":4,"down":true}   // as ctl* in §9.3
+D→G {"t":"text","s":"…"}                          // Unicode typing (phone keyboard, password field); ≤ 512 characters; never logged, buffers wiped
+D→G {"t":"see","on":true,"maxW":1600}             // pictures of the desk while it isn't "user"
+G→D 0x01 ‖ u32 seq ‖ u16 w ‖ u16 h ‖ f32 cursorX ‖ f32 cursorY ‖ JPEG     // only when something changed, ≤ 8 a second, newest wins
+D→G {"t":"wakeScreen"}                            // lifts the curtain: display on, one harmless key
+D→G {"t":"cad"}                                   // Ctrl+Alt+Del, only while the PC asks for it
+D→G {"t":"ping","n":1} / G→D {"t":"pong","n":1}   // every 5 s; 15 s of silence closes; all held keys and buttons are let go on close
+```
+- `desk`: `signin` = nobody is signed in yet (after a restart), `lock` = someone is, `uac` = "allow this app?". `admin` = the window in front belongs to an admin program.
+- **Who sends what where:** while `desk` ≠ `user` or `admin` is true, a device that is allowed sends its input over this line **instead of** `ctl*` / `remoteControl`. Otherwise as today.
+  Shared mouse: the controller keeps the line open from `ctlEnter` on; crossing onto a locked PC (or one at sign-in, where H.I.B itself doesn't run yet) works, edges and the way home stay as they are.
+  Keys are never written to a log, a clipboard or the activity list on any side.
+- While `desk` ≠ `user` the phone's Remote and the Mac's window (§23.6) show the pictures of this line instead of the "locked" card.
+
+### 23.5 Unlocking with a fingerprint on Windows
+With the guard set up, `remoteHello.unlock` is `needsSetup` / `ready` on Windows too and §15.1 applies unchanged, except: the elevated window asks for the Windows password (verified with `LogonUser`),
+the **guard** keeps it (DPAPI machine scope, SYSTEM-only file) and the phone's enrolled public key, makes the nonce and checks the signature **itself**; H.I.B only carries `unlock*`. Then it lifts the curtain,
+picks the password field and types it. Three wrong ones: removed. PIN-only accounts: say so plainly, and that the PIN can be typed over the line.
+
+### 23.6 Seeing a computer from a computer
+`/screen` (§15.3) also accepts a linked computer: same messages, sealed with that pair's peer key (`"from":"<computer id>"` in the first text frame, outside the seal: `{"from":"…","box":"<sealed screenOpen>"}`).
+Input from that window goes over the peer link as `remoteControl`, or over §23.2. The Mac gets a window "See <PC>": on the PC's device page, the desk and the menu bar.
+
+### 23.7 Waking
+- Every computer tells every linked phone and computer, at link-up and on change:
+  `{"type":"wakeInfo","data":{"id":"<computer id>","nets":[{"mac":"AA:BB:CC:DD:EE:FF","kind":"wifi|cable","ip":"192.168.1.20","mask":"255.255.255.0","up":true}],"can":"yes|no|unknown","why":"adapter|bios|battery|modernStandby|\"\""}}`
+  Kept with the device; `nets` only real adapters (no VPN, no virtual ones). Never logged in full.
+- **Wake <name>** (device page, a throw or a click at a sleeping computer, the assistant's `wake_device`): the asking device sends the magic packet itself (6 × FF, 16 × the address; UDP ports 9 and 7, to
+  255.255.255.255, the net's broadcast and the last address; three times in 2 s) **and** asks every device it reaches:
+  `{"type":"wakeDevice","data":{"id":"<computer id>"}}` → that one sends the packet from where it is, with the addresses **it** knows, answers `{"type":"wakeSent","data":{"id":"…","ok":true}}`. This is how a phone far away wakes a PC at home:
+  through a Mac, PC or phone that is at home and reachable (Tailscale). Not more than once in 5 s per computer.
+- Then "Waking <name>…" for up to 60 s until its link or its guard answers; else say which it was: nothing at home could send it, or it didn't answer, with the one thing to check.
+- **Windows** reads whether the adapter may wake it (`powercfg /devicequery wake_armed`, the driver's "Wake on Magic Packet"), the elevated set-up offers to switch it on, and says honestly when only the BIOS can. "Stay
+  reachable when plugged in" (§15.4) is on by default with the guard: a PC that doesn't sleep needs no waking. **Test it** puts the PC to sleep and lets the other device wake it, after a yes.
+- **Mac:** the packet works with "Wake for network access" on; H.I.B only reads that and shows where it is.
