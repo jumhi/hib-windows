@@ -222,15 +222,25 @@ public sealed class GuardDevices : IDisposable
     /// </summary>
     public async Task<bool> SendAsync(string pc, string ctl, JsonObject data)
     {
-        if (!Orders.TryGetValue(ctl, out var t) || !_lines.TryGetValue(pc, out var line)) return false;
+        if (!Orders.TryGetValue(ctl, out var t)) return false;
+        // Only a PC that allowed this device has another line to wait for.
+        if (!_lines.TryGetValue(pc, out var line))
+        {
+            if (!IsShut(pc) || !IsAllowedAt(pc)) return false;
+            Open(pc);
+            if (!_lines.TryGetValue(pc, out line)) return false;
+        }
+        var typed = t is "key" or "button"; // may be part of a password: rather lost than sent another way
         if (line.Sealed is not { } to)
         {
             if (!IsShut(pc)) return false;
             // The PC is locked and the line is still opening: what is typed at once waits for it. It never goes another way.
             for (var i = 0; i < 100 && line.Sealed is null && IsShut(pc) && !line.Over.IsCancellationRequested; i++) await Task.Delay(30).ConfigureAwait(false);
-            if ((to = line.Sealed!) is null) return IsShut(pc) && t is "key" or "button";
+            if ((to = line.Sealed!) is null) return IsShut(pc) && typed;
         }
-        if (!Guarded(line) || line.Drive == "stopped") return false;
+        // H.I.B there may notice the lock before its guard says so.
+        if (!Guarded(line) && !IsShut(pc)) return false;
+        if (line.Drive == "stopped") return typed;
         try
         {
             // Another device took over, or Stop is over: asked again by a press, or by a hand that rested, not by each step of the mouse.
@@ -244,7 +254,7 @@ public sealed class GuardDevices : IDisposable
             try { await to.SendAsync(body).ConfigureAwait(false); } finally { CryptographicOperations.ZeroMemory(body); }
             return true;
         }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException) { return false; }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException) { return typed; }
     }
 
     void Write(string text) { try { Log?.Invoke(text); } catch { } }

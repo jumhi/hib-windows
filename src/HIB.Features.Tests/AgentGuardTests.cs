@@ -575,6 +575,13 @@ public class AgentGuardTests
         g.Approved("Send Ali the file", 1); // sending goes, paying doesn't, and the real question still says it
         Assert.Equal((true, false), (g.Allows(AgentKind.Send, 2), g.Allows(AgentKind.Pay, 3, uberTree, "Confirm UberX", "Google Chrome, Uber")));
         Assert.NotNull(g.Looked(4, "Order the ride"));
+        // The question has to name the total, and the total is said first.
+        const string big = "In front: Google Chrome, Checkout\nText \"Delivery\" 100,100\nText \"AED 10\" 500,100\nText \"Total\" 100,200\nText \"AED 5,000\" 500,200";
+        Assert.Equal([false], Buy("Pay AED 10 for delivery", true, (big, "Place order")));
+        Assert.Equal([true], Buy("Pay AED 5,000 with delivery", true, (big, "Place order")));
+        Assert.StartsWith("On the page: total AED 5000, AED 10,", new AgentSeen("Safari, Cart", string.Join("\n", Enumerable.Range(1, 7).Select(i => $"Text \"AED {i}0\" 500,{i * 40}")) + "\nText \"Total\" 100,400\nText \"AED 5,000\" 500,400").Note);
+        // Money with a comment is money.
+        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: Google Chrome, Zand\nTextField \"AED 500\" 300,300\nTextField \"Add a comment\" 300,400\nButton \"Send\" 5,5"));
         const string end = "In front: Safari, Checkout\nText \"Order total AED 240\" 3,3";
         Assert.Equal([true, true, true, false], Buy("Place the noon order for AED 240", false, ("In front: Safari, Cart | noon\nText \"Total AED 240\" 300,340", "Checkout"), (end, "Continue"), (end, "Place order"), (end, "Place order")));
     }

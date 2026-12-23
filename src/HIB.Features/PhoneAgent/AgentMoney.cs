@@ -248,6 +248,7 @@ internal sealed partial class AgentPage
     [GeneratedRegex(@"\b(your message|write a (message|comment|reply)|type a message|subject|add a comment|chat with|رسالتك|اكتب)\b", Any)] private static partial Regex Letter();
     [GeneratedRegex("^(transfer|send money|send payment|you send|beneficiary|iban|account number|تحويل)", Any)] private static partial Regex Moves();
     [GeneratedRegex("^(search|بحث|ابحث)", Any)] private static partial Regex Looks();
+    static readonly string[] AmountFields = ["textfield", "edittext", "edit", "field"]; // "field": Windows
     static readonly string[] SearchFields = ["textfield", "searchfield", "edittext", "edit", "combobox", "field"];
     static readonly string[] CardWords = ["card number", "cvv", "cvc", "رقم البطاقة", "رقم بطاقه"];
 
@@ -289,7 +290,8 @@ internal sealed partial class AgentPage
         // An amount by itself, and no letter being written: unless money plainly moves here.
         var only = s.Any(x => JustAnAmount(p[x.At].Text));
         var letter = p.Any(q => q.Role == "textarea" || q.Text.Length < 60 && Letter().IsMatch(q.Text));
-        var moves = mover || Bank || words.Overlaps(Moving) || p.Any(q => q.Text.Length < 40 && Moves().IsMatch(q.Text));
+        // An amount in a field to write in is money that moves; a comment beside it hides nothing.
+        var moves = mover || Bank || s.Any(x => AmountFields.Contains(p[x.At].Role)) || words.Overlaps(Moving) || p.Any(q => q.Text.Length < 40 && Moves().IsMatch(q.Text));
         var payee = Payees(p, moves).Count > 0;
         Alone = only && (!letter || moves || payee);
         if (Quiet && !Number) return;
@@ -365,6 +367,8 @@ internal sealed partial class AgentPage
         if (cost && button && !Chat && (!Quiet || media) && all.Count <= 8 && !Chooses.Contains(first)) return true;
         // Nothing to pay here: a letter by mail, a table, a visit.
         if (!Priced && !Strong && (first == "subscribe" && w.Count <= 2 && Letters || Books.Contains(first) && Visits.Overlaps(w) || first == "transfer" && w.Count == 1 && _files)) return false;
+        if (button && first == "send" && w.Contains("money")) return true;
+        if (button && Priced && !Chat && w.Count <= 3 && (first is "sponsor" or "gift" or "hire" || w.Contains("tip") || w.Contains("covered") || first == "join" && Monthly)) return true;
         if (button && first == "release" && Funds.Overlaps(w)) return true;
         if (button && Priced && first == "get" && Bundles.Overlaps(w)) return true;
         // What starts free and costs later.
@@ -408,6 +412,8 @@ internal sealed partial class AgentPage
 internal sealed class AgentSeen
 {
     public string Front { get; }
+    /// <summary>What the page itself calls the total. It stands first in the question, and the question has to name it.</summary>
+    public IReadOnlyList<AgentSum> Due { get; }
     public IReadOnlyList<AgentSum> Sums { get; }
     public IReadOnlyList<string> Payees { get; }
 
@@ -415,14 +421,16 @@ internal sealed class AgentSeen
     {
         var p = AgentPiece.All(tree);
         Front = front.Trim().ToLowerInvariant();
-        Sums = AgentPage.Sums(p, loose: true).Select(s => s.Sum).Distinct().ToList();
+        var all = AgentPage.Sums(p, loose: true);
+        Due = AgentPage.Due(p, all, sub: false).Distinct().ToList();
+        Sums = Due.Concat(all.Select(s => s.Sum)).Distinct().ToList();
         Payees = AgentPage.Payees(p, moves: true).Take(2).ToList();
     }
 
-    public bool Same(AgentSeen o) => Front == o.Front && Sums.SequenceEqual(o.Sums) && Payees.SequenceEqual(o.Payees);
+    public bool Same(AgentSeen o) => Front == o.Front && Due.SequenceEqual(o.Due) && Sums.SequenceEqual(o.Sums) && Payees.SequenceEqual(o.Payees);
 
     /// <summary>For the question the person reads.</summary>
-    public string Note => (Sums.Count == 0 ? "No amount can be read on the page." : "On the page: " + string.Join(", ", Sums.Take(6).Select(s => s.Said)) + (Sums.Count > 6 ? " and more." : "."))
+    public string Note => (Sums.Count == 0 ? "No amount can be read on the page." : "On the page: " + string.Join(", ", Due.Select(s => "total " + s.Said).Concat(Sums.Except(Due).Select(s => s.Said)).Take(6)) + (Sums.Count > 6 ? " and more." : "."))
                           + (Payees.Count == 0 ? "" : " To: " + string.Join(", ", Payees) + ".");
 }
 
@@ -445,8 +453,8 @@ internal sealed partial class AgentPurchase
         var q = Regex.Replace(question, "[“”\"«»]", " ");
         Sums = AgentSum.All(q, loose: true);
         _to = To().Match(q) is { Success: true } m ? AgentGuard.Split(m.Value).Skip(1).Take(4).ToHashSet() : [];
-        // The question has to name one of the amounts there, where there are any.
-        _shown = shown is not null && (shown.Sums.Count == 0 || shown.Sums.Any(Mine)) ? shown : null;
+        // The question has to name the total there, or one of the amounts where the page names none.
+        _shown = shown is not null && (shown.Sums.Count == 0 || (shown.Due.Count == 0 ? shown.Sums : shown.Due).Any(Mine)) ? shown : null;
     }
 
     [GeneratedRegex(@"\b(?:to|at|from|لـ|الى|إلى)\s+([^,.;:]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex To();

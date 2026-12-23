@@ -278,6 +278,21 @@ public class GuardHostTests
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.False(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(4, true)));
         Assert.True(clock.ElapsedMilliseconds < 1000);
+        line.Close("Desk-PC");
+
+        // On an open PC without a line, and then it locks: held back too, but only where this computer was allowed.
+        line.Known("Desk-PC", guard.Server.Port);
+        Assert.False(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(5, true)));
+        var before = guard.Desk.Done.Count(o => o.Kind == GuardOrderKind.Key);
+        line.Known("Desk-PC", guard.Server.Port, shut: true);
+        Assert.True(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(5, true)));
+        Assert.True(await Soon(() => guard.Desk.Done.Count(o => o.Kind == GuardOrderKind.Key) == before + 1));
+        line.Known("Other-PC", guard.Server.Port, shut: true);
+        Assert.False(await line.SendAsync("Other-PC", RoamWire.Key, RoamWire.KeyData(5, true)));
+        // Stop was pressed there: nothing typed goes another way either.
+        guard.Desk.PressStop();
+        Assert.True(await Soon(() => line.SendAsync("Desk-PC", RoamWire.Move, RoamWire.MoveData(1, 1)).Result == false));
+        Assert.True(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(5, true)));
     }
 
     [Fact]
