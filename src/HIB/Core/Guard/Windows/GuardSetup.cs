@@ -76,12 +76,7 @@ public static unsafe class GuardSetup
         if (Directory.Exists(GuardPlaces.Keys))
         {
             GuardPlaces.MakeFolder(GuardPlaces.Keys, GuardPlaces.FolderRights);
-            foreach (var file in Directory.GetFiles(GuardPlaces.Keys))
-            {
-                var open = new FileSecurity();
-                open.SetSecurityDescriptorSddlForm("O:BAD:PAI(A;;FA;;;SY)(A;;FA;;;BA)", AccessControlSections.Access | AccessControlSections.Owner);
-                new FileInfo(file).SetAccessControl(open);
-            }
+            // Who has every right to a folder may delete what is in it, whoever that belongs to.
             Directory.Delete(GuardPlaces.Keys, true);
         }
         if (Core.Install.InstallLayout.IsInside(Environment.ProcessPath, GuardPlaces.Folder)) { LaterRemove(); return; }

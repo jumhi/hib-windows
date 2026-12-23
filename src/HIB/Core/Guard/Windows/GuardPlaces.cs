@@ -34,7 +34,12 @@ public static class GuardPlaces
         var security = new DirectorySecurity();
         security.SetSecurityDescriptorSddlForm(rights, AccessControlSections.Access | AccessControlSections.Owner);
         var folder = new DirectoryInfo(path);
-        if (folder.Exists) folder.SetAccessControl(security); else folder.Create(security);
+        if (!folder.Exists) { folder.Create(security); return; }
+        // Whoever owns a folder may say who gets in, but not name an owner: that takes the rights this gives first.
+        var first = new DirectorySecurity();
+        first.SetSecurityDescriptorSddlForm(rights, AccessControlSections.Access);
+        folder.SetAccessControl(first);
+        folder.SetAccessControl(security);
     }
 }
 
