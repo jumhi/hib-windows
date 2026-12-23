@@ -230,7 +230,7 @@ public sealed partial class PhoneAgentController
         if (!Settings.MaySee(Provider, c))
         {
             var whose = c.IsThis ? "this PC’s" : c.Name + "’s";
-            if (!await ApproveAsync($"Let {Provider.Company()}’s {Provider.Label()} see {whose} screen while it works on what you ask? Pictures of it are sent to {Provider.Company()}.", ct))
+            if (!await ApproveAsync($"Let {Provider.Company()}’s {Provider.Label()} see {whose} screen while it works on what you ask? Pictures of it are sent to {Provider.Company()}.", ct, own: true))
                 return ct.IsCancellationRequested
                     ? new ToolResult("Cancelled.", IsError: true, Finished: true)
                     : new ToolResult($"denied: the user doesn't want {c.Called} to be seen. Don't ask again; call done.", IsError: true);

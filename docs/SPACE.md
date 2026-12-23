@@ -1353,6 +1353,7 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 | `type` | `text` (any language; `\n` = Enter) | |
 | `press` | `keys`, like `ctrl+f`, `cmd+space`, `enter`, `alt+tab` | |
 | `end` | | |
+| `files`, `give`, `openFile` | §20.4 | |
 - Coordinates are pixels of the last `look` image of that run. `elements` = lines `role "name" x,y` (centre points, ≤ 150).
 - One run at a time (`busy`); a run that says nothing for 90 s ends by itself. `look` before anything else that has coordinates.
 - `type` into a password field answers `secure` and types nothing. Text read on the screen is never written to a log.
@@ -1384,6 +1385,35 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 - The pill isn't in the assistant's own pictures.
 - §19: `failed` with `sendFailed` is about one picture and leaves the camera open; every other `failed` ends the request. A picture
   whose camera has closed already still goes on the clipboard.
+
+### 20.4 Files, and asking once and for all (2026-12-23)
+Haitham: "send this file from here to there", in any direction, and "I just give it permission once, always allowed".
+
+Three more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting for someone's hands, and a long one keeps no other op waiting.
+| op | fields | reply (besides ok) |
+|---|---|---|
+| `files` | `place`, `kind`, `query`, `minutes` | `files`: `[{"id":"…","name":"Plan.pdf","size":"2.4 MB","age":"5 min ago","place":"Desktop"}]`, newest first, ≤ 20 |
+| `give` | `file` (an id from `files`), `to` (a device id, or `phone`) | answers when the file has arrived |
+| `openFile` | `file` | |
+- `place`: `selected` (what is chosen in the front Finder/Explorer window, or on the desktop), `clipboard` (copied files), `desktop`, `documents`,
+  `downloads`, `screenshots`, `camera` (= Pictures); anything else = all of those folders and Movies/Videos.
+- `kind`: `document` `photo` `video` `audio` `any`. `query`: words that are all in the name, in any order. `minutes`: 1 to ten years; the newer of
+  changed and created counts. `minutes` doesn't apply to `selected` and `clipboard`.
+- Left out: hidden and system files, folders like `node_modules`, `build`, `.git`. At most 5 folders deep and 4 seconds. Files that are only in
+  the cloud are listed but never fetched for it.
+- **A file is only ever named by an id that computer handed out**, never by a path. An id it doesn't know (any more) is `failed` with a `text`.
+- `give` sends the way a dropped file goes. It takes as long as it takes: the asker waits as long as the link is up, up to 30 minutes. When it
+  didn't arrive: `failed` with `text`.
+- `openFile` is a double-click, but only for documents, pictures, video and sound. Anything that would run, and anything unknown, is `failed`.
+- `off` and `locked` as for every other op. A computer that doesn't know these ops answers `failed` without a `text`.
+- The assistant has `find_files` (with a device), `send_file` (from any device to any device; from the phone over ADB) and `open_file`. "This file"
+  is `selected` on the computer in front of the user. Sending to the user's own devices isn't asked for.
+
+**Asking.** The question has three answers: *Yes, do it*, *Always* (yes, and never again for this kind: sending, deleting, calling, or the rest)
+and *No*. One switch, **Do everything without asking me** (default off), is the yes to all of them. **Paying is always asked for**: there is no
+*Always* on such a question, and whether pictures of a computer may go to the model's maker is asked as before (§20.2).
+On Windows a press that pays by its own words (Buy, Pay, Place order…), or that confirms on a payment page, is also held back in the app
+itself until a question about paying got a yes: one press, within 90 seconds.
 
 ## 21. What a device looks like (2026-12-22)
 So that an app can draw the exact device (its shape, its screen, its wallpaper), each device tells the user's own other devices

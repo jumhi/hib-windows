@@ -19,7 +19,7 @@ public sealed record AssistantComputer(string Id, string Name, string Platform, 
 public sealed class AssistantComputers : IDisposable
 {
     readonly SpaceEngine _space;
-    readonly TimeSpan _replyTimeout;
+    readonly TimeSpan _replyTimeout, _giveTimeout;
     readonly ConcurrentDictionary<(string Peer, string Run, int N), (PeerLink Link, TaskCompletionSource<JsonObject> Done)> _waiting = new();
     int _n;
 
@@ -27,7 +27,8 @@ public sealed class AssistantComputers : IDisposable
     {
         _space = space;
         Host = host;
-        _replyTimeout = options.ReplyTimeout;
+        (_replyTimeout, _giveTimeout) = (options.ReplyTimeout, options.GiveTimeout);
+        if (host.Files is { } files) files.Send = SendAsync;
         host.OwnerLinked = owner => owner == AssistantHost.Here || space.Network.Get(owner) is not null;
         space.Network.LinkUp += OnUp;
         space.Network.LinkDown += OnDown;
@@ -86,6 +87,8 @@ public sealed class AssistantComputers : IDisposable
     /// <summary>One op on a computer; the answer is agentDid's data (<c>ok</c>, <c>error</c>…). Never throws except when cancelled.</summary>
     public async Task<JsonObject> DoAsync(string id, string run, string op, JsonObject fields, CancellationToken ct = default)
     {
+        // "This PC" has no name of its own here, but the other computer needs one to send to.
+        if (op == "give" && fields["to"]?.GetValue<string>() == AssistantHost.Here) (fields = (JsonObject)fields.DeepClone())["to"] = _space.ThisDevice.Id;
         if (id == AssistantHost.Here)
             return await Host.DoAsync(AssistantHost.Here, run, op, JsonSerializer.SerializeToElement(fields), ct).WaitAsync(ct).ConfigureAwait(false); // cancelled: `end` stops what still goes on
         if (Problem(id) is { } problem || _space.Network.Get(id) is not { } link) return No(Problem(id) ?? AssistantError.Away);
@@ -100,10 +103,20 @@ public sealed class AssistantComputers : IDisposable
         try
         {
             if (!await link.SendAsync("agentDo", data, ct).ConfigureAwait(false)) return No(AssistantError.Away);
-            return await done.Task.WaitAsync(_replyTimeout, ct).ConfigureAwait(false);
+            return await done.Task.WaitAsync(op == "give" ? _giveTimeout : _replyTimeout, ct).ConfigureAwait(false);
         }
         catch (TimeoutException) { return No(AssistantError.Away); }
         finally { _waiting.TryRemove(key, out _); }
+    }
+
+    /// <summary>A file from here to any device of the user's, the way a dropped one goes. Null: it arrived; else why not.</summary>
+    public async Task<string?> SendAsync(string path, string to, CancellationToken ct)
+    {
+        if (string.Equals(to, _space.ThisDevice.Id, StringComparison.OrdinalIgnoreCase)) return AssistantFiles.AlreadyHere;
+        // The asker's name for a device is this computer's too; one it only knows by another id goes by its name.
+        var device = _space.Find(to) ?? _space.Devices.FirstOrDefault(d => string.Equals(d.Name, to, StringComparison.OrdinalIgnoreCase));
+        var r = (await _space.SendFilesAsync(device?.Id ?? to, [path], ct).ConfigureAwait(false)).FirstOrDefault();
+        return r is { Ok: true } ? null : r?.Error ?? AssistantFiles.DidNotArrive;
     }
 
     static JsonObject No(string error) => new() { ["ok"] = false, ["error"] = error };

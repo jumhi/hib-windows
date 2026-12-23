@@ -17,6 +17,8 @@ public sealed record PhoneAgentScreen(
 {
     /// <summary>A computer's screen: the app in front and its window's title.</summary>
     public string? InFront { get; init; }
+    /// <summary>The phone: the app in front, by its package (e.g. a bank's).</summary>
+    public string? App { get; init; }
 }
 
 public sealed class PhoneAgentAdbException : Exception
@@ -69,14 +71,14 @@ public sealed class PhoneAgentAdb
             throw new PhoneAgentAdbException($"Couldn't take a screenshot ({result.StdErr.Trim()}). Is the phone unlocked?");
         var processed = ProcessScreenshot(result.StdOut)
             ?? throw new PhoneAgentAdbException($"Couldn't take a screenshot ({result.StdErr.Trim()}). Is the phone unlocked?");
-        var tree = "";
+        string tree = "", app = "";
         if (includeTree)
         {
-            try { tree = await UiTreeAsync(processed.Scale, ct).ConfigureAwait(false); }
+            try { (tree, app) = await UiTreeAsync(processed.Scale, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
             catch { tree = ""; }
         }
-        return processed with { UiTree = tree };
+        return processed with { UiTree = tree, App = app.Length > 0 ? app : null };
     }
 
     /// <summary>PNG → (JPEG ≤1280 px q0.7, 220 px thumbnail q0.6, size, scale). Null if not an image.</summary>
@@ -137,11 +139,14 @@ public sealed class PhoneAgentAdb
 
     // MARK: UI tree
 
-    public async Task<string> UiTreeAsync(double scale, CancellationToken ct = default)
+    private async Task<(string Tree, string App)> UiTreeAsync(double scale, CancellationToken ct = default)
     {
         var xml = await ShellAsync(["uiautomator dump /sdcard/hib_ui.xml >/dev/null 2>&1 && cat /sdcard/hib_ui.xml"], 12, ct).ConfigureAwait(false);
-        return CompactUiTree(xml, scale);
+        return (CompactUiTree(xml, scale), AppOf(xml));
     }
+
+    internal static string AppOf(string xml)
+        => System.Text.RegularExpressions.Regex.Matches(xml, " package=\"([^\"]+)\"").Select(m => m.Groups[1].Value).FirstOrDefault(p => p != "com.android.systemui") ?? "";
 
     /// <summary>uiautomator XML → compact list (max 150 lines) in screenshot coordinates.
     /// Password fields never include their text.</summary>

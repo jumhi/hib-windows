@@ -19,6 +19,8 @@ public interface IAgentComputers
     IReadOnlyList<AgentComputer> All();
     /// <summary>One op of §20.1; the answer has <c>ok</c>, and <c>error</c> when it isn't. Throws only when cancelled.</summary>
     Task<JsonObject> DoAsync(string id, string run, string op, JsonObject fields, CancellationToken ct);
+    /// <summary>Sends a file that lies here to another computer, the way a dropped one goes. Null: it arrived; else why not.</summary>
+    Task<string?> SendAsync(string path, string id, CancellationToken ct);
     /// <summary>The person pressed Stop on this PC for that run.</summary>
     event Action<string>? Stopped;
     /// <summary>H.I.B's own window goes out of the way of what has to be looked at…</summary>

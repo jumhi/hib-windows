@@ -7,6 +7,7 @@
 //    effort: "Auto arrange icons" or a view that hasn't picked the new file up yet keeps the shell's own place.
 // The shell is COM: every call runs on its own short-lived STA thread with a time limit.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -85,6 +86,73 @@ public sealed class WindowsDropPlaces : IDropPlaces
             try { Marshal.FinalReleaseComObject(shell); } catch { }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The files chosen in Explorer (SPACE.md §20.4): in its topmost window, in the tab that shows, else on the desktop. When the desktop
+    /// itself is in front, that first. H.I.B's own window may be on top: the user is talking to the assistant there.
+    /// </summary>
+    public static IReadOnlyList<string> Chosen() => Sta(() =>
+    {
+        var desktopFirst = ClassName(GetForegroundWindow()) is "Progman" or "WorkerW";
+        if (desktopFirst && ChosenOnDesktop() is { Count: > 0 } there) return there;
+        nint w = 0;
+        while ((w = FindWindowExW(0, w, "CabinetWClass", null)) != 0) // top to bottom
+        {
+            if (!IsWindowVisible(w) || IsIconic(w)) continue;
+            if (ChosenIn(w) is { Count: > 0 } files) return files;
+            break;
+        }
+        return desktopFirst ? [] : ChosenOnDesktop();
+    }, TimeSpan.FromSeconds(4)) ?? [];
+
+    static List<string> ChosenIn(nint window)
+    {
+        var tab = FindWindowExW(window, 0, "ShellTabWindowClass", null); // Windows 11: the tab that shows is the first; 0 without tabs
+        if (Type.GetTypeFromProgID("Shell.Application") is not { } type || Activator.CreateInstance(type) is not { } shell) return [];
+        try
+        {
+            dynamic windows = ((dynamic)shell).Windows();
+            int count = windows.Count;
+            for (var i = 0; i < count; i++)
+            {
+                try
+                {
+                    dynamic? w = windows.Item(i);
+                    if (w is null || Convert.ToInt64(w.HWND) != window) continue;
+                    if (tab != 0 && TabOf((object)w) is { } its && its != tab) continue;
+                    return Names(w.Document.SelectedItems());
+                }
+                catch { }
+            }
+        }
+        finally { try { Marshal.FinalReleaseComObject(shell); } catch { } }
+        return [];
+    }
+
+    static nint? TabOf(object window)
+    {
+        var sid = SID_STopLevelBrowser;
+        var iid = IID_IShellBrowser;
+        if (window is not IServiceProvider sp || sp.QueryService(ref sid, ref iid, out var found) != 0 || found is not IShellBrowser browser) return null;
+        browser.GetWindow(out var tab);
+        return tab;
+    }
+
+    static List<string> ChosenOnDesktop()
+    {
+        if (Type.GetTypeFromCLSID(CLSID_ShellWindows) is not { } type || Activator.CreateInstance(type) is not IShellWindows windows) return [];
+        object loc = 0, empty = null!;
+        dynamic? desktop = windows.FindWindowSW(ref loc, ref empty, 8 /* SWC_DESKTOP */, out _, 1 /* SWFO_NEEDDISPATCH */);
+        return desktop is null ? [] : Names(desktop.Document.SelectedItems());
+    }
+
+    static List<string> Names(dynamic items)
+    {
+        var list = new List<string>();
+        int n = Math.Min((int)items.Count, 50);
+        for (var i = 0; i < n; i++) if ((string?)items.Item(i).Path is { Length: > 0 } path) list.Add(path);
+        return list;
     }
 
     // ---------------- the desktop's folder view ----------------
@@ -190,6 +258,9 @@ public sealed class WindowsDropPlaces : IDropPlaces
     }
 
     [DllImport("user32.dll")] static extern nint WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll")] static extern nint GetAncestor(nint hwnd, uint flags);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(nint hwnd, StringBuilder name, int max);

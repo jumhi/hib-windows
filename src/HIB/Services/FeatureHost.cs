@@ -161,6 +161,7 @@ public sealed class FeatureHost : IDisposable
         {
             AppNamesProvider = () => core.Hub.Apps.Values.ToDictionary(a => a.Package, a => a.Name),
             Computers = app.Assistant,
+            DownloadsDirectory = core.Options.DownloadsDir,
         };
         Search = new PhoneSearchClient(Link, Adb);
         Camera = new PhoneCameraService(Adb, Settings);

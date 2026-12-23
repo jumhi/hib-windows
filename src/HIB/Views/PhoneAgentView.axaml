@@ -109,13 +109,15 @@
         </StackPanel>
       </Border>
       <Border Classes="card warn" IsVisible="{Binding HasConfirmation}">
-        <Grid ColumnDefinitions="*,Auto,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
           <StackPanel>
-            <TextBlock Text="Approve this step?" Foreground="{StaticResource HibWarning}" FontWeight="SemiBold"/>
+            <TextBlock Text="May it do this?" Foreground="{StaticResource HibWarning}" FontWeight="SemiBold"/>
             <TextBlock Text="{Binding Agent.PendingConfirmation}" TextWrapping="Wrap"/>
           </StackPanel>
-          <Button Grid.Column="1" Classes="primary" Content="Approve" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding ApproveCommand}"/>
-          <Button Grid.Column="2" Classes="danger" Content="Cancel" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding DenyCommand}"/>
+          <Button Grid.Column="1" Classes="primary" Content="Yes, do it" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding ApproveCommand}"/>
+          <Button Grid.Column="2" Content="Always" ToolTip.Tip="Yes, and never ask again for this kind of thing" Margin="8,0,0,0" VerticalAlignment="Center"
+                  IsVisible="{Binding CanAlways}" Command="{Binding ApproveAlwaysCommand}"/>
+          <Button Grid.Column="3" Classes="danger" Content="No" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding DenyCommand}"/>
         </Grid>
       </Border>
     </StackPanel>

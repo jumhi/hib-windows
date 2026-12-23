@@ -118,7 +118,7 @@ public sealed class TestHost : IAsyncDisposable
                 TailscaleAddrs = () => Array.Empty<string>(),
             },
             // …nor does an assistant use the real screen, mouse or keys (SPACE.md §20).
-            Assistant = assistant ?? new HIB.Core.Assistant.AssistantOptions { Platform = () => new HIB.Core.Assistant.NullAssistantPlatform() },
+            Assistant = assistant ?? new HIB.Core.Assistant.AssistantOptions { Platform = () => new HIB.Core.Assistant.NullAssistantPlatform(), Files = () => null },
         });
         Core.Settings.DesktopName = name ?? "Haitham’s PC & Co?=x+y";
         Core.Settings.Save();

@@ -270,6 +270,7 @@ public class AssistantHostTests
     internal static AssistantOptions Fast(FakeAssistantPlatform platform) => new()
     {
         Platform = () => platform,
+        Files = () => null, // never the real files of the PC that runs the tests
         Pause = _ => Task.CompletedTask,
         HandsStill = TimeSpan.FromMilliseconds(300),
         HandsWait = TimeSpan.FromSeconds(5),
@@ -503,7 +504,7 @@ public class AssistantLinkTests
 {
     const string Pc = "Office PC", Mac = "Haitham’s MacBook";
 
-    sealed class TwoComputers : IAsyncDisposable
+    internal sealed class TwoComputers : IAsyncDisposable
     {
         public required TestHost A, B;
         public required FakeAssistantPlatform Screen;

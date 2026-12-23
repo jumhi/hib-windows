@@ -50,8 +50,12 @@ public sealed class AssistantHost : IDisposable
         _allowed = allowed;
         _clock = clock ?? (() => DateTime.UtcNow);
         _runs = new AssistantRunGate(options.Quiet);
+        if (options.Files() is { } source) Files = new AssistantFiles(source);
         _watch = new Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
     }
+
+    /// <summary>The files here, for the assistant (§20.4); null where there are none to show.</summary>
+    public AssistantFiles? Files { get; }
 
     /// <summary>Is that computer still linked? (Its run ends when it stays away.)</summary>
     public Func<string, bool> OwnerLinked { get; set; } = _ => true;
@@ -124,6 +128,7 @@ public sealed class AssistantHost : IDisposable
                 End(owner, run);
                 result = Ok();
             }
+            else if (op is "files" or "give" or "openFile") result = await FilesAsync(op, d, ct).ConfigureAwait(false);
             else
             {
                 await _one.WaitAsync(ct).ConfigureAwait(false);
@@ -135,6 +140,13 @@ public sealed class AssistantHost : IDisposable
         Log?.Invoke($"[assistant] {AssistantOps.ForLog(op)} {(result["ok"]!.GetValue<bool>() ? "ok" : result["error"]!.GetValue<string>())}");
         return result;
     }
+
+    /// <summary>Files need neither the screen nor the hands: no run, no pill, and nobody waits for a long one to arrive.</summary>
+    async Task<JsonObject> FilesAsync(string op, JsonElement d, CancellationToken ct)
+        => !_allowed() ? No(AssistantError.Off)
+            : Files is not { } files ? No(AssistantError.Failed, NoSupport)
+            : _platform.Value.IsLocked() ? No(AssistantError.Locked)
+            : await files.DoAsync(op, d, ct).ConfigureAwait(false);
 
     static JsonObject Ok() => new() { ["ok"] = true };
 

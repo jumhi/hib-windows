@@ -59,6 +59,8 @@ public sealed class NullAssistantPlatform : IAssistantPlatform
 public sealed class AssistantOptions
 {
     public Func<IAssistantPlatform> Platform { get; set; } = DefaultPlatform;
+    /// <summary>The files here (§20.4); null: this system has none to show.</summary>
+    public Func<IAssistantFileSource?> Files { get; set; } = () => OperatingSystem.IsWindows() ? new Windows.WindowsFileSource() : null;
     /// <summary>A run that says nothing for this long ends by itself.</summary>
     public TimeSpan Quiet { get; set; } = TimeSpan.FromSeconds(90);
     /// <summary>How long real hands must have been still before the assistant goes on.</summary>
@@ -67,6 +69,8 @@ public sealed class AssistantOptions
     public TimeSpan HandsWait { get; set; } = TimeSpan.FromSeconds(60);
     /// <summary>How long an asked computer may take (it may be waiting for someone's hands).</summary>
     public TimeSpan ReplyTimeout { get; set; } = TimeSpan.FromSeconds(75);
+    /// <summary>`give` answers when the file has arrived, which takes as long as it takes; a link that goes away ends the wait at once.</summary>
+    public TimeSpan GiveTimeout { get; set; } = TimeSpan.FromMinutes(30);
     /// <summary>The computer that began a run may be off the link this long before the run ends.</summary>
     public TimeSpan OwnerAway { get; set; } = TimeSpan.FromSeconds(10);
     /// <summary>An opened app gets at least this long to come up, and at most <see cref="OpenWait"/>.</summary>

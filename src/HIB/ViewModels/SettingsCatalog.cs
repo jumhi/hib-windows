@@ -263,6 +263,14 @@ public sealed class SettingsCatalog
             On("mayuse", "Let my assistant use this computer", "It can look, click and type for you. A notice with Stop shows while it does", "allow control permission", () => _s.AssistantAllowed, v => _s.AssistantAllowed = v),
             F is null ? null : new PageRow { Id = "key", Title = "Its key and model", Says = () => F.Agent.HasApiKey ? "Ready" : "Gemini has a free one", Words = "api key gemini claude model provider", Page = "agent.key", Go = _go },
             F is null ? null : new PageRow { Id = "ask", Title = "Ask it something", Says = () => "", Words = "agent chat jarvis", Page = "agent", Go = _go }),
+        F is not { } f ? null! : Group(null,
+            On("trusted", "Do everything without asking me", "On: it sends, deletes, calls and changes settings on its own. It still asks before it pays for anything. A web page or a message could try to trick it, so switch this on only if you're fine with that.",
+                "permission allow always confirm ask trust", () => f.Agent.Settings.Trusted, v => f.Agent.Settings.Trusted = v)),
+        F is not { Agent.Settings: { } may } ? null! : Group("Always require my approval for",
+            On("asksend", "Sending messages, emails and posts", "", "confirm permission approve", () => may.ConfirmSending, v => may.ConfirmSending = v, () => !may.Trusted),
+            On("askdelete", "Deleting things", "", "confirm permission approve remove", () => may.ConfirmDeletes, v => may.ConfirmDeletes = v, () => !may.Trusted),
+            On("askcall", "Placing calls", "", "confirm permission approve", () => may.ConfirmCalls, v => may.ConfirmCalls = v, () => !may.Trusted),
+            On("askother", "Settings and anything else that's hard to undo", "Paying is always asked for", "confirm permission approve accounts security", () => may.ConfirmOther, v => may.ConfirmOther = v, () => !may.Trusted)),
     ];
 
     /// <summary>Everything that has all the words, with the page it's on.</summary>

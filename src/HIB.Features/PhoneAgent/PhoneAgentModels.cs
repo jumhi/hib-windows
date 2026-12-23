@@ -60,8 +60,10 @@ public sealed class PhoneAgentSettings
     private const string GeminiCustomModelKey = "hib.phoneAgent.geminiCustomModel";
     private const string EffortKey = "hib.phoneAgent.effort";
     private const string MaxStepsKey = "hib.phoneAgent.maxSteps";
+    private const string TrustedKey = "hib.agent.trusted";
     private const string ConfirmSendingKey = "hib.phoneAgent.confirmSending";
     private const string ConfirmDeletesKey = "hib.phoneAgent.confirmDeletes";
+    private const string ConfirmOtherKey = "hib.phoneAgent.confirmOther";
     private const string ConfirmCallsKey = "hib.phoneAgent.confirmCalls";
 
     private readonly ISettingsStore _s;
@@ -123,11 +125,16 @@ public sealed class PhoneAgentSettings
     public void AllowSeeing(PhoneAgentProvider provider, AgentComputer computer) => _s.Set(MaySeeKey(provider, computer), true);
     private static string MaySeeKey(PhoneAgentProvider provider, AgentComputer computer) => $"hib.phoneAgent.maySee.{provider.Raw()}.{(computer.IsThis ? "this" : computer.Id)}";
 
-    public bool ConfirmSending { get => _s.Get<bool?>(ConfirmSendingKey) ?? true; set => _s.Set(ConfirmSendingKey, value); }
+    /// <summary>"Do everything without asking me": the user's own standing yes to everything but paying.</summary>
+    public bool Trusted { get => _s.Get<bool?>(TrustedKey) ?? false; set => _s.Set(TrustedKey, value); }
+
+    public bool ConfirmSending { get => !Trusted && (_s.Get<bool?>(ConfirmSendingKey) ?? true); set => _s.Set(ConfirmSendingKey, value); }
     /// <summary>Purchases and payments always need confirmation; this is not a setting.</summary>
     public const bool ConfirmPurchases = true;
-    public bool ConfirmDeletes { get => _s.Get<bool?>(ConfirmDeletesKey) ?? true; set => _s.Set(ConfirmDeletesKey, value); }
-    public bool ConfirmCalls { get => _s.Get<bool?>(ConfirmCallsKey) ?? true; set => _s.Set(ConfirmCallsKey, value); }
+    public bool ConfirmDeletes { get => !Trusted && (_s.Get<bool?>(ConfirmDeletesKey) ?? true); set => _s.Set(ConfirmDeletesKey, value); }
+    /// <summary>Whatever else is hard to undo: accounts, security, resets, and what it can't put a name to.</summary>
+    public bool ConfirmOther { get => !Trusted && (_s.Get<bool?>(ConfirmOtherKey) ?? true); set => _s.Set(ConfirmOtherKey, value); }
+    public bool ConfirmCalls { get => !Trusted && (_s.Get<bool?>(ConfirmCallsKey) ?? true); set => _s.Set(ConfirmCallsKey, value); }
 }
 
 public enum PhoneAgentApiErrorKind { InvalidKey, BadRequest, Http, Network, Decoding, Cancelled }

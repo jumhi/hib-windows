@@ -323,6 +323,7 @@ public partial class PhoneAgentViewModel : ViewModelBase
     public bool IsCustomModel => IsGemini && ModelIndex == ModelOptions.Length - 1;
     public bool HasQuestion => Agent.PendingQuestion is not null;
     public bool HasConfirmation => Agent.PendingConfirmation is not null;
+    public bool CanAlways => Agent.CanAlways;
     public string UsageText => Agent.Usage.Free || IsGemini
         ? $"{Agent.ActionCount} steps, free"
         : $"{Agent.ActionCount} steps, ${Agent.Usage.CostUsd:0.000}";
@@ -348,7 +349,7 @@ public partial class PhoneAgentViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(Agent.PendingQuestion): OnPropertyChanged(nameof(HasQuestion)); break;
-            case nameof(Agent.PendingConfirmation): OnPropertyChanged(nameof(HasConfirmation)); break;
+            case nameof(Agent.PendingConfirmation): OnPropertyChanged(nameof(HasConfirmation)); OnPropertyChanged(nameof(CanAlways)); break;
             case nameof(Agent.Usage):
             case nameof(Agent.ActionCount): OnPropertyChanged(nameof(UsageText)); break;
             case nameof(Agent.HasApiKey): UpdateKeyText(); break;
@@ -393,6 +394,7 @@ public partial class PhoneAgentViewModel : ViewModelBase
     [RelayCommand] void Run() { Tried = Agent.Prompt.Trim().Length > 0 && (!Agent.HasApiKey || !AdbReady); Agent.Run(); }
     [RelayCommand] void Stop() => Agent.Stop();
     [RelayCommand] void Approve() => Agent.ResolveConfirmation(true);
+    [RelayCommand] void ApproveAlways() => Agent.ApproveAlways();
     [RelayCommand] void Deny() => Agent.ResolveConfirmation(false);
     [RelayCommand] void ToggleSettings() => ShowSettings = !ShowSettings;
 

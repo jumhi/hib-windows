@@ -1,0 +1,269 @@
+using System.Text.Json.Nodes;
+using HIB.Features.Abstractions;
+using HIB.Features.PhoneAgent;
+
+namespace HIB.Features.Tests;
+
+/// <summary>Files on every device, and what the assistant may do without asking (docs/SPACE.md §20.4).</summary>
+public partial class AssistantTests
+{
+    static JsonObject List(params (string Id, string Name)[] files) => new()
+    {
+        ["ok"] = true, ["files"] = new JsonArray(files.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["size"] = "2 KB", ["age"] = "just now", ["place"] = "Desktop" }).ToArray()),
+    };
+
+    [Fact]
+    public async Task This_file_is_the_one_chosen_here_and_goes_from_any_device_to_any_other()
+    {
+        var c = new Computers { Answer = (id, op) => op == "files" ? id.Length == 0 ? List(("aa", "Plan.pdf")) : List(("bb", "Song\u0007/x.mp3")) : null };
+        var r = Make(null, c,
+            [Call("find_files", new { device = "", place = "selected", kind = "any", query = "", minutes = 0 })],
+            [Call("send_file", new { file = "c1", device = "phone" }), Call("send_file", new { file = "c1", device = "Sam's MacBook" }), Call("send_file", new { file = "c1", device = "this pc" })],
+            [Call("find_files", new { device = "mac", place = "downloads", kind = "audio", query = "song", minutes = 60 })],
+            [Call("send_file", new { file = "c2", device = "this pc" }), Call("send_file", new { file = "c2", device = "phone" }), Call("open_file", new { file = "c2" })],
+            [Call("send_file", new { file = "/etc/passwd", device = "phone" }), Call("send_file", new { file = "c1", device = "Ali" }), Call("open_file", new { file = "f1" })],
+            [Call("done", new { summary = "" })]);
+        await r.RunAsync("send this file to my phone");
+        Assert.Equal(["pc files", "pc give", "pc give", "mac-1 files", "mac-1 give", "mac-1 give", "mac-1 openFile"], c.Ops); // no begin, no screen, no question
+        Assert.Empty(r.Confirmations);
+        Assert.Equal([("aa", "phone"), ("aa", "mac-1"), ("bb", ""), ("bb", "phone")], c.Asked.Where(a => a.Op == "give").Select(a => (a.Fields["file"]!.GetValue<string>(), a.Fields["to"]!.GetValue<string>())));
+        Assert.Equal(("selected", AgentFiles.Longest), (c.Asked[0].Fields["place"]!.GetValue<string>(), c.Asked[0].Fields["minutes"]!.GetValue<int>()));
+        Assert.Equal(("audio", "song", 60), (c.Asked[3].Fields["kind"]!.GetValue<string>(), c.Asked[3].Fields["query"]!.GetValue<string>(), c.Asked[3].Fields["minutes"]!.GetValue<int>()));
+        var said = r.Model.Replies.Select(x => x.Text).ToList();
+        Assert.Contains("c1 | Plan.pdf | 2 KB | just now | Desktop on this PC", said[0]);
+        Assert.Equal(["Plan.pdf arrived on the phone.", "Plan.pdf arrived on Sam's MacBook.", "That file is already on this PC."], said[1..4]);
+        Assert.Contains("c2 | Song__x.mp3 |", said[4]);
+        Assert.Equal("Opened Song__x.mp3 on Sam's MacBook.", said[7]);
+        Assert.StartsWith("Unknown file", said[8]);
+        Assert.StartsWith("There is no such device", said[9]);
+        Assert.StartsWith("Unknown file", said[10]);
+    }
+
+    [Fact]
+    public async Task A_file_that_cant_go_says_why()
+    {
+        var c = new Computers
+        {
+            Answer = (_, op) => op switch
+            {
+                "files" => List(("aa", "Plan.pdf")),
+                "give" => new JsonObject { ["ok"] = false, ["error"] = "failed", ["text"] = "Phone isn't reachable" },
+                "openFile" => new JsonObject { ["ok"] = false, ["error"] = "locked" },
+                _ => null,
+            },
+        };
+        var r = Make(null, c, [Call("find_files", new { device = "mac" })], [Call("send_file", new { file = "c1", device = "phone" }), Call("open_file", new { file = "c1" })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("send it");
+        Assert.Equal("It didn't arrive on the phone: Phone isn't reachable", r.Model.Replies[1].Text);
+        Assert.Contains("is locked", r.Model.Replies[2].Text);
+        Assert.True(r.Model.Replies[1].IsError && r.Model.Replies[2].IsError);
+
+        foreach (var (answer, says) in new[] { (new JsonObject { ["ok"] = false, ["error"] = "failed" }, "older version"), (new JsonObject { ["ok"] = false, ["error"] = "off" }, "Let my assistant use this computer"), (List(), "No file is chosen") })
+        {
+            var old = Make(null, new Computers { Answer = (_, op) => op == "files" ? (JsonObject)answer.DeepClone() : null }, [Call("find_files", new { place = "selected" })], [Call("done", new { summary = "" })]);
+            await old.RunAsync("send this file");
+            Assert.Contains(says, old.Model.Replies[0].Text);
+        }
+    }
+
+    [Fact]
+    public async Task A_file_on_the_phone_goes_to_any_computer()
+    {
+        if (OperatingSystem.IsWindows()) return; // the stand-in for adb is a shell script
+        Directory.CreateDirectory(_dir);
+        var tools = Directory.CreateDirectory(Path.Combine(_dir, "tools")).FullName;
+        File.WriteAllText(Path.Combine(tools, "adb"), """
+            #!/bin/sh
+            case "$3" in
+              shell) case "$4" in find*) printf '1766400000.5\t2400000\t/sdcard/Download/Trip plan.pdf\n1766300000\t10\t/sdcard/DCIM/a.jpg\n';; esac;;
+              pull) printf 'the plan' > "$5";;
+              *) exit 1;;
+            esac
+            """);
+        File.SetUnixFileMode(Path.Combine(tools, "adb"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var store = new InMemorySettingsStore();
+        var downloads = Path.Combine(_dir, "downloads");
+        Directory.CreateDirectory(downloads);
+        File.WriteAllText(Path.Combine(downloads, "Trip plan.pdf"), "another");
+        var c = new Computers();
+        var keys = new ApiKeyStore(_dir);
+        keys.Save("test-key-not-real", PhoneAgentProvider.Gemini);
+        var model = new Model(
+            [Call("find_files", new { device = "phone", place = "anywhere", kind = "document", query = "PLAN trip", minutes = 99_999_999 })],
+            [Call("send_file", new { file = "f1", device = "this pc" }), Call("send_file", new { file = "f1", device = "mac" }), Call("send_file", new { file = "f1", device = "phone" })],
+            [Call("done", new { summary = "" })]);
+        var adb = new HIB.Features.Adb.AdbService(new HIB.Features.Adb.AdbLocator { BundledToolsDirectory = tools }, store) { WiredAdbEnabled = true, SelectedWiredSerial = "S1" };
+        var r = new Rig
+        {
+            Agent = new PhoneAgentController(adb, new FakePhoneLink(), store, keys) { Computers = c, ClientFactory = (_, _) => model, SettleDelay = TimeSpan.Zero, DownloadsDirectory = () => downloads },
+            Model = model, Computers = c, Store = store,
+        };
+        await r.RunAsync("get the trip plan from the pc or the phone");
+        var said = model.Replies.Select(x => x.Text).ToList();
+        Assert.Contains("f1 | Trip plan.pdf | 2.4 MB |", said[0]);
+        Assert.DoesNotContain("a.jpg", said[0]);
+        Assert.Equal(["Saved as Trip plan (2).pdf in Downloads on this PC.", "Trip plan.pdf arrived on Sam's MacBook.", "That file is already on the phone."], said[1..4]);
+        Assert.Equal(("another", "the plan"), (File.ReadAllText(Path.Combine(downloads, "Trip plan.pdf")), File.ReadAllText(Path.Combine(downloads, "Trip plan (2).pdf"))));
+        Assert.Equal([("Trip plan.pdf", "mac-1", "the plan")], c.Sent);
+    }
+
+    // ---------------- asking, "Always", and paying ----------------
+
+    [Fact]
+    public async Task Always_means_never_again_for_that_kind_and_paying_is_always_asked_for()
+    {
+        var store = new InMemorySettingsStore();
+        async Task<(List<string> Asked, List<string> Said, List<bool> May)> Ask(string answer, params string[] questions)
+        {
+            var r = Make(store, null, questions.Select(q => new[] { Call("request_confirmation", new { summary = q }) }).Append([Call("done", new { summary = "" })]).ToArray());
+            var asked = new List<string>();
+            var may = new List<bool>();
+            r.Agent.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(r.Agent.PendingConfirmation) || r.Agent.PendingConfirmation is not { } q) return;
+                asked.Add(q);
+                _ = Task.Run(async () => { await Task.Delay(20); may.Add(r.Agent.CanAlways); if (answer == "always" && r.Agent.CanAlways) r.Agent.ApproveAlways(); else r.Agent.ResolveConfirmation(answer != "no"); });
+            };
+            r.Agent.Prompt = "x";
+            r.Agent.Run();
+            for (var i = 0; i < 1000 && r.Agent.IsRunning; i++) await Task.Delay(10);
+            return (asked, r.Model.Replies.Select(x => x.Text).ToList(), may);
+        }
+
+        var first = await Ask("always", "Send Ali “I'm late”", "Send Omar “hello”", "Delete the photo from yesterday", "Pay 20 dollars to Noon");
+        Assert.Equal(["Send Ali “I'm late”", "Delete the photo from yesterday", "Pay 20 dollars to Noon"], first.Asked); // Omar's went without asking
+        Assert.Equal([true, true, false], first.May);
+        Assert.All(first.Said, s => Assert.StartsWith("approved", s));
+        var s = new PhoneAgentSettings(store);
+        Assert.Equal((false, false, true, true, false), (s.ConfirmSending, s.ConfirmDeletes, s.ConfirmCalls, s.ConfirmOther, s.Trusted));
+
+        // Even a word about buying is asked: better once too often.
+        Assert.Equal(["Call Ali", "Tell Ali I will buy the milk", "Reset the network settings and send 50 dirhams to Ali"], (await Ask("no", "Call Ali", "Tell Ali I will buy the milk", "Reset the network settings and send 50 dirhams to Ali")).Asked);
+        Assert.Equal(["Change the wallpaper"], (await Ask("always", "Change the wallpaper", "Change the ringtone")).Asked);
+        Assert.False(new PhoneAgentSettings(store).Trusted); // the rest of it, not everything
+        Assert.Equal(["Call Ali"], (await Ask("no", "Call Ali")).Asked);
+
+        s.Trusted = true;
+        Assert.Equal(["Subscribe for $9.99 a month"], (await Ask("yes", "Call Ali", "Delete everything in Downloads", "Subscribe for $9.99 a month")).Asked);
+        s.Trusted = false; // and off again: as it was
+        Assert.Equal((false, true), (s.ConfirmSending, s.ConfirmCalls));
+    }
+
+    [Fact]
+    public async Task Whether_it_may_see_a_computer_is_asked_even_then_and_never_for_always()
+    {
+        var store = new InMemorySettingsStore();
+        new PhoneAgentSettings(store).Trusted = true;
+        var r = Make(store, null, [Call("use_device", new { device = "mac" })], [Call("done", new { summary = "" })]);
+        var may = true;
+        r.Agent.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(r.Agent.PendingConfirmation) && r.Agent.PendingConfirmation is not null) may = r.Agent.CanAlways; };
+        await r.RunAsync("look at my mac");
+        Assert.Single(r.Confirmations);
+        Assert.False(may);
+    }
+
+    [Fact]
+    public async Task A_press_that_pays_waits_for_a_yes_to_paying_whatever_was_allowed()
+    {
+        var store = new InMemorySettingsStore();
+        new PhoneAgentSettings(store).Trusted = true;
+        var c = new Computers
+        {
+            Answer = (_, op) => op == "look" ? new JsonObject { ["ok"] = true, ["image"] = "AQID", ["w"] = 1280, ["h"] = 800, ["front"] = "chrome", ["title"] = "Checkout – Noon", ["elements"] = new JsonArray("button \"Place order\" 500,500", "button \"Help\" 100,100") } : null,
+        };
+        var r = Make(store, c,
+            [Call("use_device", new { device = "this pc" })],
+            [Call("click", new { x = 100, y = 100 }), Call("click", new { x = 505, y = 502 })],
+            [Call("request_confirmation", new { summary = "Send Ali a message" }), Call("click", new { x = 500, y = 500 })],
+            [Call("request_confirmation", new { summary = "Pay 210 dirhams to Noon for the shoes" }), Call("click", new { x = 500, y = 500 }), Call("click", new { x = 500, y = 500 }), Call("press_keys", new { keys = "enter" })],
+            [Call("done", new { summary = "" })]);
+        await r.RunAsync("buy the shoes on this pc");
+        Assert.Equal(2, c.Ops.Count(o => o == "pc click")); // Help, and one order
+        Assert.DoesNotContain("pc press", c.Ops);
+        Assert.Equal(4, r.Model.Replies.Count(x => x.Text == AgentGuard.Held));
+        Assert.Equal("Pay 210 dirhams to Noon for the shoes", r.Confirmations[^1]);
+    }
+
+    [Theory]
+    [InlineData("Buy now", true)]
+    [InlineData("Pay $1,299.00 now", true)]
+    [InlineData("Pay AED 12,500.50 to Al Futtaim Real Estate Management LLC", true)]
+    [InlineData("تأكيد الدفع", true)]
+    [InlineData("إتمام الشراء", true)]
+    [InlineData("Check out", true)]
+    [InlineData("Order history", false)]
+    [InlineData("Payment methods", false)]
+    [InlineData("Don't buy", false)]
+    [InlineData("Do you want to pay for this with your card or with something else?", false)]
+    [InlineData("Continue", false)]
+    [InlineData("", false)]
+    public void Buttons_that_pay(string label, bool pays) => Assert.Equal(pays, AgentGuard.PaysBy(label, shop: false));
+
+    [Theory]
+    [InlineData("Send Ali “buy milk, 5 dollars”", "Send")]
+    [InlineData("Send Ali: I'll buy it for 500 dirhams", "Send")]
+    [InlineData("Tell mom I will call at 7", "Send")]
+    [InlineData("Send 500 dirhams to Ali", "Send, Pay")]
+    [InlineData("Empty the bin", "Delete")]
+    [InlineData("Appeler Ali", "Call")]
+    [InlineData("احذف الصورة", "Delete")]
+    [InlineData("تأكيد الدفع 210 دولار", "Pay")]
+    [InlineData("Go ahead?", "None")]
+    public void What_a_question_is_about(string question, string kinds) => Assert.Equal(kinds, AgentGuard.Of(question).ToString());
+
+    [Fact]
+    public void Slide_to_pay_and_a_page_where_one_pays()
+    {
+        const string phone = "View text=\"Slide to pay\" center=(200,1100) bounds=[100,1050,300,1140]\nButton text=\"Confirm\" center=(500,950) bounds=[400,900,600,1000]";
+        JsonObject At(double x, double y) => new() { ["x"] = x, ["y"] = y, ["x1"] = x, ["y1"] = y };
+        Assert.True(AgentGuard.Pays("swipe", At(200, 1100), phone, ""));
+        Assert.False(AgentGuard.Pays("swipe", At(500, 950), phone, ""));
+        Assert.False(AgentGuard.Pays("tap", At(500, 950), phone, "com.whatsapp"));
+        Assert.True(AgentGuard.Pays("tap", At(500, 950), phone, "com.emiratesnbd.android"));
+        Assert.True(AgentGuard.Pays("click", At(9, 9), "", "chrome, Checkout"));
+        Assert.False(AgentGuard.Pays("click", At(9, 9), "", "chrome, Amazon.ae")); // only looking around
+        Assert.Equal("com.emiratesnbd.android", PhoneAgentAdb.AppOf("<hierarchy><node package=\"com.android.systemui\"/><node package=\"com.emiratesnbd.android\"/></hierarchy>"));
+        Assert.False(AgentGuard.Pays("press_keys", new JsonObject { ["keys"] = "enter" }, "", "chrome, News"));
+    }
+
+    // ---------------- names, kinds, ages ----------------
+
+    [Fact]
+    public void Finding_is_by_words_kind_and_age_and_never_a_guess()
+    {
+        var cmd = AgentFiles.PhoneCommand("x; rm -rf /sdcard", 99_999_999);
+        Assert.DoesNotContain("rm -rf", cmd);
+        Assert.Contains("-mmin -129600", cmd);
+        Assert.Contains("! -path '*/Databases/*'", cmd);
+        const string wa = "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/";
+        var files = AgentFiles.ParsePhone($"1000.5\t2400000\t{wa}WhatsApp Documents/Project brief.pdf\n900\t10\t{wa}WhatsApp Documents/Sent/Old\tname.pdf\nrubbish\n950\t5\t{wa}WhatsApp Stickers/s.webp\n800\t5000\t/sdcard/DCIM/a.jpg\n");
+        Assert.Equal(["Project brief.pdf", "Old_name.pdf", "a.jpg"], AgentFiles.Pick(files, "", "any").Select(f => f.Name));
+        Assert.Equal("WhatsApp, sent by the user", files[1].Place);
+        Assert.Equal(["Project brief.pdf"], AgentFiles.Pick(files, "BRIEF project", "document").Select(f => f.Name));
+        Assert.Empty(AgentFiles.Pick(files, "invoice", "any"));
+        Assert.Equal(["a.jpg"], AgentFiles.Pick(files, "", "photo").Select(f => f.Name));
+        Assert.Equal("file.profile", AgentFiles.CleanName(@"C:\x\.profile"));
+        var t = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(["just now", "5 min ago", "3 h ago", "2 days ago"], new[] { 10, 300, 3 * 3600, 50 * 3600 }.Select(s => AgentFiles.Age(t.AddSeconds(-s), t)));
+        Assert.Equal(("1 KB", "2.4 MB"), (AgentFiles.SizeText(10), AgentFiles.SizeText(2_400_000)));
+        Assert.Equal("a (3).pdf", AgentFiles.FreeName("a.pdf", n => n is "a.pdf" or "a (2).pdf"));
+    }
+
+    [Theory]
+    [InlineData("Plan.pdf", true)]
+    [InlineData("a.PNG", true)]
+    [InlineData("b.xlsx", true)]
+    [InlineData("clip.mp4", true)]
+    [InlineData("Setup.EXE", false)]
+    [InlineData("x.pdf.lnk", false)]
+    [InlineData("a.xlsm", false)]
+    [InlineData("a.html", false)]
+    [InlineData("a.js", false)]
+    [InlineData("a.scr", false)]
+    [InlineData("a.msix", false)]
+    [InlineData("a.library-ms", false)]
+    [InlineData("a.zip", false)]
+    [InlineData("a.pdf ", false)]
+    [InlineData("noext", false)]
+    public void Only_what_cannot_run_is_opened(string name, bool may) => Assert.Equal(may, AgentFiles.MayOpen(name));
+}

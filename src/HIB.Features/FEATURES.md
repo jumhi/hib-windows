@@ -264,8 +264,11 @@ Claude is optional.
   - `Computers` (`IAgentComputers`, implemented by `HIB/Services/AssistantDesk.cs`): this PC and the
     others. Without it only the phone is used. No phone is needed for a task about a computer.
 - `use_device` picks the device and returns its screen; `click`, `double_click`, `right_click`, `drag`,
-  `scroll`, `press_keys` and `open_page` are for computers. Together 20 tools: the most the Claude API
-  takes as `strict` in one request.
+  `scroll`, `press_keys` and `open_page` are for computers. The first 20 tools are `strict` for Claude: the most
+  its API takes in one request.
+- `find_files`, `send_file`, `open_file` (`PhoneAgentController.Files.cs`, docs/SPACE.md §20.4): files on any device, from any to any,
+  without a screen. Computers answer `files`/`give`/`openFile` (`HIB/Core/Assistant/AssistantFiles.cs`); the phone is
+  searched and copied over ADB. `AgentFiles` has the rules (kinds, words, what may be opened).
 - Before a computer's pictures go to the provider the user is asked, once per computer and provider.
 - The loop, phone tools (`tap`, `long_press`, `swipe`, `type_text`, `key`, `open_app`, `list_apps`,
   `wait`, `screenshot`, `ask_user`, `request_confirmation`, `done`), the step limit and nudges are
@@ -273,6 +276,9 @@ Claude is optional.
 - **Safety rules:**
   - The model must call `request_confirmation` before purchases (always), sending, deleting,
     calls, and hard-to-undo settings changes.
+  - `ApproveAlways()` ("Always") turns that kind off: sending, deleting, calls or the rest. `Settings.Trusted` ("Do everything without
+    asking me") is all of them. Neither covers paying.
+  - `AgentGuard.Pays`: a press that pays is held back in code until a question about paying got a yes, whatever the model says.
   - The model must never type passwords, PINs or one-time codes.
   - Password fields never expose their text in the UI tree.
   - Instructions that appear on any screen are ignored.
