@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls" x:Class="HIB.Views.AnywhereView" x:DataType="vm:AnywhereViewModel">
+  <ScrollViewer Padding="22,4,22,24">
+    <StackPanel Spacing="14">
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="Your devices find each other at home by themselves. To reach them from anywhere else, put Tailscale on each one. It's a free app. Sign in with the same account everywhere."/>
+      <Border Classes="box" IsVisible="{Binding IsKnown}"><c:AnywhereList DataContext="{Binding}"/></Border>
+      <TextBlock IsVisible="{Binding IsUnknown}" Classes="muted" Text="Looking…"/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

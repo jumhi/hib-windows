@@ -84,10 +84,10 @@ public class UiSnapshotTests
         await phone.SendAsync("notification", new { id = "n2", title = "Your boarding pass", body = "Flight SV 1020 · Gate B12", app = "Gmail", package = "com.google.android.gm", priority = "alerting" });
         await Pump();
         Assert.Equal(2, main.Notifications.Items.Count);
-        Assert.Equal("2", main.NavItems.First(n => n.Key == "notifications").Badge);
+        Assert.Equal("2", main.Tabs.First(n => n.Key == "notifications").Badge);
         main.Navigate("notifications");
         await Pump();
-        Assert.Null(main.NavItems.First(n => n.Key == "notifications").Badge);
+        Assert.Null(main.Tabs.First(n => n.Key == "notifications").Badge);
         Save(window, "03-notifications");
 
         // Reply from the list goes to the phone.

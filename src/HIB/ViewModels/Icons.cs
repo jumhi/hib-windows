@@ -43,6 +43,7 @@ public static class Icons
     public const string Heart = "M2 9.5 a5.5 5.5 0 0 1 9.591 -3.676 a0.56 0.56 0 0 0 0.818 0 A5.49 5.49 0 0 1 22 9.5 c0 2.29 -1.5 4 -3 5.5 l-5.492 5.313 a2 2 0 0 1 -3 0.019 L5 15 c-1.5 -1.5 -3 -3.2 -3 -5.5";
     public const string ChevronDown = "M6 9 l6 6 l6 -6";
     public const string ChevronUp = "M18 15 l-6 -6 l-6 6";
+    public const string ChevronLeft = "m15 18-6-6 6-6";
     public const string ChevronRight = "M9 18 l6 -6 l-6 -6";
     public const string X = "M18 6 L6 18 M6 6 l12 12";
     public const string CircleX = "M2 12 A10 10 0 1 0 22 12 A10 10 0 1 0 2 12 Z M15 9 l-6 6 M9 9 l6 6";

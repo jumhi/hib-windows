@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace HIB.Desk;
 
@@ -43,6 +44,8 @@ public sealed class BodyModel
     /// <summary>The glass as its part sees it: middle x, middle y, half width, half height; and how far forward.</summary>
     public float[] Glass { get; private init; } = new float[4];
     public float Front { get; private init; }
+    /// <summary>How much further back the top of the glass is than its bottom.</summary>
+    public float Lean { get; private init; }
     /// <summary>The lid's angle when it's open.</summary>
     public float Open { get; private init; }
     public IReadOnlyList<BodyPart> Parts { get; private init; } = Array.Empty<BodyPart>();
@@ -82,6 +85,12 @@ public sealed class BodyModel
                     });
                 }
                 parts.Add(new BodyPart(kind, pivot, meshes));
+            }
+            // A phone leans back on its stand, and says where its glass is as if it lay flat: its own screen tells where it is.
+            if (head[3] == 0 && parts.SelectMany(p => p.Meshes).FirstOrDefault(m => m.Type == BodyMeshType.Screen) is { } screen)
+            {
+                (head[3], head[5]) = (screen.Low[1] + screen.Size[1] / 2, screen.Size[1] / 2);
+                return new BodyModel { Half = head[0], Tall = head[1], Glass = head[2..6], Front = screen.Low[2] + screen.Size[2], Lean = screen.Size[2], Open = head[7], Parts = parts };
             }
             return new BodyModel { Half = head[0], Tall = head[1], Glass = head[2..6], Front = head[6], Open = head[7], Parts = parts };
         }

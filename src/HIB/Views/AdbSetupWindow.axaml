@@ -17,13 +17,13 @@
     <DataTemplate x:Key="StepPill" x:DataType="vm:AdbSetupStepItem">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Panel Width="24" Height="24" VerticalAlignment="Center">
-          <Border CornerRadius="12" Background="{StaticResource HibLimeSoft}" BorderBrush="#8CBAFF38" BorderThickness="1"
-                  BoxShadow="0 0 10 0 #4DBAFF38" IsVisible="{Binding IsDone}">
+          <Border CornerRadius="12" Background="{StaticResource HibLimeSoft}" BorderBrush="#8C5CDB73" BorderThickness="1"
+                  BoxShadow="0 0 10 0 #4D5CDB73" IsVisible="{Binding IsDone}">
             <c:Icon Data="{x:Static vm:Icons.Check}" Size="13" StrokeThickness="2.8" Foreground="{StaticResource HibLime}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <Border CornerRadius="12" Background="{StaticResource HibCyanSoft}" BorderBrush="{StaticResource HibCyan}" BorderThickness="1.2"
-                  BoxShadow="0 0 12 0 #6620D9FF" IsVisible="{Binding IsCurrent}">
+                  BoxShadow="0 0 12 0 #665CD4FF" IsVisible="{Binding IsCurrent}">
             <TextBlock Text="{Binding Number}" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource HibCyan}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
@@ -45,7 +45,7 @@
     <StackPanel Margin="28,46,28,24" Spacing="18">
       <!-- header -->
       <Grid ColumnDefinitions="Auto,*">
-        <Border Classes="tile" BoxShadow="0 10 30 0 #3320D9FF">
+        <Border Classes="tile" BoxShadow="0 10 30 0 #335CD4FF">
           <c:Icon Data="{x:Static vm:Icons.Cast}"/>
         </Border>
         <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="4">
@@ -133,7 +133,7 @@
               <TextBox Text="{Binding Code}" MaxLength="6" PlaceholderText="000000" FontSize="30" FontWeight="SemiBold"
                        LetterSpacing="10" TextAlignment="Center" Height="62" Padding="14,8"
                        FontFamily="Cascadia Mono, Consolas, Menlo, monospace"
-                       Background="{StaticResource HibFieldFill}" BorderBrush="#4D20D9FF"/>
+                       Background="{StaticResource HibFieldFill}" BorderBrush="#4D5CD4FF"/>
               <Button Grid.Column="1" Classes="primary" Margin="12,0,0,0" VerticalAlignment="Center" Padding="22,10"
                       Content="Pair" Command="{Binding SubmitCodeCommand}" IsEnabled="{Binding CanSubmitCode}"/>
             </Grid>
@@ -167,8 +167,8 @@
 
           <!-- ready -->
           <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding IsReady}">
-            <Border Width="52" Height="52" CornerRadius="26" Background="{StaticResource HibLimeSoft}" BorderBrush="#8CBAFF38"
-                    BorderThickness="1" BoxShadow="0 0 22 0 #4DBAFF38" Margin="0,0,16,0" VerticalAlignment="Top">
+            <Border Width="52" Height="52" CornerRadius="26" Background="{StaticResource HibLimeSoft}" BorderBrush="#8C5CDB73"
+                    BorderThickness="1" BoxShadow="0 0 22 0 #4D5CDB73" Margin="0,0,16,0" VerticalAlignment="Top">
               <c:Icon Data="{x:Static vm:Icons.Check}" Size="24" StrokeThickness="2.8" Foreground="{StaticResource HibLime}"
                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>

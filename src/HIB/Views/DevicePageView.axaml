@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls" x:Class="HIB.Views.DevicePageView" x:DataType="vm:DevicePageViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="24,20,22,12">
+      <StackPanel Spacing="5" Margin="0,0,14,0">
+        <TextBlock Text="{Binding Name}" FontSize="27" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+        <Grid ColumnDefinitions="Auto,*">
+          <Ellipse Width="8" Height="8" Fill="{StaticResource HibLime}" IsVisible="{Binding IsOn}" VerticalAlignment="Top" Margin="0,6,8,0"/>
+          <Ellipse Width="8" Height="8" Fill="{StaticResource HibFaint}" IsVisible="{Binding !IsOn}" VerticalAlignment="Top" Margin="0,6,8,0"/>
+          <TextBlock Grid.Column="1" Text="{Binding Line}" Foreground="{StaticResource HibSoft}" TextWrapping="Wrap"/>
+        </Grid>
+        <TextBlock Text="{Binding News}" IsVisible="{Binding HasNews}" Foreground="{StaticResource HibCyan}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="box" Padding="3" CornerRadius="12" VerticalAlignment="Top" Margin="0,3,0,0">
+        <StackPanel Orientation="Horizontal">
+          <RadioButton Classes="half" GroupName="half" Content="Controls" IsChecked="{Binding ShowsControls}"/>
+          <RadioButton Classes="half" GroupName="half" Content="Settings" IsChecked="{Binding ShowsSettings}"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowsControls}" Padding="24,6,22,24">
+      <StackPanel Spacing="16">
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasMain}">
+          <Button Classes="primary big" Command="{Binding Main.Press}" AutomationProperties.Name="{Binding Main.Label}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <c:Icon Data="{Binding Main.Icon}" Size="19"/>
+              <TextBlock Text="{Binding Main.Label}"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="1" Classes="big" Margin="10,0,0,0" Padding="20,0" Command="{Binding Second.Press}" IsVisible="{Binding HasSecond}" AutomationProperties.Name="{Binding Second.Label}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <c:Icon Data="{Binding Second.Icon}" Size="19"/>
+              <TextBlock Text="{Binding Second.Label}"/>
+            </StackPanel>
+          </Button>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Tiles}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:TileGrid Gap="10" Least="168"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:DeskAction">
+              <Button Classes="action" Classes.going="{Binding IsGoing}" Command="{Binding Press}" AutomationProperties.Name="{Binding Label}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <c:Icon Data="{Binding Icon}" Size="19" Foreground="{StaticResource HibCyan}" Margin="0,0,11,0"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" MaxLines="2" VerticalAlignment="Center"/>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <c:RowGroups ItemsSource="{Binding RowGroups}"/>
+        <StackPanel Spacing="8" IsVisible="{Binding HasLately}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding LatelyTitle}" FontSize="14" FontWeight="SemiBold" Margin="2,0,0,0" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="link" Content="See all" Command="{Binding AllLatelyCommand}" IsVisible="{Binding LatelyHasMore}"/>
+          </Grid>
+          <Border Classes="box">
+            <ItemsControl ItemsSource="{Binding Lately}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LateItem">
+                  <Button Classes="line" Command="{Binding Open}" AutomationProperties.Name="{Binding Title}">
+                    <Grid ColumnDefinitions="*,Auto" MinHeight="44" Margin="14,7">
+                      <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Title}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Text}" IsVisible="{Binding HasText}" Classes="muted" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding Side}" Classes="caption" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowsSettings}" Padding="24,6,22,24"><c:RowGroups ItemsSource="{Binding Settings}"/></ScrollViewer>
+  </Grid>
+</UserControl>

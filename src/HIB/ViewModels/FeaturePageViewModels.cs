@@ -35,9 +35,9 @@ public sealed class StepKindBrushConverter : IValueConverter
     public static readonly StepKindBrushConverter Instance = new();
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
-        PhoneAgentStepKind.User => new SolidColorBrush(Color.Parse("#20D9FF")),
+        PhoneAgentStepKind.User => new SolidColorBrush(Color.Parse("#5CD4FF")),
         PhoneAgentStepKind.Action => new SolidColorBrush(Color.Parse("#7FB7FF")),
-        PhoneAgentStepKind.Done => new SolidColorBrush(Color.Parse("#BAFF38")),
+        PhoneAgentStepKind.Done => new SolidColorBrush(Color.Parse("#5CDB73")),
         PhoneAgentStepKind.Error => new SolidColorBrush(Color.Parse("#FF5C70")),
         PhoneAgentStepKind.Question or PhoneAgentStepKind.Confirmation => new SolidColorBrush(Color.Parse("#FFC14D")),
         _ => new SolidColorBrush(Color.Parse("#8E95B2")),

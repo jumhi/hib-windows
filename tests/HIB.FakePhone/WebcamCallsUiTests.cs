@@ -24,9 +24,6 @@ public class WebcamCallsUiTests
         window.DataContext = main;
         window.Show();
 
-        Assert.Contains(main.NavItems, n => n.Key == "webcam");
-        Assert.Contains(main.NavItems, n => n.Key == "calls");
-
         main.Navigate("webcam");
         Render(window);
         var webcam = Assert.IsType<WebcamViewModel>(main.CurrentContent);

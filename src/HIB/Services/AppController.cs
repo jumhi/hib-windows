@@ -26,6 +26,8 @@ public sealed class AppController
     {
         Core = core;
         _lifetime = lifetime;
+        Desk = new DeskStore(core.Options.DataDir);
+        Anywhere = new Anywhere(this);
         Current = this;
         Toasts = new ToastManager(() => MainWindow);
         Screens = new ScreenMap(() => MainWindow);
@@ -91,6 +93,15 @@ public sealed class AppController
     /// <summary>ADB / mirroring / Find My / assistant services (null in core-only tests).</summary>
     public FeatureHost? Features { get; set; }
     public ToastManager Toasts { get; }
+    /// <summary>What the user chose about the desk.</summary>
+    public DeskStore Desk { get; }
+    /// <summary>Which devices can be reached away from home.</summary>
+    public Anywhere Anywhere { get; }
+    /// <summary>Something leaves one device for another (ids; "self" is this PC).</summary>
+    public event Action<string, string>? DeskSends;
+    /// <summary>A line above a device; true while it's still going on.</summary>
+    public event Action<string, string, bool>? DeskSays;
+    public void SayOnDesk(string device, string text, bool busy = false) => DeskSays?.Invoke(device, text, busy);
     /// <summary>This computer's monitors with their Point &amp; Flick ids.</summary>
     public ScreenMap Screens { get; }
     public FlickPresenter Flick { get; }
@@ -293,12 +304,15 @@ public sealed class AppController
             Key = key, Caption = "Send to " + target.Name, Title = "Sending " + what, Persistent = true,
             Body = total > 0 ? FormatSize(total) : "", Icon = ImageUtil.AppIcon(),
         }));
+        DeskSends?.Invoke("self", target.Id);
+        SayOnDesk(target.Id, "Sending " + what, true);
         // Direct link, through the phone, or the phone itself (with Flick previews): SpaceDirectory routes it.
         System.Collections.Generic.IReadOnlyList<SendResult> results;
         try { results = await Core.Space.SendFilesAsync(target.Id, files).ConfigureAwait(false); }
         catch (Exception ex) { results = files.Select(f => new SendResult("", Path.GetFileName(f), false, ex.Message)).ToList(); }
         var ok = results.Count(r => r.Ok);
         var failed = results.FirstOrDefault(r => !r.Ok);
+        SayOnDesk(target.Id, ok == 0 ? $"Couldn't send {what}" : $"Got {what}");
         Ui.Post(() =>
         {
             Toasts.Close(key);

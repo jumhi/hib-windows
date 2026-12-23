@@ -1,0 +1,147 @@
+<ItemsControl xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:vm="using:HIB.ViewModels"
+              xmlns:c="using:HIB.Views.Controls"
+              x:Class="HIB.Views.Controls.RowGroups"
+              x:DataType="vm:RowGroup">
+  <!-- Groups of lines: every settings page and every device's page is made of these. -->
+  <ItemsControl.Styles>
+    <Style Selector="ItemsControl"><Setter Property="Focusable" Value="False"/></Style>
+    <Style Selector="Border.rule">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="#14FFFFFF"/>
+      <Setter Property="Margin" Value="14,0,0,0"/>
+    </Style>
+    <Style Selector="Grid.line">
+      <Setter Property="MinHeight" Value="48"/>
+      <Setter Property="Margin" Value="14,0,12,0"/>
+    </Style>
+    <Style Selector="StackPanel.words">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,7,14,7"/>
+      <Setter Property="Spacing" Value="1"/>
+    </Style>
+    <Style Selector="StackPanel.words > TextBlock.hint">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{StaticResource HibMuted}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+  </ItemsControl.Styles>
+  <ItemsControl.DataTemplates>
+    <DataTemplate x:DataType="vm:SwitchRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
+          <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
+          <StackPanel Grid.Column="1" Classes="words">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+            <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
+          </StackPanel>
+          <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding IsReady}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Hint}"/>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:PressRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
+          <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
+          <StackPanel Grid.Column="1" Classes="words">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+            <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
+          </StackPanel>
+          <Button Grid.Column="2" Classes.danger="{Binding Danger}" Content="{Binding Label}" Command="{Binding Press}" IsEnabled="{Binding IsReady}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}"/>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:PageRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Button Classes="line" Command="{Binding Open}" IsEnabled="{Binding IsReady}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Hint}">
+          <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
+            <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
+            <StackPanel Grid.Column="1" Classes="words">
+              <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+              <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
+            </StackPanel>
+            <c:Icon Grid.Column="2" Data="{x:Static vm:Icons.ChevronRight}" Size="15" Foreground="{StaticResource HibFaint}"/>
+          </Grid>
+        </Button>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:ChoiceRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
+          <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
+          <StackPanel Grid.Column="1" Classes="words">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+            <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
+          </StackPanel>
+          <ComboBox Grid.Column="2" ItemsSource="{Binding Options}" SelectedIndex="{Binding Index}" IsEnabled="{Binding IsReady}" MinWidth="130" PlaceholderText="Choose" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}"/>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:SliderRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Grid Classes="line" ColumnDefinitions="Auto,*,170,46">
+          <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
+          <StackPanel Grid.Column="1" Classes="words">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+            <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
+          </StackPanel>
+          <Slider Grid.Column="2" Minimum="{Binding Low}" Maximum="{Binding High}" SmallChange="{Binding Step}" Value="{Binding Value}" IsEnabled="{Binding IsReady}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}"/>
+          <TextBlock Grid.Column="3" Text="{Binding ValueText}" Foreground="{StaticResource HibMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:TextRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <StackPanel Margin="14,9,12,12" Spacing="8">
+          <StackPanel Spacing="1">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Hint}" IsVisible="{Binding HasHint}" FontSize="12" Foreground="{StaticResource HibMuted}" TextWrapping="Wrap"/>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Text="{Binding Text}" PlaceholderText="{Binding Example}" AutomationProperties.Name="{Binding Title}">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveCommand}"/></TextBox.KeyBindings>
+            </TextBox>
+            <Button Grid.Column="1" Margin="8,0,0,0" Content="{Binding Label}" Command="{Binding SaveCommand}"/>
+          </Grid>
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:PaintRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Grid Classes="line" ColumnDefinitions="*,Auto">
+          <StackPanel Classes="words">
+            <TextBlock Text="{Binding Title}"/>
+            <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
+          </StackPanel>
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding Dots}" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PaintRow+Dot">
+                <Button Classes="dot" Classes.chosen="{Binding IsChosen}" Command="{Binding Pick}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}">
+                  <Ellipse Width="18" Height="18" Fill="{Binding Brush}" Stroke="#4DFFFFFF" StrokeThickness="1"/>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+  </ItemsControl.DataTemplates>
+  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+  <ItemsControl.ItemTemplate>
+    <DataTemplate x:DataType="vm:RowGroup">
+      <StackPanel Spacing="8" IsVisible="{Binding IsShown}">
+        <TextBlock Text="{Binding Title}" IsVisible="{Binding HasTitle}" FontSize="14" FontWeight="SemiBold" Margin="2,2,0,0"/>
+        <Border Classes="box"><ItemsControl ItemsSource="{Binding Rows}"/></Border>
+      </StackPanel>
+    </DataTemplate>
+  </ItemsControl.ItemTemplate>
+</ItemsControl>

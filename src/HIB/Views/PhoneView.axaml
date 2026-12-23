@@ -30,7 +30,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource HibLime}" BoxShadow="0 0 8 0 #B3BAFF38"
+                <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource HibLime}" BoxShadow="0 0 8 0 #B35CDB73"
                         VerticalAlignment="Center" IsVisible="{Binding Adb.IsConnected}"/>
                 <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource HibFaint}" VerticalAlignment="Center"
                         IsVisible="{Binding !Adb.IsConnected}"/>

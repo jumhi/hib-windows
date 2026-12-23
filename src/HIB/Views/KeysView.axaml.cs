@@ -7,13 +7,13 @@ using HIB.ViewModels;
 
 namespace HIB.Views;
 
-public partial class GeneralSettingsView : UserControl
+public partial class KeysView : UserControl
 {
     TopLevel? _top;
 
-    public GeneralSettingsView() => InitializeComponent();
+    public KeysView() => InitializeComponent();
 
-    SettingsViewModel? Settings => (DataContext as GeneralSettingsViewModel)?.S;
+    SettingsViewModel? Settings => (DataContext as KeysViewModel)?.S;
 
     // SPACE.md §12.8: while a shortcut is being recorded, the keys this window receives are the new shortcut. Read on the
     // tunnel (before buttons, Tab focus moves or access keys see them); the hotkey hook is paused meanwhile.

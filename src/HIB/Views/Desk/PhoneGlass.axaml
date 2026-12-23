@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls" x:Class="HIB.Views.Desk.PhoneGlass" x:DataType="vm:HomeViewModel" Width="320">
+  <!-- What you use on the phone's own screen while you're at it: the time, what plays, the apps opened last. -->
+  <Border ClipToBounds="True" CornerRadius="30">
+    <Panel>
+      <Image Source="{Binding ScreenImage}" Stretch="UniformToFill" IsVisible="{Binding HasScreenImage}"/>
+      <Border IsVisible="{Binding HasScreenImage}">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#59000000" Offset="0"/><GradientStop Color="#1A000000" Offset="0.45"/><GradientStop Color="#8C000000" Offset="1"/></LinearGradientBrush>
+        </Border.Background>
+      </Border>
+      <Grid RowDefinitions="Auto,*,Auto" Margin="18,46,18,24">
+        <StackPanel HorizontalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" IsVisible="{Binding HasBattery}">
+            <c:Icon Data="{Binding BatteryIcon}" Size="17" Foreground="White"/>
+            <TextBlock Text="{Binding BatteryPercent}" FontSize="14" Foreground="White"/>
+          </StackPanel>
+          <TextBlock HorizontalAlignment="Center" FontSize="76" FontWeight="Light" Foreground="White" LetterSpacing="-2">
+            <TextBlock.Inlines><Run Text="{Binding Hour}"/><Run Text=":"/><Run Text="{Binding Minute}"/></TextBlock.Inlines>
+          </TextBlock>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Spacing="16">
+          <Border Classes="frost" CornerRadius="22" Padding="14" IsVisible="{Binding HasMedia}">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Width="48" Height="48" CornerRadius="10" ClipToBounds="True" Margin="0,0,11,0" Background="#33FFFFFF">
+                  <Panel>
+                    <c:Icon Data="{x:Static vm:Icons.Music}" Size="20" Foreground="White" IsVisible="{Binding !HasAlbumArt}"/>
+                    <Image Source="{Binding AlbumArt}" Stretch="UniformToFill"/>
+                  </Panel>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding MediaTitle}" FontWeight="SemiBold" FontSize="15" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding MediaArtist}" FontSize="13" Foreground="#D9FFFFFF" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding HasDuration}">
+                <TextBlock Text="{Binding Elapsed}" FontSize="11.5" Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
+                <ProgressBar Grid.Column="1" Value="{Binding Progress}" Maximum="100" Margin="8,0" Foreground="White" Background="#40FFFFFF" VerticalAlignment="Center" AutomationProperties.Name="How far the song is"/>
+                <TextBlock Grid.Column="2" Text="{Binding Duration}" FontSize="11.5" Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,*,Auto">
+                <Button Classes="frost icon big bare" Command="{Binding ToggleMuteCommand}" AutomationProperties.Name="Mute or unmute the phone"><c:Icon Data="{Binding VolumeIcon}" Size="18"/></Button>
+                <Button Grid.Column="2" Classes="frost icon big bare" Command="{Binding PreviousCommand}" AutomationProperties.Name="Song before"><c:Icon Data="{x:Static vm:Icons.SkipBack}" Size="20"/></Button>
+                <Button Grid.Column="3" Classes="frost icon big" Margin="8,0" Command="{Binding PlayPauseCommand}" AutomationProperties.Name="Play or pause"><c:Icon Data="{Binding PlayPauseIcon}" Size="20"/></Button>
+                <Button Grid.Column="4" Classes="frost icon big bare" Command="{Binding NextCommand}" AutomationProperties.Name="Next song"><c:Icon Data="{x:Static vm:Icons.SkipForward}" Size="20"/></Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <ItemsControl ItemsSource="{Binding RecentApps}" HorizontalAlignment="Center">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="13"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PhoneAppItem">
+                <Button Background="Transparent" BorderThickness="0" Padding="0" CornerRadius="16" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                  <Panel Width="50" Height="50">
+                    <Border CornerRadius="15" Background="#40FFFFFF" IsVisible="{Binding !HasIcon}"><TextBlock Text="{Binding Initial}" Foreground="White" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                    <Image Source="{Binding Icon}"/>
+                  </Panel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Grid>
+    </Panel>
+  </Border>
+</UserControl>

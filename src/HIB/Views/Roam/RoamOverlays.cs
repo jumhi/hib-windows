@@ -1,4 +1,4 @@
-// H.I.B Roam overlays (docs/SPACE.md §9.5–§9.6), in the Flick look (ink #090C21, cyan #20D9FF, lime #BAFF38):
+// H.I.B Roam overlays (docs/SPACE.md §9.5–§9.6), in the Flick look (ink #090C21, cyan #5CD4FF, lime #5CDB73):
 //  - RoamEdgeWindow: near a shared edge, a thin cyan glow runs along it with a small pill "PC-INTERN →".
 //  - RoamGhostWindow: a file dragged in from the other computer, as a small card under the cursor.
 //  - RoamNoticeWindow: "PC-INTERN is on this side now · Undo" when a moved computer was learned.

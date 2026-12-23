@@ -1,72 +1,76 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using HIB.Core.Space;
 using HIB.Services;
 
 namespace HIB.ViewModels;
 
-public enum NavKind
+/// <summary>A place in the bar at the top.</summary>
+public sealed partial class NavItem(string key, string title, string iconPath) : ObservableObject
 {
-    /// <summary>An icon in the floating tab pill at the top (Notifications, Apps, Devices, Settings).</summary>
-    Tab,
-    /// <summary>A row in the Settings section list.</summary>
-    Section,
-}
-
-/// <summary>
-/// A page: a tab in the top pill or a Settings section. The content factory may return a
-/// ViewModelBase (resolved by ViewLocator) or any Avalonia Control.
-/// </summary>
-public sealed partial class NavItem : ObservableObject
-{
-    readonly Func<object?> _factory;
-    object? _content;
-
-    public NavItem(string key, string title, string iconPath, Func<object?> factory, int order = 100, NavKind kind = NavKind.Section, string? subtitle = null)
-    {
-        Key = key;
-        Title = title;
-        IconPath = iconPath;
-        _factory = factory;
-        Order = order;
-        Kind = kind;
-        Subtitle = subtitle;
-    }
-
-    public string Key { get; }
-    public string Title { get; }
+    public string Key => key;
+    public string Title => title;
     /// <summary>Lucide path data (24×24) for <see cref="HIB.Views.Controls.Icon"/>.</summary>
-    public string IconPath { get; }
-    public int Order { get; }
-    public NavKind Kind { get; }
-    public bool IsTab => Kind == NavKind.Tab;
-    public object? Content => _content ??= _factory();
-
-    [ObservableProperty] public partial string? Subtitle { get; set; }
+    public string IconPath => iconPath;
     [ObservableProperty] public partial string? Badge { get; set; }
     [ObservableProperty] public partial bool IsSelected { get; set; }
     public bool HasBadge => !string.IsNullOrEmpty(Badge);
-    public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
-    partial void OnBadgeChanged(string? value) => OnPropertyChanged(nameof(HasBadge));
-    partial void OnSubtitleChanged(string? value) => OnPropertyChanged(nameof(HasSubtitle));
+    public string Spoken => HasBadge ? $"{Title}, {Badge} new" : Title;
+    partial void OnBadgeChanged(string? value) { OnPropertyChanged(nameof(HasBadge)); OnPropertyChanged(nameof(Spoken)); }
 }
 
+/// <summary>One of the nine pages in Settings' list.</summary>
+public sealed partial class AreaItem(Area area) : ObservableObject
+{
+    public Area Area => area;
+    public string Title => area.Title;
+    public string Hint => area.Hint;
+    public string IconPath => area.Icon;
+    public Avalonia.Media.IBrush Tint { get; } = Avalonia.Media.Brush.Parse(area.Tint);
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+}
+
+/// <summary>A page made of lines.</summary>
+public sealed class RowsViewModel : ViewModelBase
+{
+    public RowsViewModel(IReadOnlyList<RowGroup> groups) { Groups = new(groups); Refresh(); }
+    public ObservableCollection<RowGroup> Groups { get; }
+    public void Refresh() { foreach (var g in Groups) g.Refresh(); }
+}
+
+/// <summary>What the search in Settings found.</summary>
+public sealed class FoundViewModel(string text, IReadOnlyList<RowGroup> groups) : ViewModelBase
+{
+    public ObservableCollection<RowGroup> Groups { get; } = new(groups);
+    public bool IsEmpty => Groups.Count == 0;
+    public string EmptyText => $"Nothing here is called “{text}”. Try another word.";
+}
+
+public sealed class LogViewModel(SettingsViewModel settings) : ViewModelBase { public SettingsViewModel S => settings; }
+public sealed class KeysViewModel(SettingsViewModel settings) : ViewModelBase { public SettingsViewModel S => settings; }
+
+/// <summary>Where the window stands: at the whole desk, at one device with a page beside it, or at a wide page.</summary>
+public enum Stand { Desk, Beside, Wide }
+
 /// <summary>
-/// The main window, laid out like the Mac app: a left column (the linked phone, or the Settings section
-/// list) and, on the right, a floating tab pill with the page below it. With no phone paired yet the
-/// window shows the pairing (QR) page instead.
+/// The main window: the desk, and the pages that open from it. Back always goes one step out and ends at the desk: a page opened from a
+/// device goes back to the device, one opened from Settings goes back to its page in Settings.
 /// </summary>
 public partial class MainViewModel : ViewModelBase
 {
     readonly AppController _app;
-    readonly NavItem _scanTab;
-    readonly NavItem _notificationsTab;
-    readonly NavItem _appsTab;
-    readonly NavItem _devicesTab;
-    readonly NavItem _settingsTab;
+    readonly Dictionary<string, object> _pages = new();
+    readonly DispatcherTimer _tick;
+    string _place = "desk";
+    string? _from;
+    (string Text, string? Button, Action? Run, DateTime Until)? _said;
 
     public MainViewModel(AppController app)
     {
@@ -79,46 +83,50 @@ public partial class MainViewModel : ViewModelBase
         Settings = new SettingsViewModel(app);
         Pair = new PairViewModel(app);
         Home.RecentApps = Apps.Recent;
-        // The phone's "mute" quick action and Settings › Notifications are the same switch.
+        // The phone's "mute" quick action and Settings › Messages are the same switch.
         Home.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(HomeViewModel.IsSilenced)) Settings.NotificationToasts = !Home.IsSilenced; };
         Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SettingsViewModel.NotificationToasts)) Home.IsSilenced = !Settings.NotificationToasts; };
+        Desk = new DeskViewModel(app, Navigate);
+        Catalog = new SettingsCatalog(app, Settings, Notifications, Navigate, t => Say(t));
+        Anywhere = new AnywhereViewModel(app, this);
 
-        // ---- tabs (top pill) ----
-        _scanTab = Register(new NavItem("scan", "Pair your phone", Icons.QrCode, () => Pair, 0, NavKind.Tab));
-        _notificationsTab = Register(new NavItem("notifications", "Notifications", Icons.Bell, () => Notifications, 10, NavKind.Tab));
-        _appsTab = Register(new NavItem("apps", "Apps", Icons.LayoutGrid, () => Apps, 20, NavKind.Tab));
-        _devicesTab = Register(new NavItem("devices", "Devices", Icons.MonitorSmartphone, () => Devices, 30, NavKind.Tab));
-        _settingsTab = Register(new NavItem("settings", "Settings", Icons.Settings, () => null, 40, NavKind.Tab));
+        Tabs.Add(new NavItem("desk", "Desk", Icons.MonitorSmartphone));
+        Tabs.Add(new NavItem("notifications", "Notifications", Icons.Bell));
+        Tabs.Add(new NavItem("apps", "Apps", Icons.LayoutGrid));
+        Tabs.Add(new NavItem("files", "Files", Icons.Folder));
+        if (app.Features is not null) Tabs.Add(new NavItem("agent", "Assistant", Icons.Bot));
+        Tabs.Add(new NavItem("settings", "Settings", Icons.Settings));
+        foreach (var a in ViewModels.Area.All.Where(a => a.Id is not (AreaId.Screen or AreaId.Sound or AreaId.Lock) || app.Features is not null)) Areas.Add(new AreaItem(a));
 
-        // ---- Settings sections (everything that used to be a sidebar page) ----
-        Register(new NavItem("general", "This PC", Icons.Monitor, () => new GeneralSettingsViewModel(Settings), 100, subtitle: core.Link.DesktopName));
-        Register(new NavItem("alerts", "Notifications", Icons.Bell, () => new AlertSettingsViewModel(Settings), 110));
-        Register(new NavItem("clipboard", "Clipboard", Icons.Clipboard, () => new ClipboardViewModel(app), 120));
-        Register(new NavItem("files", "Files", Icons.Folder, () => new FilesViewModel(app), 130));
-        Register(new NavItem("flick", "Flick", Icons.Hand, () => new FlickSettingsViewModel(Settings), 140));
-        Register(new NavItem("remote", "Phone remote", Icons.MousePointerClick, () => new PhoneRemoteSettingsViewModel(app), 145));
-        if (app.Features is { } f)
-        {
-            Register(new NavItem("phone", "Mirroring & ADB", Icons.Cast, () => new PhoneViewModel(app, f), 150));
-            Register(new NavItem("webcam", "Webcam", Icons.Webcam, () => new WebcamViewModel(app, f), 160));
-            Register(new NavItem("calls", "Calls", Icons.Phone, () => new CallsViewModel(app, f), 170));
-            Register(new NavItem("findmy", "Find My", Icons.MapPin, () => new FindMyViewModel(app, f), 180));
-            Register(new NavItem("search", "Search phone", Icons.Search, () => new SearchPhoneViewModel(app, f), 190));
-            Register(new NavItem("agent", "Assistant", Icons.Bot, () => new PhoneAgentViewModel(app, f), 200));
-        }
-        Register(new NavItem("pair", "Pair a phone", Icons.QrCode, () => Pair, 900));
-        Register(new NavItem("about", "About", Icons.Info, () => new AboutViewModel(), 910));
-        SelectedSection = Sections.FirstOrDefault();
+        Notifications.CountChanged += c => Tab("notifications").Badge = c > 0 ? (c > 99 ? "99+" : c.ToString()) : null;
 
-        Notifications.CountChanged += c => _notificationsTab.Badge = c > 0 ? (c > 99 ? "99+" : c.ToString()) : null;
-
-        app.Navigate = key => Navigate(key);
+        app.Navigate = Navigate;
         core.Link.ConnectionChanged += (_, _) => Ui.Post(RefreshStatus);
         core.Link.DeviceUpdated += (_, _) => Ui.Post(RefreshStatus);
-        RefreshStatus();
+        core.Space.Changed += () => Ui.Post(RefreshPage);
+        core.Roam.Changed += () => Ui.Post(RefreshPage);
+        core.Roam.MonitorStateChanged += () => Ui.Post(RefreshPage);
+        core.Remote.StateChanged += () => Ui.Post(RefreshPage);
+        core.Remote.SessionChanged += _ => Ui.Post(RefreshPage);
+        core.Camera.Changed += () => Ui.Post(RefreshPage);
+        core.Hub.NowPlayingChanged += _ => Ui.Post(RefreshPage);
+        app.DeskSays += (_, _, _) => Ui.Post(RefreshPage);
+        app.Desk.Changed += () => Ui.Post(RebuildLists);
+        app.Anywhere.Changed += () => Ui.Post(RefreshPage);
+        Notifications.CountChanged += _ => RefreshPage();
+        if (app.Features is { } f)
+        {
+            foreach (var n in new System.ComponentModel.INotifyPropertyChanged[] { f.Adb, f.Launcher, f.Mirror, f.Audio, f.Camera, f.Ring, f.FindMy, f.Agent })
+                n.PropertyChanged += (_, _) => Ui.Post(RefreshPage);
+        }
+        // Things that say nothing when they change (a file moved, a line that ran out) are read again now and then, only while seen.
+        _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _tick.Tick += (_, _) => { if (app.MainWindow is { IsVisible: true, IsActive: true }) { RefreshPage(); _ = app.Anywhere.LookAsync(); } };
+        _tick.Start();
 
-        // Like the Mac: pairing first when there's no phone, otherwise Notifications.
-        Navigate(IsPaired ? "notifications" : "scan");
+        RefreshStatus();
+        // Without a phone yet, how to add one stands beside the desk.
+        Navigate(IsPaired ? "desk" : "pair");
     }
 
     public HomeViewModel Home { get; }
@@ -127,100 +135,282 @@ public partial class MainViewModel : ViewModelBase
     public DevicesViewModel Devices { get; }
     public SettingsViewModel Settings { get; }
     public PairViewModel Pair { get; }
+    public DeskViewModel Desk { get; }
+    public SettingsCatalog Catalog { get; }
+    public AnywhereViewModel Anywhere { get; }
 
-    /// <summary>Every page (tabs and Settings sections).</summary>
-    public ObservableCollection<NavItem> NavItems { get; } = new();
-    /// <summary>The icons shown in the floating tab pill right now.</summary>
+    /// <summary>The bar at the top.</summary>
     public ObservableCollection<NavItem> Tabs { get; } = new();
-    /// <summary>The Settings section list.</summary>
-    public ObservableCollection<NavItem> Sections { get; } = new();
+    /// <summary>The nine pages of Settings.</summary>
+    public ObservableCollection<AreaItem> Areas { get; } = new();
 
-    [ObservableProperty] public partial NavItem? SelectedTab { get; set; }
-    [ObservableProperty] public partial NavItem? SelectedSection { get; set; }
+    [ObservableProperty] public partial Stand Stand { get; set; }
+    /// <summary>The device the window is at; null at the whole desk.</summary>
+    [ObservableProperty] public partial string? AtDevice { get; set; }
     [ObservableProperty] public partial object? CurrentContent { get; set; }
+    /// <summary>The page's name, when the page doesn't say it itself.</summary>
+    [ObservableProperty] public partial string? PageTitle { get; set; }
     [ObservableProperty] public partial bool IsConnected { get; set; }
     [ObservableProperty] public partial bool IsPaired { get; set; }
     [ObservableProperty] public partial string StatusText { get; set; } = "Waiting for phone";
     [ObservableProperty] public partial string DesktopName { get; set; } = "";
+    /// <summary>What's typed in Settings' search.</summary>
+    [ObservableProperty] public partial string SettingsQuery { get; set; } = "";
+    /// <summary>What's typed in the desk's ask bar.</summary>
+    [ObservableProperty] public partial string Ask { get; set; } = "";
     public Bitmap? AppIcon { get; } = ImageUtil.AppIcon();
-    public string VersionText => "H.I.B v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "4.1.0");
+    public string VersionText => "H.I.B v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?");
 
-    /// <summary>Settings is open: the left column shows the section list.</summary>
-    public bool IsSettings => SelectedTab == _settingsTab;
-    /// <summary>The phone column (linked phone + mockup + Mirror/Desktop).</summary>
-    public bool ShowPhoneColumn => IsPaired && !IsSettings;
-    /// <summary>Any left column at all (none on the pairing page).</summary>
-    public bool ShowLeftColumn => ShowPhoneColumn || IsSettings;
+    public string Place => _place;
+    public bool IsDesk => Stand == Stand.Desk;
+    public bool IsBeside => Stand == Stand.Beside;
+    public bool IsWide => Stand == Stand.Wide;
+    public bool HasPage => Stand != Stand.Desk;
+    public bool CanGoBack => Stand != Stand.Desk;
+    public bool HasTitle => PageTitle is not null;
+    public bool IsSettings { get; private set; }
+    public bool HasAssistant => _app.Features is not null;
+    public bool ShowsPhoneGlass => IsBeside && AtDevice == SpaceIds.Phone;
+    partial void OnPageTitleChanged(string? value) => OnPropertyChanged(nameof(HasTitle));
 
-    NavItem Register(NavItem item)
-    {
-        RegisterPage(item);
-        return item;
-    }
+    NavItem Tab(string key) => Tabs.First(t => t.Key == key);
 
-    /// <summary>Adds a page (feature modules can call this). Sections are ordered by <see cref="NavItem.Order"/>.</summary>
-    public void RegisterPage(NavItem item)
-    {
-        NavItems.Add(item);
-        if (item.Kind != NavKind.Section) return;
-        var index = 0;
-        while (index < Sections.Count && Sections[index].Order <= item.Order) index++;
-        Sections.Insert(index, item);
-    }
-
-    void RebuildTabs()
-    {
-        var wanted = IsPaired
-            ? new[] { _notificationsTab, _appsTab, _devicesTab, _settingsTab }
-            : new[] { _scanTab, _settingsTab };
-        if (Tabs.SequenceEqual(wanted)) return;
-        Tabs.Clear();
-        foreach (var t in wanted) Tabs.Add(t);
-    }
+    // ---------------- going somewhere ----------------
 
     /// <summary>
-    /// Opens a tab ("notifications", "apps", "devices", "settings", "scan") or a Settings section
-    /// ("general", "alerts", "clipboard", "files", "flick", "phone", "webcam", "calls", "findmy", "search",
-    /// "agent", "pair", "about").
+    /// Goes to a place: "desk", "device:&lt;id&gt;" (with "#settings" for its other half), "notifications", "apps", "files", "agent",
+    /// "settings", one of its nine pages ("s.general" …), or a page that opens from a line ("keys", "pair", "calls" …).
     /// </summary>
     [RelayCommand]
     public void Navigate(string key)
     {
         key = key switch
         {
-            "home" => "devices",
-            "pair" when !IsPaired => "scan",
-            "scan" when IsPaired => "pair",
-            "notifications" or "apps" or "devices" when !IsPaired => "scan",
+            "home" or "devices" => "desk",
+            "scan" => "pair",
+            "general" => "s.general",
+            "alerts" => "s.messages",
+            "settings" => Areas.FirstOrDefault(a => a.IsSelected)?.Area.Key ?? "s.general",
             _ => key,
         };
-        var item = NavItems.FirstOrDefault(n => n.Key == key);
-        if (item is null) return;
-        if (item.Kind == NavKind.Section)
-        {
-            SelectedSection = item;
-            SelectedTab = _settingsTab;
-        }
-        else SelectedTab = item;
-        UpdateContent();
+        if (key == _place) { RefreshPage(); return; }
+        var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == key);
+        // A page that opens from a line remembers where the line was.
+        if (detail is null) _from = null;
+        else if (SettingsCatalog.Details.All(d => d.Key != _place)) _from = _place;
+        Go(key, detail);
     }
 
-    [RelayCommand]
-    void Select(NavItem item) => Navigate(item.Key);
-
-    partial void OnSelectedTabChanged(NavItem? value) => UpdateContent();
-    partial void OnSelectedSectionChanged(NavItem? value) => UpdateContent();
-
-    void UpdateContent()
+    void Go(string key, DetailPage? detail)
     {
-        foreach (var n in NavItems)
-            n.IsSelected = n == SelectedTab || (IsSettings && n == SelectedSection);
-        CurrentContent = IsSettings ? SelectedSection?.Content : SelectedTab?.Content;
+        if (Settings.IsRecordingShortcut) Settings.CancelRecording();
+        SettingsQuery = "";
+        object? content = null;
+        string? title = detail?.Title, device = null;
+        var stand = Stand.Wide;
+        var area = ViewModels.Area.All.FirstOrDefault(a => a.Key == key)?.Id;
+        if (key.StartsWith("device:"))
+        {
+            var id = key["device:".Length..].Split('#')[0];
+            if (id != DeskViewModel.Self && _app.Core.Space.Find(id) is null) { Navigate("desk"); return; }
+            var page = new DevicePageViewModel(this, _app, id) { ShowsSettings = key.EndsWith("#settings") };
+            (content, device, stand) = (page, id, Stand.Beside);
+        }
+        else if (area is { } a) content = new RowsViewModel(Catalog.Rows(a));
+        else switch (key)
+        {
+            case "desk": stand = Stand.Desk; break;
+            case "notifications": (content, title, device, stand) = (Notifications, null, Phone, Stand.Beside); break;
+            case "apps": (content, title, device, stand) = (Apps, null, Phone, Stand.Beside); break;
+            case "files": (content, title) = (Page(key, () => new FilesViewModel(_app)), "Files"); break;
+            case "agent" or "agent.key" when _app.Features is { } f:
+                var agent = Page("agent", () => new PhoneAgentViewModel(_app, f));
+                agent.ShowSettings = key == "agent.key" || !f.Agent.HasApiKey;
+                (content, title) = (agent, "Assistant");
+                break;
+            case "pair": Pair.RefreshCommand.Execute(null); (content, stand, title) = (Pair, Stand.Beside, IsPaired ? "Add a phone" : "Add your phone"); break;
+            case "keys": content = new KeysViewModel(Settings); break;
+            case "log": content = new LogViewModel(Settings); break;
+            case "about": content = new AboutViewModel(); break;
+            case "anywhere": content = Anywhere; _ = _app.Anywhere.LookAsync(true); break;
+            case "clipboard": content = Page(key, () => new ClipboardViewModel(_app)); break;
+            case "flick": content = Page(key, () => new FlickSettingsViewModel(Settings)); break;
+            case "remote": content = Page(key, () => new PhoneRemoteSettingsViewModel(_app)); break;
+            case "picture" when _app.Features is not null: content = new RowsViewModel(Catalog.Picture()); break;
+            case "phone" when _app.Features is { } f: content = Page(key, () => new PhoneViewModel(_app, f)); break;
+            case "webcam" when _app.Features is { } f: content = Page(key, () => new WebcamViewModel(_app, f)); break;
+            case "calls" when _app.Features is { } f: content = Page(key, () => new CallsViewModel(_app, f)); break;
+            case "findmy" when _app.Features is { } f: content = Page(key, () => new FindMyViewModel(_app, f)); break;
+            case "search" when _app.Features is { } f: content = Page(key, () => new SearchPhoneViewModel(_app, f)); break;
+            default: return; // no such place: stay
+        }
+        // A page opened from a device stands beside it, so it's clear which device it's about.
+        if (detail is not null && key != "pair" && _from is { } from && from.StartsWith("device:")) (stand, device) = (Stand.Beside, from["device:".Length..].Split('#')[0]);
+        if (area == AreaId.Phone) _ = Catalog.ReadCablesAsync();
+        _place = key;
+        IsSettings = area is not null || detail is not null && stand == Stand.Wide;
+        var shown = area ?? (IsSettings ? detail!.Area : null);
+        foreach (var x in Areas) x.IsSelected = shown is { } s ? x.Area.Id == s : x.IsSelected;
+        if (area is { } titled) title = ViewModels.Area.Of(titled).Title;
         Notifications.MarkHidden();
-        if (CurrentContent is NotificationsViewModel nvm) nvm.MarkSeen();
-        OnPropertyChanged(nameof(IsSettings));
-        OnPropertyChanged(nameof(ShowPhoneColumn));
-        OnPropertyChanged(nameof(ShowLeftColumn));
+        (AtDevice, PageTitle, CurrentContent) = (device, title, content);
+        Stand = stand;
+        if (content is NotificationsViewModel n) n.MarkSeen();
+        var tab = IsSettings ? "settings" : key == "agent.key" ? "agent" : Tabs.Any(t => t.Key == key) ? key : "desk";
+        foreach (var t in Tabs) t.IsSelected = t.Key == tab;
+        foreach (var name in new[] { nameof(Place), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass) }) OnPropertyChanged(name);
+        if (stand == Stand.Desk && _app.Desk.HintUses < 12) _app.Desk.HintUses++;
+        RefreshPage();
+        Moved?.Invoke();
+    }
+
+    /// <summary>The window went somewhere else.</summary>
+    public event Action? Moved;
+
+    T Page<T>(string key, Func<T> make) where T : class => (T)(_pages.TryGetValue(key, out var p) ? p : _pages[key] = make());
+
+    string? Phone => _app.Core.Space.Devices.FirstOrDefault(d => d.IsPhone)?.Id;
+
+    /// <summary>One step out, and in the end the desk.</summary>
+    [RelayCommand]
+    public void Back()
+    {
+        if (SettingsQuery.Length > 0) { SettingsQuery = ""; return; }
+        var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == _place);
+        var to = _place == "agent.key" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
+        _from = null;
+        Navigate(to);
+    }
+
+    [RelayCommand] void Select(NavItem item) => Navigate(item.Key);
+    [RelayCommand] void SelectArea(AreaItem item) => Navigate(item.Area.Key);
+    [RelayCommand] void AddDevice() => Navigate("pair");
+
+    partial void OnSettingsQueryChanged(string value)
+    {
+        if (!IsSettings) return;
+        var area = Areas.FirstOrDefault(a => a.IsSelected)?.Area ?? ViewModels.Area.All[0];
+        if (value.Trim().Length == 0)
+        {
+            if (CurrentContent is not FoundViewModel) return;
+            _place = "";
+            Navigate(area.Key);
+            return;
+        }
+        var found = Catalog.Find(value).GroupBy(x => x.Area).Select(g => new RowGroup { Title = g.Key.Title, Rows = g.Select(x => x.Row).ToList() }).ToList();
+        foreach (var g in found) g.Refresh();
+        (PageTitle, CurrentContent) = ("Found", new FoundViewModel(value.Trim(), found));
+    }
+
+    /// <summary>The desk's ask bar: the question goes to the assistant, and its page shows what it does.</summary>
+    [RelayCommand]
+    void SendAsk()
+    {
+        if (Ask.Trim().Length == 0 || _app.Features is not { } f) return;
+        var text = Ask.Trim();
+        Navigate(f.Agent.HasApiKey ? "agent" : "agent.key");
+        if (f.Agent.IsRunning) { Say("It's still busy with the last one"); return; }
+        f.Agent.Prompt = text;
+        Ask = "";
+        if (f.Agent.HasApiKey) f.Agent.Run();
+    }
+
+    // ---------------- doing things ----------------
+
+    /// <summary>Files for a device: dropped on it, or picked on its page.</summary>
+    public async Task SendTo(string device, IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0 || device == DeskViewModel.Self) return;
+        if (_app.Core.Space.Find(device) is not { } d) return;
+        if (!d.CanReceive) { Say($"{d.Name} isn't connected right now"); return; }
+        await SpaceActions.SendFilesAsync(_app, d, paths);
+    }
+
+    public void TakeOff(string id, string name)
+    {
+        _app.Desk.TakeOff(id, name);
+        Navigate("desk");
+        Say($"{name} is off the desk", "Undo", () => _app.Desk.BringBack(id));
+    }
+
+    public void LookAgain()
+    {
+        Say("Looking for your phone…");
+        _ = Run();
+        async Task Run()
+        {
+            await Home.ReconnectCommand.ExecuteAsync(null);
+            Say(_app.Core.Link.IsConnected ? "Your phone is back" : Home.HintText);
+        }
+    }
+
+    /// <summary>"Connect its screen": by itself when it can, else the card with the steps.</summary>
+    public async Task ConnectScreenAsync()
+    {
+        if (_app.Features is not { } f || f.Adb.IsConnecting) return;
+        Say("Connecting your phone's screen…");
+        var r = await f.AutoConnectAdbAsync(silent: false, notify: false);
+        if (r is { Success: true }) Say("Your phone's screen is connected");
+        else { ClearSaid(); f.Setup.Show(r is null ? null : HIB.Features.Adb.AdbService.Explain(r)); }
+    }
+
+    public async Task SetUpAnywhere(string id) => Say(await _app.Anywhere.SetUpAsync(id));
+
+    // ---------------- the one line at the bottom ----------------
+
+    [ObservableProperty] public partial string News { get; set; } = "";
+    [ObservableProperty] public partial string? NewsButton { get; set; }
+    public bool HasNews => News.Length > 0;
+    public bool HasNewsButton => NewsButton is not null;
+    partial void OnNewsChanged(string value) => OnPropertyChanged(nameof(HasNews));
+    partial void OnNewsButtonChanged(string? value) => OnPropertyChanged(nameof(HasNewsButton));
+    Action? _newsRun;
+    [RelayCommand] void RunNews() { var run = _newsRun; if (_said is not null) ClearSaid(); run?.Invoke(); RefreshNews(); }
+
+    /// <summary>Says something for a few seconds, with one step the user can take.</summary>
+    public void Say(string text, string? button = null, Action? run = null)
+    {
+        if (text.Length == 0) return;
+        _said = (text, button, run, DateTime.UtcNow + TimeSpan.FromSeconds(button is null ? 6 : 10));
+        RefreshNews();
+        DispatcherTimer.RunOnce(RefreshNews, TimeSpan.FromSeconds(button is null ? 6.1 : 10.1));
+    }
+
+    void ClearSaid() { _said = null; RefreshNews(); }
+
+    void RefreshNews()
+    {
+        if (_said is { } old && old.Until < DateTime.UtcNow) _said = null;
+        (string Text, string? Button, Action? Run) now = ("", null, null);
+        // What waits for the user comes first, then what was just said, then what's going on.
+        if (_app.Features is { } f && (f.Agent.PendingConfirmation ?? f.Agent.PendingQuestion) is not null && _place != "agent") now = ("Your assistant needs you", "Answer", () => Navigate("agent"));
+        else if (_said is { } s) now = (s.Text, s.Button, s.Run);
+        else if (_app.Core.Camera.IsWaiting) now = (_app.Core.Camera.Status ?? HIB.Core.Phone.PhoneCamera.AskingText, "Stop", () => _ = _app.Core.Camera.CancelAsync());
+        else if (_app.Features is { Agent.IsRunning: true } g && !_place.StartsWith("agent")) now = ("Your assistant is working", "Look", () => Navigate("agent"));
+        else if (_app.Core.Remote.ViewingPhone is { } viewer) now = ($"{viewer} is looking at this PC", "Stop", () => _app.Core.Remote.Stop());
+        (News, NewsButton, _newsRun) = (now.Text, now.Button, now.Run);
+    }
+
+    // ---------------- staying right ----------------
+
+    /// <summary>The page that's open reads everything again.</summary>
+    void RefreshPage()
+    {
+        switch (CurrentContent)
+        {
+            case DevicePageViewModel d: d.Refresh(); break;
+            case RowsViewModel r: r.Refresh(); break;
+            case FoundViewModel f: foreach (var g in f.Groups) g.Refresh(); break;
+        }
+        Anywhere.Refresh();
+        RefreshNews();
+    }
+
+    void RebuildLists()
+    {
+        if (CurrentContent is DevicePageViewModel d && d.ShowsSettings) d.BuildSettings(true);
+        else if (ViewModels.Area.All.FirstOrDefault(a => a.Key == _place) is { } area && CurrentContent is RowsViewModel) CurrentContent = new RowsViewModel(Catalog.Rows(area.Id));
+        RefreshPage();
     }
 
     void RefreshStatus()
@@ -229,15 +419,10 @@ public partial class MainViewModel : ViewModelBase
         IsConnected = link.IsConnected;
         DesktopName = link.DesktopName;
         StatusText = link.IsConnected && link.Device is { } d ? $"Connected · {d.Name}" : "Waiting for phone";
-        var general = NavItems.FirstOrDefault(n => n.Key == "general");
-        if (general is not null) general.Subtitle = link.DesktopName;
-
         var wasPaired = IsPaired;
         IsPaired = link.IsConnected || _app.Core.Settings.LastPhoneName is not null;
-        RebuildTabs();
-        if (IsPaired && !wasPaired && SelectedTab == _scanTab) Navigate("notifications");
-        else if (!IsPaired && wasPaired && !IsSettings) Navigate("scan");
-        OnPropertyChanged(nameof(ShowPhoneColumn));
-        OnPropertyChanged(nameof(ShowLeftColumn));
+        // The phone just joined for the first time: there it stands.
+        if (IsPaired && !wasPaired && _place == "pair") Navigate("desk");
+        RefreshPage();
     }
 }

@@ -1,0 +1,5 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls" x:Class="HIB.Views.LogView" x:DataType="vm:LogViewModel">
+  <Border Classes="box" Margin="22,4,22,22" Padding="14">
+    <ScrollViewer><SelectableTextBlock Text="{Binding S.LogText}" Classes="mono" TextWrapping="Wrap"/></ScrollViewer>
+  </Border>
+</UserControl>

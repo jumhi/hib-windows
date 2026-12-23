@@ -354,6 +354,8 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
                 // §21: monitors and a wallpaper are for computers only.
                 var look = DeviceLook.Parse(e.Data.Obj("look")) is { } l ? l with { Monitors = Array.Empty<LookMonitor>(), Wall = null } : null;
                 if (_looks.Set(SpaceIds.Phone, look, e.Data.Str("id"))) RaiseChanged();
+                _phoneLook = null; // §22.1: it hears what this computer looks like right after it said who it is
+                _ = SendLooksAsync();
                 // Right after the handshake (macInfo is already queued ahead of this).
                 _ = Task.Delay(250).ContinueWith(_ => SendActivityToPhone(OwnActivity), TaskScheduler.Default);
                 break;
@@ -593,6 +595,25 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     string? _lookStamp;
     object? _lookData;
 
+    /// <summary>What this computer looks like, as it tells the others; null before it's known.</summary>
+    public DeviceLook? OwnLook { get; private set; }
+    /// <summary>Any thread.</summary>
+    public event Action? OwnLookChanged;
+
+    /// <summary>§22.1: what this computer can do beyond the basics.</summary>
+    public static readonly string[] Can = ["undo", "land"];
+    (string Stamp, DateTime At)? _phoneLook;
+
+    /// <summary>§22.1: this computer shows itself to the phone, once per connection and when it changed.</summary>
+    async Task SendLookToPhoneAsync(string stamp)
+    {
+        if (!Link.IsConnected || OwnLook is not { } look) return;
+        if (_phoneLook is { } sent && (sent.Stamp == stamp || DateTime.UtcNow - sent.At < _options.LookGap)) return;
+        if (JsonSerializer.SerializeToUtf8Bytes(look.ToWire()).Length > DeviceLook.MaxMessageBytes) return;
+        _phoneLook = (stamp, DateTime.UtcNow);
+        await Link.SendAsync("look", new { look = look.ToWire(), can = Can }).ConfigureAwait(false);
+    }
+
     /// <summary>This computer's monitors (Point &amp; Flick knows them).</summary>
     public Func<IReadOnlyList<DisplayScreen>>? Screens { get; set; }
 
@@ -613,16 +634,18 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         try
         {
             foreach (var gone in _lookSent.Keys.Where(l => !l.IsOpen).ToList()) _lookSent.Remove(gone);
-            var links = _net.Links;
-            if (links.Count == 0) return;
             var monitors = (Screens?.Invoke() ?? Array.Empty<DisplayScreen>())
                 .Select(s => new LookMonitor(s.Name, s.PxW, s.PxH, s.MmW, s.MmH, s.BuiltIn, s.Primary)).ToList();
             var stamp = _lookSource.Stamp() + "|" + string.Join("|", monitors);
             if (stamp != _lookStamp)
             {
-                _lookData = _lookSource.Read() is { } own ? new { look = (own with { Monitors = monitors }).ToWire() } : null;
+                OwnLook = _lookSource.Read() is { } own ? own with { Monitors = monitors } : null;
+                _lookData = OwnLook is { } look ? new { look = look.ToWire() } : null;
                 _lookStamp = stamp;
+                OwnLookChanged?.Invoke();
             }
+            await SendLookToPhoneAsync(stamp).ConfigureAwait(false);
+            var links = _net.Links;
             if (_lookData is null) return;
             foreach (var link in links)
             {

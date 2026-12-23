@@ -1,0 +1,6 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls" x:Class="HIB.Views.FoundView" x:DataType="vm:FoundViewModel">
+  <Panel>
+    <ScrollViewer Padding="22,4,22,24"><c:RowGroups ItemsSource="{Binding Groups}"/></ScrollViewer>
+    <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Classes="muted" Margin="24,12" TextWrapping="Wrap"/>
+  </Panel>
+</UserControl>

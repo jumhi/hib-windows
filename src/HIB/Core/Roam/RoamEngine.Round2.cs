@@ -54,6 +54,17 @@ public sealed partial class RoamEngine
     /// <summary>The lock hotkey holds the mouse where it is (§12.5).</summary>
     public bool UserLock { get { lock (_gate) return _controller.UserLock; } }
 
+    /// <summary>"Keep my mouse on this PC": the Lock shortcut, as a switch.</summary>
+    public void SetUserLock(bool on) => Locked(() => { if (_controller.UserLock != on) _controller.Hotkey(RoamHotkey.Lock); });
+
+    /// <summary>"Move mouse there": the middle of that computer's main screen (null: back here).</summary>
+    public bool GoTo(string? peerId)
+    {
+        var ok = false;
+        Locked(() => ok = _controller.GoTo(peerId));
+        return ok;
+    }
+
     public RoamOptionsSettings Options => _store.Options;
 
     /// <summary>Waits until everything received so far was injected (tests).</summary>

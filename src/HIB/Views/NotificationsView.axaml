@@ -17,7 +17,7 @@
       <Setter Property="BoxShadow" Value="0 6 16 0 #2E000000"/>
     </Style>
     <Style Selector="Border.ncard:pointerover">
-      <Setter Property="BorderBrush" Value="#5920D9FF"/>
+      <Setter Property="BorderBrush" Value="#595CD4FF"/>
     </Style>
     <Style Selector="Border.ncard StackPanel.hover">
       <Setter Property="IsVisible" Value="False"/>

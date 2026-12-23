@@ -130,7 +130,7 @@ public sealed class DeskScene
             // Up close its parts stand together, whatever is between them on the desk.
             if (own.Count > 1) Line([.. own.OrderBy(s => s.X)], 0);
             foreach (var s in own) s.Turn = slab ? 0 : own.Count > 1 ? s.Turn : s.Thing.Body.IsLaptop ? 0.24f : 0.1f;
-            one = Fit(own, slab ? 0 : 7, _safe);
+            one = Fit(own, 7.4f, _safe); // a phone leans back by just that much, so its glass is seen straight on
         }
         (_from, _to, _moved) = (now, one, smooth ? 0 : 1);
         _placed = true;
@@ -159,7 +159,7 @@ public sealed class DeskScene
     static void Line(Stand[] row, float z)
     {
         const float gap = 0.8f;
-        float Slot(Stand s) => MathF.Max(s.Thing.Body.Half * 2 + gap, 1.9f);
+        float Slot(Stand s) => MathF.Max(s.Thing.Body.Half * 2 + gap + (s.Thing.Body.IsLaptop ? 0.8f : 0), 1.9f);
         var x = -row.Sum(Slot) / 2;
         foreach (var s in row)
         {
@@ -303,7 +303,7 @@ public sealed class DeskScene
 
     float[] Place(Stand s, float k)
     {
-        var life = Alive && !Calm ? MathF.Sin((float)(_time * Math.Tau / 4.2) + s.X) : 0;
+        var life = Alive && !Calm && s.Thing.Device != _at ? MathF.Sin((float)(_time * Math.Tau / 4.2) + s.X) : 0;
         var hop = s.Hop > 0 ? MathF.Sin(s.Hop * MathF.PI) * 0.22f : 0;
         var y = (s.Thing.Body.IsSlab && s.Thing.On ? 0.05f + 0.035f * life : 0) + hop + s.Lean * 0.09f - (1 - s.Rise) * 0.5f;
         var m = M4.Mul(M4.Move(s.X * k, y * k, s.Z * k), M4.TurnY(s.Turn + s.Spin));
@@ -390,9 +390,12 @@ public sealed class DeskScene
         if (Find(thing) is not { } s) return default;
         var g = s.Thing.Body.Fit(model).Glass;
         var m = Place(s, 1);
-        V3 P(float x, float y) => M4.Apply(m, new V3(g[0] + x * g[2], g[1] + y * g[3], model.Front));
+        V3 P(float x, float y) => M4.Apply(m, new V3(g[0] + x * g[2], g[1] + y * g[3], model.Front - model.Lean * (y + 1) / 2));
         return Around([Camera.Spot(P(-1, -1), _size), Camera.Spot(P(1, 1), _size)]);
     }
+
+    /// <summary>It stands as it was put: nobody is turning it.</summary>
+    public bool Faces(string thing) => Find(thing) is { Held: false, Spin: 0, Tilt: 0, Hop: 0 };
 
     /// <summary>The thing under a point of the window, the nearest first.</summary>
     public string? Hit(Point p) => _stands.Where(s => s.Seen > 0.5f && Bounds(s.Thing.Id).Inflate(4).Contains(p)).OrderByDescending(s => s.Z).Select(s => s.Thing.Id).FirstOrDefault();

@@ -13,8 +13,8 @@ public sealed class AmbientBackground : Control
     static readonly Color Ink = Color.Parse("#090C21");
     static readonly Color Midnight = Color.Parse("#111533");
     static readonly Color Deep = Color.Parse("#0B1A2E");
-    static readonly Color Cyan = Color.Parse("#20D9FF");
-    static readonly Color Lavender = Color.Parse("#7A6BFF");
+    static readonly Color Cyan = Color.Parse("#5CD4FF");
+    static readonly Color Lavender = Color.Parse("#8A7BFF");
 
     public static readonly StyledProperty<bool> ShowGridProperty =
         AvaloniaProperty.Register<AmbientBackground, bool>(nameof(ShowGrid), true);

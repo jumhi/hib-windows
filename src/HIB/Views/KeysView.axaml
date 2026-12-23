@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls"
+             x:Class="HIB.Views.KeysView" x:DataType="vm:KeysViewModel">
+  <!-- Your own shortcuts (SPACE.md §12.8) -->
+  <ScrollViewer Padding="22,4,22,24">
+    <StackPanel Spacing="12">
+      <TextBlock Text="They work in every app, on all your computers. Press Change, then the keys you want." Classes="muted" TextWrapping="Wrap"/>
+      <Border Classes="box" Padding="14,6,10,12">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding S.Shortcuts}" >
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ShortcutRowViewModel">
+                <Grid ColumnDefinitions="*,Auto,Auto,64" Margin="0,4">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}"/>
+                    <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{StaticResource HibDanger}" FontSize="11.5" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <Border Grid.Column="1" Classes.recording="{Binding IsRecording}" VerticalAlignment="Center" Margin="10,0,8,0">
+                    <Panel>
+                      <ItemsControl ItemsSource="{Binding Caps}" IsVisible="{Binding ShowsCaps}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Border Classes="keycap"><TextBlock Text="{Binding}"/></Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Text="{Binding Prompt}" IsVisible="{Binding ShowsPrompt}" Foreground="{StaticResource HibCyan}" FontSize="12" VerticalAlignment="Center"/>
+                    </Panel>
+                  </Border>
+                  <Button Grid.Column="2" Content="{Binding ChangeText}" Command="{Binding ChangeCommand}" VerticalAlignment="Center"/>
+                  <Button Grid.Column="3" Classes="link" Content="Reset" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+            <TextBlock Text="{Binding S.RoamHotkeysText}" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="Reset all" Command="{Binding S.ResetAllShortcutsCommand}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

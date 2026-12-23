@@ -54,7 +54,7 @@ public static class FileIcons
             {
                 Data = HIB.ViewModels.Icons.Folder,
                 Size = size * 0.86,
-                Foreground = new SolidColorBrush(Color.Parse("#20D9FF")),
+                Foreground = new SolidColorBrush(Color.Parse("#5CD4FF")),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };

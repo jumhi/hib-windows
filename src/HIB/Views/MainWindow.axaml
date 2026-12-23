@@ -1,98 +1,110 @@
-<Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:HIB.ViewModels"
-        xmlns:v="using:HIB.Views"
-        xmlns:c="using:HIB.Views.Controls"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls"
+        xmlns:d="using:HIB.Views.Desk"
         x:Class="HIB.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="H.I.B"
-        Width="1080" Height="720" MinWidth="860" MinHeight="620"
-        Background="{StaticResource HibInk}"
+        Width="1180" Height="780" MinWidth="820" MinHeight="540"
+        WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="40"
-        WindowStartupLocation="CenterScreen">
-
+        ExtendClientAreaTitleBarHeightHint="66"
+        Background="#0B0F2C">
   <Panel>
-    <!-- HIBAmbientBackground -->
-    <c:AmbientBackground/>
+    <d:DeskView x:Name="Desk"/>
+    <Border Background="#99080B1E" IsVisible="{Binding IsWide}"/>
+    <!-- empty strip at the top: drags the window -->
+    <Border x:Name="TitleStrip" Height="66" VerticalAlignment="Top" Background="Transparent"/>
 
-    <!-- left column backdrop (sidebarGradient), behind the drag strip -->
-    <Border Width="286" HorizontalAlignment="Left" Background="{StaticResource HibSidebarFill}"
-            BorderBrush="#12FFFFFF" BorderThickness="0,0,1,0" IsHitTestVisible="False"
-            IsVisible="{Binding ShowLeftColumn}"/>
-
-    <!-- title bar drag area (window chrome is extended into the client area) -->
-    <Border x:Name="TitleStrip" Height="40" VerticalAlignment="Top" Background="Transparent"/>
-
-    <Grid ColumnDefinitions="Auto,*">
-      <!-- ===== left column ===== -->
-      <Panel Width="286" IsVisible="{Binding ShowLeftColumn}">
-        <!-- the linked phone -->
-        <Panel IsVisible="{Binding ShowPhoneColumn}">
-          <v:HomeView DataContext="{Binding Home}"/>
-        </Panel>
-
-        <!-- Settings: its own section list (SettingsSidebarView) -->
-        <Grid RowDefinitions="Auto,*,Auto" Margin="0,40,0,0" IsVisible="{Binding IsSettings}">
-          <TextBlock Text="Settings" FontSize="20" FontWeight="Bold" Margin="18,6,16,12"/>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding Sections}" Margin="10,0,10,8">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:NavItem">
-                  <Button Classes="section" Classes.selected="{Binding IsSelected}"
-                          Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).SelectCommand}"
-                          CommandParameter="{Binding}">
-                    <Grid ColumnDefinitions="Auto,*">
-                      <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource HibCyanSoft}">
-                        <c:Icon Data="{Binding IconPath}" Size="15" StrokeThickness="2.1" Foreground="{StaticResource HibCyan}"/>
-                      </Border>
-                      <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Spacing="1">
-                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="Medium"/>
-                        <TextBlock Text="{Binding Subtitle}" Classes="faint" FontSize="10.5" TextTrimming="CharacterEllipsis"
-                                   IsVisible="{Binding HasSubtitle}"/>
+    <!-- ===== the page ===== -->
+    <Border x:Name="Page" Classes="panel page" CornerRadius="22" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding HasPage}" ClipToBounds="True">
+      <Grid ColumnDefinitions="Auto,*">
+        <!-- Settings' nine pages, all in sight -->
+        <Border Width="238" IsVisible="{Binding IsSettings}" Background="#14000000" BorderBrush="#1AFFFFFF" BorderThickness="0,0,1,0">
+          <Grid RowDefinitions="Auto,*">
+            <TextBox x:Name="Search" Margin="12,16,12,10" PlaceholderText="Search settings" Text="{Binding SettingsQuery}" CornerRadius="17" Padding="13,7" AutomationProperties.Name="Search settings"/>
+            <ScrollViewer Grid.Row="1">
+              <ItemsControl ItemsSource="{Binding Areas}" Margin="8,0,8,12">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AreaItem">
+                    <Button Classes="section" Classes.selected="{Binding IsSelected}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectAreaCommand}" CommandParameter="{Binding}"
+                            ToolTip.Tip="{Binding Hint}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Hint}">
+                      <StackPanel Orientation="Horizontal" Spacing="11">
+                        <Border Width="28" Height="28" CornerRadius="8" Background="#17FFFFFF"><c:Icon Data="{Binding IconPath}" Size="16" Foreground="{Binding Tint}"/></Border>
+                        <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
                       </StackPanel>
-                    </Grid>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-          <Border Grid.Row="2" Classes="chip" HorizontalAlignment="Center" Margin="0,8,0,14" Padding="12,5">
-            <TextBlock Text="{Binding VersionText}" Classes="caption" FontSize="11"/>
-          </Border>
-        </Grid>
-      </Panel>
-
-      <!-- ===== right: floating tab pill + page ===== -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*">
-        <Border Classes="glass" CornerRadius="22" Padding="4" HorizontalAlignment="Center" Margin="0,7,0,8"
-                Background="#1CFFFFFF" BoxShadow="0 6 20 0 #40000000">
-          <ItemsControl ItemsSource="{Binding Tabs}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" Spacing="2"/>
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:NavItem">
-                <Button Classes="tab" Classes.selected="{Binding IsSelected}" ToolTip.Tip="{Binding Title}"
-                        Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).SelectCommand}"
-                        CommandParameter="{Binding}">
-                  <Panel>
-                    <c:Icon Data="{Binding IconPath}" Size="19" StrokeThickness="1.8"/>
-                    <Border Classes="badge" IsVisible="{Binding HasBadge}" Margin="0,-9,-14,0"
-                            HorizontalAlignment="Right" VerticalAlignment="Top">
-                      <TextBlock Text="{Binding Badge}"/>
-                    </Border>
-                  </Panel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
         </Border>
-
-        <ContentControl Grid.Row="1" Content="{Binding CurrentContent}"/>
+        <Grid Grid.Column="1" RowDefinitions="Auto,*">
+          <TextBlock Text="{Binding PageTitle}" IsVisible="{Binding HasTitle}" FontSize="24" FontWeight="Bold" Margin="24,20,24,12" TextTrimming="CharacterEllipsis"/>
+          <ContentControl x:Name="PageContent" Grid.Row="1" Content="{Binding CurrentContent}"/>
+        </Grid>
       </Grid>
-    </Grid>
+    </Border>
+
+    <!-- ===== on the desk: what it asks, and what you can ask ===== -->
+    <StackPanel x:Name="Foot" Spacing="10" Margin="18,0,18,20" MaxWidth="660" VerticalAlignment="Bottom" IsVisible="{Binding IsDesk}">
+      <Border Classes="panel" CornerRadius="18" Padding="0" IsVisible="{Binding Anywhere.Asks}">
+        <StackPanel>
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,12,12,8">
+            <c:Icon Data="{x:Static vm:Icons.Globe}" Size="20" Foreground="{StaticResource HibCyan}" Margin="0,0,13,0"/>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="Reach your devices from anywhere" FontWeight="SemiBold"/>
+              <TextBlock Text="With Tailscale, a free app. Sign in with the same account on each." FontSize="12.5" Foreground="{StaticResource HibSoft}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="2" Content="Not now" Command="{Binding Anywhere.NotNowCommand}" VerticalAlignment="Center"/>
+          </Grid>
+          <c:AnywhereList DataContext="{Binding Anywhere}" MaxHeight="170" Margin="0,0,0,6"/>
+        </StackPanel>
+      </Border>
+      <Grid ColumnDefinitions="*,Auto">
+        <Border Classes="bar" CornerRadius="23" IsVisible="{Binding HasAssistant}" Padding="6,4" Margin="0,0,10,0">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <c:Icon Data="{x:Static vm:Icons.Sparkles}" Size="18" Foreground="{StaticResource HibCyan}" Margin="11,0,3,0"/>
+            <TextBox x:Name="AskBox" Grid.Column="1" Text="{Binding Ask}" PlaceholderText="Ask your assistant to do something" Classes="plain" AutomationProperties.Name="Ask your assistant">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendAskCommand}"/></TextBox.KeyBindings>
+            </TextBox>
+            <Button Grid.Column="2" Classes="primary icon" Width="34" Height="34" Command="{Binding SendAskCommand}" AutomationProperties.Name="Ask" ToolTip.Tip="Ask"><c:Icon Data="{x:Static vm:Icons.Send}" Size="16"/></Button>
+          </Grid>
+        </Border>
+        <Button Grid.Column="1" Classes="small" CornerRadius="23" Height="46" Padding="17,0" Command="{Binding AddDeviceCommand}" VerticalContentAlignment="Center" AutomationProperties.Name="Add a device">
+          <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Data="{x:Static vm:Icons.Plus}" Size="17"/><TextBlock Text="Add a device" FontSize="13.5"/></StackPanel>
+        </Button>
+      </Grid>
+    </StackPanel>
+
+    <!-- ===== the one line that says what's going on ===== -->
+    <Border x:Name="NewsLine" Classes="panel" CornerRadius="19" Padding="16,0,8,0" Height="38" VerticalAlignment="Bottom" HorizontalAlignment="Center" IsVisible="{Binding HasNews}">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="{Binding News}" VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="560" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+        <Button Classes="primary" Padding="13,4" Content="{Binding NewsButton}" Command="{Binding RunNewsCommand}" IsVisible="{Binding HasNewsButton}" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
+
+    <!-- ===== the bar ===== -->
+    <Button x:Name="BackButton" Classes="small" CornerRadius="19" Height="38" Padding="11,0,16,0" Margin="18,14,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Command="{Binding BackCommand}"
+            IsVisible="{Binding CanGoBack}" VerticalContentAlignment="Center" AutomationProperties.Name="Back" ToolTip.Tip="Back (Esc)">
+      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Data="{x:Static vm:Icons.ChevronLeft}" Size="17"/><TextBlock Text="Back"/></StackPanel>
+    </Button>
+    <Border x:Name="Bar" Classes="bar" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0">
+      <ItemsControl ItemsSource="{Binding Tabs}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:NavItem">
+            <Button Classes="place" Classes.selected="{Binding IsSelected}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
+                    ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding Spoken}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <c:Icon Data="{Binding IconPath}" Size="17"/>
+                <TextBlock Classes="word" Text="{Binding Title}" VerticalAlignment="Center"/>
+                <Border Classes="badge" IsVisible="{Binding HasBadge}" VerticalAlignment="Center" Background="#FF5C70"><TextBlock Text="{Binding Badge}"/></Border>
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
   </Panel>
 </Window>

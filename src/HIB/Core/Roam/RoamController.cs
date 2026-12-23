@@ -1022,6 +1022,21 @@ public sealed class RoamController
         else SwitchTarget(pick.To, vx, vy);
     }
 
+    /// <summary>To the middle of one computer's main screen; null: home. False when it can't be entered now.</summary>
+    public bool GoTo(string? peerId)
+    {
+        if (peerId is null)
+        {
+            if (_target is not null) ComeHome(ParkPoint(), sendLeave: true);
+            return true;
+        }
+        if (_pixels.Count == 0 || _neighbors.FirstOrDefault(n => SpaceIds.Same(n.PeerId, peerId)) is not { Full.Count: > 0 } to) return false;
+        _userLock = false;
+        var (x, y) = MainCentre(to);
+        JumpTo(to.PeerId, x, y);
+        return _target is { } t && SpaceIds.Same(t.PeerId, peerId);
+    }
+
     void SetPill(RoamPill? pill)
     {
         if (pill is null && _pill is null) return;

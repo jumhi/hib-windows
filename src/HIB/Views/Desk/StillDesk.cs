@@ -1,0 +1,118 @@
+// H.I.B Desk without 3D: the same devices as still pictures (Assets/still, made with the same renderer), at the same places. For a
+// computer whose graphics can't draw the desk, for the switch in Settings, and while a game has the screen.
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using HIB.Desk;
+
+namespace HIB.Views.Desk;
+
+public sealed class StillDesk : Control, IDeskSurface
+{
+    /// <summary>How much more than the body a picture shows, on each side and at the top, in the body's own units.</summary>
+    public const float Rim = 0.35f;
+    static readonly Dictionary<string, Bitmap?> Bodies = new();
+    readonly Dictionary<DeskPicture, WriteableBitmap> _screens = new(ReferenceEqualityComparer.Instance);
+    DeskFrame? _frame;
+
+    public event Action<string>? Failed { add { } remove { } }
+    public bool Moves => false;
+    public void Show(DeskFrame frame) { _frame = frame; InvalidateVisual(); }
+
+    /// <summary>The picture that shows this body best.</summary>
+    public static string NameFor(DeskBody b)
+    {
+        if (!b.IsMonitor) return b.Model;
+        var shape = b.MonitorW / b.MonitorH;
+        return shape > 2.8f ? "monitor-superwide" : shape > 2 ? "monitor-wide" : shape < 1 ? "monitor-tall" : "monitor";
+    }
+
+    static Bitmap? Body(string name)
+    {
+        if (Bodies.TryGetValue(name, out var had)) return had;
+        try { using var s = AssetLoader.Open(new Uri($"avares://HIB/Assets/still/{name}.png")); return Bodies[name] = new Bitmap(s); }
+        catch { return Bodies[name] = null; }
+    }
+
+    IImage Screen(DeskPicture p)
+    {
+        if (_screens.TryGetValue(p, out var had)) return had;
+        var b = new WriteableBitmap(new PixelSize(p.W, p.H), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
+        using (var f = b.Lock())
+            for (var y = 0; y < p.H; y++) Marshal.Copy(p.Rgba, y * p.W * 4, f.Address + y * f.RowBytes, p.W * 4);
+        return _screens[p] = b;
+    }
+
+    public override void Render(DrawingContext c)
+    {
+        var size = Bounds.Size;
+        if (size.Width < 2 || size.Height < 2) return;
+        static LinearGradientBrush Down(params (string Color, double At)[] stops)
+        {
+            var b = new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(0, 1, RelativeUnit.Relative) };
+            foreach (var (color, at) in stops) b.GradientStops.Add(new(Color.Parse(color), at));
+            return b;
+        }
+        c.FillRectangle(Down(("#12174A", 0), ("#0F1C44", 0.4), ("#0B0F2C", 0.62), ("#0A0D25", 1)), new Rect(size));
+        if (_frame is not { } frame) return;
+        foreach (var p in frame.Pools)
+        {
+            if (p.Dark > 0) continue;
+            var m = frame.Camera.Spot(new V3(p.X, 0, p.Z), size);
+            var k = frame.Camera.ScaleAt(new V3(p.X, 0, p.Z), size);
+            var color = Color.FromRgb((byte)Math.Min(255, p.Tint.X * 330), (byte)Math.Min(255, p.Tint.Y * 330), (byte)Math.Min(255, p.Tint.Z * 330));
+            var brush = new RadialGradientBrush { GradientStops = { new(Color.FromArgb(150, color.R, color.G, color.B), 0), new(Color.FromArgb(0, color.R, color.G, color.B), 1) } };
+            c.DrawEllipse(brush, null, m, p.Rx * k * 0.8, p.Rz * k * 0.24);
+        }
+        foreach (var b in frame.Bodies)
+        {
+            if (b.Alpha < 0.02) continue;
+            Point At(float x, float y) => frame.Camera.Spot(M4.Apply(b.Place, new V3(x, y, 0)), size);
+            Point feet = At(0, 0), top = At(0, b.Body.Tall);
+            var u = Math.Abs(feet.Y - top.Y) / b.Body.Tall; // how long one of its units is here
+            Rect R(double left, double bottom, double right, double up) => new(feet.X + left * u, feet.Y - up * u, (right - left) * u, (up - bottom) * u);
+            using var _ = c.PushOpacity(b.Alpha * (b.Light > 0.2 ? 1 : 0.62));
+            if (b.Body.HasGlass && GlassOf(b.Body) is { } g)
+            {
+                var glass = R(g[0] - g[2], g[1] - g[3], g[0] + g[2], g[1] + g[3]);
+                var round = b.Body.IsSlab ? glass.Width * 0.09 : 2;
+                if (b.Picture is { } pic && b.Light > 0.2)
+                {
+                    var (x, y) = DeskRenderer.Cover((float)pic.W / pic.H, (float)(glass.Width / glass.Height));
+                    using (c.PushClip(new RoundedRect(glass, round)))
+                        c.DrawImage(Screen(pic), new Rect(pic.W * (1 - x) / 2, pic.H * (1 - y) / 2, pic.W * x, pic.H * y), glass);
+                }
+                else c.DrawRectangle(b.Light > 0.2 ? Down(("#2F6BE6", 0), ("#16306E", 1)) : new SolidColorBrush(Color.Parse("#0B1020")), null, new RoundedRect(glass, round));
+            }
+            if (Body(NameFor(b.Body)) is { } body) c.DrawImage(body, R(-b.Body.Half - Rim, -Rim, b.Body.Half + Rim, b.Body.Tall + Rim));
+        }
+    }
+
+    static readonly Dictionary<string, BodyModel> Models = new();
+    /// <summary>The body's shape, read once.</summary>
+    public static BodyModel ModelOf(string name)
+    {
+        if (Models.TryGetValue(name, out var had)) return had;
+        using var s = DeskSurfaces.Open(name + ".hib");
+        using var m = new System.IO.MemoryStream();
+        s.CopyTo(m);
+        return Models[name] = BodyModel.Read(m.ToArray());
+    }
+
+    static float[]? GlassOf(DeskBody b)
+    {
+        try
+        {
+            var m = ModelOf(b.Model);
+            var g = b.Fit(m).Glass;
+            // A laptop's glass is told from its hinge.
+            return b.IsLaptop ? [0, 0.12f + g[1], g[2], g[3]] : g;
+        }
+        catch { return null; }
+    }
+}

@@ -19,7 +19,7 @@
     <Grid RowDefinitions="Auto,*,Auto" Margin="30,46,30,26">
       <!-- header: icon, title, version -->
       <Grid ColumnDefinitions="Auto,*">
-        <Border Width="66" Height="66" CornerRadius="17" ClipToBounds="True" BoxShadow="0 10 34 0 #3320D9FF">
+        <Border Width="66" Height="66" CornerRadius="17" ClipToBounds="True" BoxShadow="0 10 34 0 #335CD4FF">
           <Image Source="{Binding AppIcon}" Stretch="UniformToFill"/>
         </Border>
         <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center" Spacing="4">
@@ -76,7 +76,7 @@
         <!-- done -->
         <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsDone}">
           <Grid ColumnDefinitions="Auto,*">
-            <Border Width="40" Height="40" CornerRadius="999" Background="{StaticResource HibLimeSoft}" BorderBrush="#59BAFF38"
+            <Border Width="40" Height="40" CornerRadius="999" Background="{StaticResource HibLimeSoft}" BorderBrush="#595CDB73"
                     BorderThickness="0.8" Margin="0,0,14,0" VerticalAlignment="Top">
               <c:Icon Data="{x:Static vm:Icons.Check}" Foreground="{StaticResource HibLime}" Size="20"
                       HorizontalAlignment="Center" VerticalAlignment="Center"/>

@@ -18,25 +18,30 @@
       <Color x:Key="HibInkColor">#090C21</Color>
       <Color x:Key="HibMidnightColor">#111533</Color>
       <Color x:Key="HibPanelColor">#131838</Color>
-      <Color x:Key="HibCyanColor">#20D9FF</Color>
-      <Color x:Key="HibLimeColor">#BAFF38</Color>
-      <Color x:Key="HibLavenderColor">#7A6BFF</Color>
+      <Color x:Key="HibCyanColor">#5CD4FF</Color>
+      <Color x:Key="HibLimeColor">#5CDB73</Color>
+      <Color x:Key="HibLavenderColor">#8A7BFF</Color>
 
       <SolidColorBrush x:Key="HibInk" Color="#090C21"/>
       <SolidColorBrush x:Key="HibMidnight" Color="#111533"/>
       <SolidColorBrush x:Key="HibPanel" Color="#131838"/>
-      <SolidColorBrush x:Key="HibCyan" Color="#20D9FF"/>
-      <SolidColorBrush x:Key="HibCyanLabel" Color="#C720D9FF"/>
-      <SolidColorBrush x:Key="HibCyanSoft" Color="#2420D9FF"/>
-      <SolidColorBrush x:Key="HibCyanSelected" Color="#3820D9FF"/>
-      <SolidColorBrush x:Key="HibLime" Color="#BAFF38"/>
-      <SolidColorBrush x:Key="HibLimeSoft" Color="#2EBAFF38"/>
+      <SolidColorBrush x:Key="HibCyan" Color="#5CD4FF"/>
+      <SolidColorBrush x:Key="HibCyanLabel" Color="#C75CD4FF"/>
+      <SolidColorBrush x:Key="HibCyanSoft" Color="#245CD4FF"/>
+      <SolidColorBrush x:Key="HibCyanSelected" Color="#385CD4FF"/>
+      <SolidColorBrush x:Key="HibLime" Color="#5CDB73"/>
+      <SolidColorBrush x:Key="HibLimeSoft" Color="#2E5CDB73"/>
       <SolidColorBrush x:Key="HibText" Color="#EEF1FA"/>
-      <SolidColorBrush x:Key="HibMuted" Color="#8E95B2"/>
-      <SolidColorBrush x:Key="HibFaint" Color="#5E6687"/>
+      <SolidColorBrush x:Key="HibSoft" Color="#B8C0DC"/>
+      <SolidColorBrush x:Key="HibBlue" Color="#4287FF"/>
+      <SolidColorBrush x:Key="HibDeep" Color="#2969F2"/>
+      <SolidColorBrush x:Key="HibBox" Color="#0FFFFFFF"/>
+      <SolidColorBrush x:Key="HibBoxLine" Color="#1AFFFFFF"/>
+      <SolidColorBrush x:Key="HibMuted" Color="#A3AAC6"/>
+      <SolidColorBrush x:Key="HibFaint" Color="#8D95B4"/>
       <SolidColorBrush x:Key="HibDanger" Color="#FF5C70"/>
       <SolidColorBrush x:Key="HibWarning" Color="#FFC14D"/>
-      <SolidColorBrush x:Key="HibOnCyan" Color="#06101F"/>
+      <SolidColorBrush x:Key="HibOnCyan" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="HibDivider" Color="#1AFFFFFF"/>
       <SolidColorBrush x:Key="HibGlassFill" Color="#17FFFFFF"/>
       <SolidColorBrush x:Key="HibGlassFillHover" Color="#26FFFFFF"/>
@@ -46,19 +51,19 @@
 
       <!-- hibPanel: panel 86% → midnight 62%, hairline cyan 30% → white 8% → lavender 18% -->
       <LinearGradientBrush x:Key="HibPanelFill" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#DB131838" Offset="0"/>
-        <GradientStop Color="#9E111533" Offset="1"/>
+        <GradientStop Color="#F2141C41" Offset="0"/>
+        <GradientStop Color="#ED0E1330" Offset="1"/>
       </LinearGradientBrush>
       <LinearGradientBrush x:Key="HibPanelStroke" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#4D20D9FF" Offset="0"/>
-        <GradientStop Color="#14FFFFFF" Offset="0.5"/>
-        <GradientStop Color="#2E7A6BFF" Offset="1"/>
+        <GradientStop Color="#6B5CD4FF" Offset="0"/>
+        <GradientStop Color="#1AFFFFFF" Offset="0.5"/>
+        <GradientStop Color="#578A7BFF" Offset="1"/>
       </LinearGradientBrush>
       <!-- the phone mockup's brighter rim -->
       <LinearGradientBrush x:Key="HibPhoneStroke" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#8C20D9FF" Offset="0"/>
+        <GradientStop Color="#8C5CD4FF" Offset="0"/>
         <GradientStop Color="#1AFFFFFF" Offset="0.5"/>
-        <GradientStop Color="#577A6BFF" Offset="1"/>
+        <GradientStop Color="#578A7BFF" Offset="1"/>
       </LinearGradientBrush>
       <!-- sidebarGradient: midnight 94% → ink 88% -->
       <LinearGradientBrush x:Key="HibSidebarFill" StartPoint="0%,0%" EndPoint="0%,100%">
@@ -71,7 +76,7 @@
         <GradientStop Color="#F00D1128" Offset="1"/>
       </LinearGradientBrush>
       <BoxShadows x:Key="HibPanelShadow">0 8 24 0 #38000000</BoxShadows>
-      <BoxShadows x:Key="HibGlowShadow">0 8 40 0 #1F20D9FF</BoxShadows>
+      <BoxShadows x:Key="HibGlowShadow">0 8 40 0 #1F5CD4FF</BoxShadows>
 
       <!-- Fluent control resources → navy glass + cyan (so no default control comes out purple) -->
       <SolidColorBrush x:Key="ButtonBackground" Color="#17FFFFFF"/>
@@ -83,28 +88,28 @@
       <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#C8CDE0"/>
       <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#5E6687"/>
       <SolidColorBrush x:Key="ButtonBorderBrush" Color="#24FFFFFF"/>
-      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#24FFFFFF"/>
       <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#12FFFFFF"/>
       <SolidColorBrush x:Key="ToggleButtonBackground" Color="#17FFFFFF"/>
       <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#26FFFFFF"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#3820D9FF"/>
-      <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#385CD4FF"/>
+      <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFFFFF"/>
 
       <SolidColorBrush x:Key="TextControlBackground" Color="#59090C21"/>
       <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#73090C21"/>
       <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#8C090C21"/>
       <SolidColorBrush x:Key="TextControlBorderBrush" Color="#24FFFFFF"/>
-      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#4D20D9FF"/>
-      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#20D9FF"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#4D5CD4FF"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#5CD4FF"/>
       <SolidColorBrush x:Key="TextControlForeground" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#6F7797"/>
       <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#7E86A6"/>
       <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#6F7797"/>
-      <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#6620D9FF"/>
+      <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#665CD4FF"/>
       <SolidColorBrush x:Key="TextControlButtonForeground" Color="#8E95B2"/>
 
       <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#1FFFFFFF"/>
@@ -113,47 +118,47 @@
       <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#4DFFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#D9EEF1FA"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#20D9FF"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#4BE2FF"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#4287FF"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#5C98FF"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#18B8DA"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF"/>
 
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#20D9FF"/>
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#4BE2FF"/>
-      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#20D9FF"/>
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#06101F"/>
-      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#06101F"/>
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#4287FF"/>
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#5C98FF"/>
+      <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#4287FF"/>
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#4DFFFFFF"/>
 
       <SolidColorBrush x:Key="ComboBoxBackground" Color="#17FFFFFF"/>
       <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#26FFFFFF"/>
       <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#24FFFFFF"/>
-      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#161C40"/>
-      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#1FFFFFFF"/>
-      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#3820D9FF"/>
-      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#385CD4FF"/>
+      <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#4D5CD4FF"/>
 
       <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#161C40"/>
-      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#161C40"/>
-      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#4D20D9FF"/>
-      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#2620D9FF"/>
-      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#3820D9FF"/>
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#4D5CD4FF"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#265CD4FF"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#385CD4FF"/>
       <SolidColorBrush x:Key="MenuFlyoutItemForeground" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF"/>
 
       <SolidColorBrush x:Key="ToolTipBackground" Color="#161C40"/>
       <SolidColorBrush x:Key="ToolTipForeground" Color="#EEF1FA"/>
-      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#4D5CD4FF"/>
 
       <SolidColorBrush x:Key="SliderTrackFill" Color="#26FFFFFF"/>
       <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#33FFFFFF"/>
-      <SolidColorBrush x:Key="SliderTrackValueFill" Color="#20D9FF"/>
-      <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#4BE2FF"/>
+      <SolidColorBrush x:Key="SliderTrackValueFill" Color="#4287FF"/>
+      <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#5C98FF"/>
       <SolidColorBrush x:Key="SliderThumbBackground" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF"/>
 
@@ -163,8 +168,8 @@
       <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent"/>
       <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="Transparent"/>
 
-      <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#3820D9FF"/>
-      <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#4D20D9FF"/>
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#385CD4FF"/>
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#1AFFFFFF"/>
     </ResourceDictionary>
   </Application.Resources>
@@ -173,7 +178,7 @@
     <FluentTheme>
       <FluentTheme.Palettes>
         <ColorPaletteResources x:Key="Dark"
-                               Accent="#20D9FF"
+                               Accent="#5CD4FF"
                                AltHigh="#090C21" AltLow="#090C21" AltMedium="#090C21" AltMediumHigh="#090C21" AltMediumLow="#090C21"
                                BaseHigh="#EEF1FA" BaseLow="#2A3157" BaseMedium="#8E95B2" BaseMediumHigh="#B9BFD6" BaseMediumLow="#5E6687"
                                ChromeAltLow="#B9BFD6" ChromeBlackHigh="#000000" ChromeBlackLow="#B9BFD6" ChromeBlackMedium="#000000" ChromeBlackMediumLow="#000000"
@@ -190,7 +195,7 @@
       <Setter Property="Foreground" Value="{StaticResource HibText}"/>
     </Style>
     <Style Selector="SelectableTextBlock">
-      <Setter Property="SelectionBrush" Value="#6620D9FF"/>
+      <Setter Property="SelectionBrush" Value="#665CD4FF"/>
     </Style>
 
     <!-- ===== typography ===== -->
@@ -268,11 +273,11 @@
     </Style>
     <Style Selector="Border.chip.cyan">
       <Setter Property="Background" Value="{StaticResource HibCyanSoft}"/>
-      <Setter Property="BorderBrush" Value="#4D20D9FF"/>
+      <Setter Property="BorderBrush" Value="#4D5CD4FF"/>
     </Style>
     <Style Selector="Border.chip.lime">
       <Setter Property="Background" Value="{StaticResource HibLimeSoft}"/>
-      <Setter Property="BorderBrush" Value="#59BAFF38"/>
+      <Setter Property="BorderBrush" Value="#595CDB73"/>
     </Style>
     <Style Selector="Border.chip TextBlock">
       <Setter Property="FontSize" Value="11.5"/>
@@ -295,7 +300,7 @@
     <!-- the shortcut being recorded -->
     <Style Selector="Border.recording">
       <Setter Property="Background" Value="{StaticResource HibCyanSoft}"/>
-      <Setter Property="BorderBrush" Value="#6620D9FF"/>
+      <Setter Property="BorderBrush" Value="#665CD4FF"/>
       <Setter Property="BorderThickness" Value="0.8"/>
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="8,3"/>
@@ -375,23 +380,23 @@
     </Style>
     <!-- prominent (primary) -->
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{StaticResource HibCyan}"/>
-      <Setter Property="Foreground" Value="{StaticResource HibOnCyan}"/>
-      <Setter Property="BorderBrush" Value="#8020D9FF"/>
+      <Setter Property="Background" Value="{StaticResource HibDeep}"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="#5C98FF"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#4BE2FF"/>
-      <Setter Property="Foreground" Value="{StaticResource HibOnCyan}"/>
-      <Setter Property="BorderBrush" Value="#8020D9FF"/>
+      <Setter Property="Background" Value="#4287FF"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="#7FB0FF"/>
     </Style>
     <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#18B8DA"/>
-      <Setter Property="Foreground" Value="{StaticResource HibOnCyan}"/>
+      <Setter Property="Background" Value="#1F55CC"/>
+      <Setter Property="Foreground" Value="White"/>
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#3320D9FF"/>
-      <Setter Property="Foreground" Value="#8006101F"/>
+      <Setter Property="Background" Value="#332969F2"/>
+      <Setter Property="Foreground" Value="#80FFFFFF"/>
     </Style>
     <Style Selector="Button.danger">
       <Setter Property="Foreground" Value="{StaticResource HibDanger}"/>
@@ -409,7 +414,7 @@
       <Setter Property="Foreground" Value="{StaticResource HibCyan}"/>
     </Style>
     <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#1420D9FF"/>
+      <Setter Property="Background" Value="#145CD4FF"/>
       <Setter Property="Foreground" Value="#7FE9FF"/>
     </Style>
     <!-- round icon-only glass button -->
@@ -448,8 +453,8 @@
       <Setter Property="Background" Value="#1FFFFFFF"/>
     </Style>
     <Style Selector="Button.frost.on">
-      <Setter Property="Background" Value="#6620D9FF"/>
-      <Setter Property="BorderBrush" Value="#9920D9FF"/>
+      <Setter Property="Background" Value="#665CD4FF"/>
+      <Setter Property="BorderBrush" Value="#995CD4FF"/>
     </Style>
 
     <!-- floating tab pill buttons -->
@@ -496,15 +501,182 @@
       <Setter Property="Background" Value="{StaticResource HibCyanSelected}"/>
     </Style>
     <Style Selector="Button.section.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#4220D9FF"/>
+      <Setter Property="Background" Value="#425CD4FF"/>
+    </Style>
+
+    <!-- ===== the desk ===== -->
+    <!-- a device's name above it -->
+    <Style Selector="Button.name">
+      <Setter Property="Background" Value="#8C0A0F29"/>
+      <Setter Property="BorderBrush" Value="#24FFFFFF"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="13,6"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.name:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D9141C41"/>
+      <Setter Property="BorderBrush" Value="#805CD4FF"/>
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Background" Value="#CC1A2450"/>
+      <Setter Property="BorderBrush" Value="#38FFFFFF"/>
+    </Style>
+    <!-- the bar at the top -->
+    <Style Selector="Border.bar">
+      <Setter Property="Background" Value="#C70E1330"/>
+      <Setter Property="BorderBrush" Value="{StaticResource HibPanelStroke}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="21"/>
+      <Setter Property="Padding" Value="4"/>
+    </Style>
+    <Style Selector="Button.place">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="17"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{StaticResource HibSoft}"/>
+    </Style>
+    <Style Selector="Button.place:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#17FFFFFF"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.place.selected">
+      <Setter Property="Background" Value="#2969F2"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.place.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#4287FF"/>
+    </Style>
+    <!-- Controls | Settings -->
+    <Style Selector="RadioButton.half">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="14,6">
+            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontWeight="{TemplateBinding FontWeight}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource HibSoft}"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
+    <Style Selector="RadioButton.half:pointerover">
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="RadioButton.half:checked">
+      <Setter Property="Background" Value="#33FFFFFF"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <!-- the main thing you do with a device -->
+    <Style Selector="Button.big">
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="MinHeight" Value="48"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="Background" Value="{StaticResource HibBox}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource HibBoxLine}"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="MinHeight" Value="54"/>
+      <Setter Property="Padding" Value="13,6"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#21FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#4D5CD4FF"/>
+    </Style>
+    <Style Selector="Button.action.going">
+      <Setter Property="Background" Value="{StaticResource HibDeep}"/>
+    </Style>
+    <Style Selector="Button.action.going:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource HibBlue}"/>
+    </Style>
+    <Style Selector="Button.action.going c|Icon">
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <!-- a box of lines, and a line that opens something -->
+    <Style Selector="Border.box">
+      <Setter Property="Background" Value="{StaticResource HibBox}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource HibBoxLine}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Button.line">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.line:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#14FFFFFF"/>
+    </Style>
+    <Style Selector="Button.dot">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.dot.chosen">
+      <Setter Property="BorderBrush" Value="{StaticResource HibCyan}"/>
+    </Style>
+    <!-- pages that used to have their own header: the window says where you are now -->
+    <Style Selector="Border.page c|SectionHeader">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.page Border.card, Border.page Border.hero">
+      <Setter Property="Background" Value="{StaticResource HibBox}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource HibBoxLine}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="BoxShadow" Value="none"/>
+    </Style>
+    <Style Selector="Border.page Border.card.warn">
+      <Setter Property="BorderBrush" Value="#73FFC14D"/>
     </Style>
 
     <!-- ===== inputs ===== -->
     <Style Selector="TextBox">
       <Setter Property="CornerRadius" Value="10"/>
       <Setter Property="BorderThickness" Value="0.8"/>
-      <Setter Property="SelectionBrush" Value="#6620D9FF"/>
+      <Setter Property="SelectionBrush" Value="#665CD4FF"/>
       <Setter Property="CaretBrush" Value="{StaticResource HibCyan}"/>
+    </Style>
+    <Style Selector="TextBox.plain">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBox.plain:pointerover /template/ Border#PART_BorderElement, TextBox.plain:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Window.narrow Button.place:not(.selected) TextBlock.word">
+      <Setter Property="IsVisible" Value="False"/>
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="CornerRadius" Value="10"/>

@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HIB.ViewModels"
+             x:Class="HIB.Views.Desk.DeskLabelView"
+             x:DataType="vm:DeskLabel">
+  <!-- A device's name above it. The name opens its page; a shared monitor has its own button beside it. -->
+  <StackPanel Spacing="5">
+    <Button x:Name="Open" Classes="name" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Spoken}" HorizontalAlignment="Center">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+          <Ellipse Width="7" Height="7" Fill="{StaticResource HibLime}" IsVisible="{Binding IsOn}" VerticalAlignment="Center"/>
+          <Ellipse Width="7" Height="7" Fill="{StaticResource HibFaint}" IsVisible="{Binding !IsOn}" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <TextBlock Text="{Binding Line}" IsVisible="{Binding HasLine}" FontSize="11.5" Foreground="{StaticResource HibSoft}" MaxWidth="210"
+                   TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+      </StackPanel>
+    </Button>
+    <Button Classes="small" Content="{Binding Switch}" Command="{Binding FlipCommand}" IsVisible="{Binding HasSwitch}" HorizontalAlignment="Center"/>
+  </StackPanel>
+</UserControl>
