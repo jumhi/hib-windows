@@ -5,6 +5,9 @@
              xmlns:pa="using:HIB.Features.PhoneAgent"
              x:Class="HIB.Views.PhoneAgentView"
              x:DataType="vm:PhoneAgentViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.tried"><Setter Property="Foreground" Value="{StaticResource HibWarning}"/></Style>
+  </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24,4,22,16">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel>
@@ -58,8 +61,8 @@
           <TextBlock Grid.Column="1" Text="{Binding Agent.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           <TextBlock Grid.Column="2" Text="{Binding UsageText}" Classes="caption" VerticalAlignment="Center"/>
         </Grid>
-        <TextBlock Text="It can use your computers now. For the phone, connect its screen first." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !AdbReady}"/>
-        <TextBlock Text="It needs a key to think with. A Gemini key is free." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !Agent.HasApiKey}"/>
+        <TextBlock Text="It can use your computers now. For the phone, connect its screen first." Classes="caption" Classes.tried="{Binding Tried}" TextWrapping="Wrap" IsVisible="{Binding !AdbReady}"/>
+        <TextBlock Text="It needs a key to think with. A Gemini key is free." Classes="caption" Classes.tried="{Binding Tried}" TextWrapping="Wrap" IsVisible="{Binding !Agent.HasApiKey}"/>
       </StackPanel>
     </Border>
 

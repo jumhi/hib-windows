@@ -31,6 +31,10 @@ public abstract class Row : ObservableObject
     /// <summary>False for the first line of a group: lines are only drawn between two.</summary>
     public bool HasLine { get; internal set; }
 
+    /// <summary>The line the search led to.</summary>
+    public bool IsMarked { get => _marked; set => SetProperty(ref _marked, value); }
+    bool _marked;
+
     /// <summary>Reads everything again.</summary>
     public virtual void Refresh() => OnPropertyChanged(string.Empty);
 
@@ -60,6 +64,7 @@ public sealed class PressRow : Row
     public required Action Run { get; init; }
     public bool Danger { get; init; }
     public string Label => Button();
+    public bool HasButton => Label.Length > 0;
     /// <summary>What a screen reader says for the button: it can't see the line it stands on.</summary>
     public string Spoken => $"{Label}: {Title}";
     public ICommand Press { get; }
@@ -146,7 +151,10 @@ public sealed partial class FoldRow : Row
 public sealed class RowGroup : ObservableObject
 {
     public string? Title { get; init; }
-    public bool HasTitle => Title is not null;
+    /// <summary>Goes to the page these lines are on (the search's results).</summary>
+    public ICommand? Open { get; init; }
+    public bool HasTitle => Title is not null && Open is null;
+    public bool Leads => Open is not null;
     public required IReadOnlyList<Row> Rows { get; init; }
     public bool IsShown => Rows.Any(r => r.IsShown);
     /// <summary>Every line, also those inside a line that opens.</summary>

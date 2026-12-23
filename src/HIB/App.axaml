@@ -37,8 +37,8 @@
       <SolidColorBrush x:Key="HibDeep" Color="#2969F2"/>
       <SolidColorBrush x:Key="HibBox" Color="#0FFFFFFF"/>
       <SolidColorBrush x:Key="HibBoxLine" Color="#1AFFFFFF"/>
-      <SolidColorBrush x:Key="HibMuted" Color="#A3AAC6"/>
-      <SolidColorBrush x:Key="HibFaint" Color="#8D95B4"/>
+      <SolidColorBrush x:Key="HibMuted" Color="#AEB5D1"/>
+      <SolidColorBrush x:Key="HibFaint" Color="#A7AFCC"/>
       <SolidColorBrush x:Key="HibDanger" Color="#FF5C70"/>
       <SolidColorBrush x:Key="HibWarning" Color="#FFC14D"/>
       <SolidColorBrush x:Key="HibOnCyan" Color="#FFFFFF"/>
@@ -86,7 +86,7 @@
       <SolidColorBrush x:Key="ButtonForeground" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#C8CDE0"/>
-      <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#5E6687"/>
+      <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#7C84A6"/>
       <SolidColorBrush x:Key="ButtonBorderBrush" Color="#24FFFFFF"/>
       <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#4D5CD4FF"/>
       <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#24FFFFFF"/>
@@ -106,11 +106,11 @@
       <SolidColorBrush x:Key="TextControlForeground" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#EEF1FA"/>
       <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#6F7797"/>
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#7E86A6"/>
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#6F7797"/>
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#A7AFCC"/>
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#AEB5D1"/>
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#A7AFCC"/>
       <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#665CD4FF"/>
-      <SolidColorBrush x:Key="TextControlButtonForeground" Color="#8E95B2"/>
+      <SolidColorBrush x:Key="TextControlButtonForeground" Color="#A7AFCC"/>
 
       <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#1FFFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#2BFFFFFF"/>
@@ -370,8 +370,13 @@
     </Style>
 
     <!-- ===== buttons (GlassButtonView) ===== -->
+    <!-- the theme shows them half see-through, which is hard to read -->
+    <Style Selector="TextBox /template/ TextBlock#PART_Placeholder:not(.theirs)">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Padding" Value="14,7"/>
       <Setter Property="BorderThickness" Value="0.8"/>
       <Setter Property="FontWeight" Value="Medium"/>
@@ -616,6 +621,18 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="14"/>
       <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <!-- what opens and closes: our own arrow, drawn like every other -->
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron:not(.theirs)">
+      <Setter Property="Data" Value="M4 4.5 l6 6 l6 -6"/>
+      <Setter Property="Width" Value="20"/>
+      <Setter Property="Height" Value="14"/>
+      <Setter Property="Stretch" Value="None"/>
+      <Setter Property="Stroke" Value="{StaticResource HibFaint}"/>
+      <Setter Property="StrokeThickness" Value="1.7"/>
+      <Setter Property="StrokeLineCap" Value="Round"/>
+      <Setter Property="StrokeJoin" Value="Round"/>
+      <Setter Property="Fill" Value="{x:Null}"/>
     </Style>
     <Style Selector="Button.line">
       <Setter Property="Background" Value="Transparent"/>

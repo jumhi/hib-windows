@@ -35,7 +35,7 @@
                 <Setter Property="Margin" Value="0,0,8,6"/>
               </Style>
               <Style Selector="ListBoxItem:selected Border.chip">
-                <Setter Property="Background" Value="{StaticResource HibBlue}"/>
+                <Setter Property="Background" Value="{StaticResource HibDeep}"/>
                 <Setter Property="BorderBrush" Value="Transparent"/>
               </Style>
             </ListBox.Styles>

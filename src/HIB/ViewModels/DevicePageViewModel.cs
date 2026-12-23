@@ -255,8 +255,8 @@ public sealed partial class DevicePageViewModel : ViewModelBase
         rows.Add(new PressRow
         {
             Id = "anywhere", Title = "Reach it from anywhere", Icon = Icons.Globe, Shown = () => _app.Anywhere.Of(Id) is not null and not Reach.Yes,
-            Says = () => _app.Anywhere.Of(Id) is Reach.Off ? "Tailscale is on it, but switched off" : _app.Anywhere.Waiting == Id ? "Sign in there with the same account as on your other devices" : "Needs Tailscale, a free app",
-            Button = () => _app.Anywhere.Waiting == Id ? "Open again" : "Set up", Run = () => _ = _main.SetUpAnywhere(Id),
+            Says = () => !_app.Anywhere.IsThere(Id) ? "It's off. You can set this up when it's on" : _app.Anywhere.Of(Id) is Reach.Off ? "Tailscale is on it, but switched off" : _app.Anywhere.Waiting == Id ? "Sign in there with the same account as on your other devices" : "Needs Tailscale, a free app",
+            Button = () => !_app.Anywhere.IsThere(Id) ? "" : _app.Anywhere.Waiting == Id ? "Open again" : "Set up", Run = () => _ = _main.SetUpAnywhere(Id),
         });
         return new RowGroup { Rows = rows };
     }

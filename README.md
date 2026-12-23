@@ -1,8 +1,8 @@
 # H.I.B
 
 **Your Android phone and your computer, working as one.** Notifications, calls, clipboard, files,
-music, phone mirroring and **Flick** — point your phone at a screen and throw a photo, file or link
-onto it. Made by Haitham Hamid.
+music, the phone's screen on your PC, and **Flick**: point your phone at a screen and throw a photo, file or
+link onto it. Made by Haitham Hamid.
 
 This repository is the **Windows app**. The phone app lives at
 [jumhi/hib-android](https://github.com/jumhi/hib-android).
@@ -23,36 +23,37 @@ You need: a Windows 10/11 PC and an Android phone (Android 11+), on the same Wi-
    - Click **Install**. H.I.B goes to the Start menu and to **Settings › Apps**, where you can
      uninstall it like any app. No administrator rights needed.
    - When Windows Firewall asks, allow **Private networks**.
-3. **Pair:** open H.I.B on the phone, tap **Scan**, and scan the QR code H.I.B shows on the PC.
-4. **Mirroring (optional):** click **Mirror** on the PC. A **Set up mirroring** card walks you through
-   it, ticking each step as your phone reports it — nothing to install, no terminal:
-   1. **Developer options:** click **Show me on the phone**, then tap **Build number** 7 times.
-   2. **Wireless debugging:** click **Open it on the phone** and switch it on (tap **Allow** if the phone
+3. **Add your phone:** open H.I.B on the phone, press **Scan**, and point its camera at the code on the PC.
+4. **Your phone's screen on the PC (optional):** press your phone on the desk, then **Connect its screen**. H.I.B shows
+   what to do, step by step, and ticks each step when your phone has done it. There is nothing else to install:
+   1. **Developer options:** press **Show me on the phone**, then tap **Build number** 7 times.
+   2. **Wireless debugging:** press **Open it on the phone** and switch it on (tap **Allow** if the phone
       asks about the network).
    3. **Pair this PC:** on the phone, **Wireless debugging › Pair device with QR code**, and scan the code
       on the PC. Or choose **Use a pairing code instead** and type the 6 digits the phone shows.
-   4. **Mirroring is ready** — click **Mirror**. You only do this once per PC.
+   4. Press **Open its screen**. You only do this once for each PC.
+
+If a new version doesn't suit you: **Start › Go back to the H.I.B from before**. Your settings and phones stay.
 
 ## What you get
 
-- Phone notifications on the PC, with replies and actions
-- Calls, clipboard both ways, media controls, battery
-- **Flick:** point your phone at the PC (or any of its screens) and throw anything onto it — many at once
-  land as one stack that fans out when you click it;
-  flick files back to the phone or to your other computers
-- **Devices:** send files and text between the phone and every computer
-- **One mouse and keyboard for your computers:** push the cursor off the edge toward your other computer
-  and keep working there, typing included; drag files across the edge; games keep the mouse (game mode), and ⌃⌥⌘L / Scroll Lock locks it to one computer
-- **Your desk, drawn for real:** every display at its true size and shape (an ultrawide is a long bar, a
-  MacBook is a laptop); drag computers into place and the mouse follows that arrangement
-- **Point to act:** point the phone at a computer and the Desk Deck, Remote, Scenes and media controls
-  work there
-- **Phone Remote:** see this PC's screen live on your phone, use the phone as a touchpad, and the keyboard pops up
-  when you tap a text box; works from home over Tailscale
-- Phone screen mirroring, phone apps in their own windows, phone audio on the PC (scrcpy)
-- Find My phone, ring the phone
-- Assistant: tell it what to do and it uses your phone, this PC or your Mac, step by step
-- Take a picture: opens the phone's camera, the picture lands here and on the clipboard
+- **A desk with your devices on it, in 3D:** this PC with its own monitors at their real shape, your phone, your
+  MacBook and your other PCs. Press one to go to it, drag it to turn it around, drop files on it
+- Your phone's notifications on the PC, with replies and buttons, and quiet while you play a game
+- Calls, music, battery, and one clipboard for all of them
+- **Flick:** point your phone at the PC, or at one of its monitors, and throw anything onto it. Several things land
+  as one stack that fans out when you press it. Throw files back to the phone or to your other computers
+- Send files and text between the phone and every computer
+- **One mouse and keyboard for your computers:** push the mouse over the edge towards the other computer and go on
+  there, typing included. Drag files across too. Games keep the mouse, and Ctrl+Alt+Win+L or Scroll Lock keeps it on one computer
+- **Arrange screens:** put your computers where they really stand, and the mouse goes the same way
+- **Point to act:** point the phone at a computer, and its buttons, its remote control and its music are on the phone
+- **This PC on your phone:** see its screen live, use the phone as a touchpad, and the keyboard comes up when you tap
+  a text box. It works away from home too, with Tailscale
+- The phone's screen in a window, phone apps in their own windows, and the phone's sound on the PC
+- Find the phone, or ring it
+- **Assistant:** tell it what to do, and it uses your phone, this PC or your other computers, step by step
+- Take a picture with the phone, and it lands here, ready to paste
 
 ## Credits and licence
 
@@ -83,17 +84,18 @@ tools/publish-release.sh          # add --test to run the tests first
 # dist/HIB-Windows.zip   H.I.B\HIB.exe + tools\ + README.txt (portable, unzip and run)
 # dist/H.I.B-Setup.exe   the same app with tools\ embedded (-p:HibSetup=true); run it to install
 # dist/SHA256SUMS.txt
+# dist/older/<version>/ what was there before
 ```
 
 ## Install / uninstall (per user, no admin)
 
 `H.I.B-Setup.exe` (any exe name containing "setup", or `HIB.exe --install`) opens a small Setup window instead of the app:
-it closes a running H.I.B (a `{"quit":true}` on the `--send-to` pipe, then ends older copies), copies `HIB.exe` and the
+it runs the new file with `--check` first and stops there if it can't run on this PC. Then it closes a running H.I.B (a `{"quit":true}` on the `--send-to` pipe, then ends older copies), keeps the old exe in `before\` (with a Start menu entry that puts it back), copies `HIB.exe` and the
 tools to `%LOCALAPPDATA%\Programs\H.I.B\`, adds `H.I.B.lnk` to the Start menu (and optionally the desktop), re-points
 Start with Windows and the Explorer "Send to" shortcuts at the installed exe and registers
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\H.I.B` so it shows in Settings › Apps. A newer Setup updates in
 place; `%APPDATA%\HIB` (settings, pairings) is never touched. An unzipped copy shows "Install H.I.B on this PC" in
-Settings › This PC.
+Settings › General.
 
 `HIB.exe --uninstall` asks first ("Also delete my settings and pairings" is off by default), then removes the Run entry,
 shortcuts, Send to entries and the uninstall key; the folder goes once the process has exited (a hidden `cmd` retrying

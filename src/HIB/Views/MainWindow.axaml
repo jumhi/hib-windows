@@ -21,12 +21,14 @@
         <!-- Settings' nine pages, all in sight -->
         <Border Width="238" IsVisible="{Binding IsSettings}" Background="#14000000" BorderBrush="#1AFFFFFF" BorderThickness="0,0,1,0">
           <Grid RowDefinitions="Auto,*">
-            <TextBox x:Name="Search" Margin="12,16,12,10" PlaceholderText="Search settings" Text="{Binding SettingsQuery}" CornerRadius="17" Padding="13,7" AutomationProperties.Name="Search settings"/>
+            <TextBox x:Name="Search" Margin="12,16,12,10" PlaceholderText="Search settings" Text="{Binding SettingsQuery}" CornerRadius="17" Padding="13,7" AutomationProperties.Name="Search settings">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding OpenFoundCommand}"/></TextBox.KeyBindings>
+            </TextBox>
             <ScrollViewer Grid.Row="1">
               <ItemsControl ItemsSource="{Binding Areas}" Margin="8,0,8,12">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:AreaItem">
-                    <Button Classes="section" Classes.selected="{Binding IsSelected}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectAreaCommand}" CommandParameter="{Binding}"
+                    <Button Classes="section" Classes.selected="{Binding IsSelected}" Opacity="{Binding Shine}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectAreaCommand}" CommandParameter="{Binding}"
                             ToolTip.Tip="{Binding Hint}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Hint}">
                       <StackPanel Orientation="Horizontal" Spacing="11">
                         <Border Width="28" Height="28" CornerRadius="8" Background="#17FFFFFF"><c:Icon Data="{Binding IconPath}" Size="16" Foreground="{Binding Tint}"/></Border>
@@ -118,7 +120,7 @@
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <c:Icon Data="{Binding IconPath}" Size="17"/>
                 <TextBlock Classes="word" Text="{Binding Title}" VerticalAlignment="Center"/>
-                <Border Classes="badge" IsVisible="{Binding HasBadge}" VerticalAlignment="Center" Background="#FF5C70"><TextBlock Text="{Binding Badge}"/></Border>
+                <Border Classes="badge" IsVisible="{Binding HasBadge}" VerticalAlignment="Center" Background="#D42A45"><TextBlock Text="{Binding Badge}"/></Border>
               </StackPanel>
             </Button>
           </DataTemplate>

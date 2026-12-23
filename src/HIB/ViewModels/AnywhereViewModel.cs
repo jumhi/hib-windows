@@ -43,7 +43,7 @@ public sealed partial class AnywhereViewModel(AppController app, MainViewModel m
         {
             var item = Items.FirstOrDefault(x => x.Id == d.Id);
             if (item is null) Items.Add(item = new AnywhereItem(d.Id, main));
-            var online = d.Id == DeskViewModel.Self || app.Core.Space.Find(d.Id) is { CanReceive: true };
+            var online = app.Anywhere.IsThere(d.Id);
             item.Name = d.Name;
             item.IsReady = d.Reach == Reach.Yes;
             item.State = d.Reach == Reach.Off ? "Off there" : d.Reach == Reach.No && !online ? "It's off" : "";

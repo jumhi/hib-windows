@@ -83,6 +83,9 @@ public sealed class Anywhere
 
     public IEnumerable<(string Id, string Name)> All => new[] { ("self", "This PC") }.Concat(_app.Core.Space.Devices.Where(d => !_app.Desk.IsOff(d.Id)).Select(d => (d.Id, d.Name)));
 
+    /// <summary>It's on, so it can be set up now. One that's off is only named, never offered.</summary>
+    public bool IsThere(string id) => id == "self" || _app.Core.Space.Find(id) is { CanReceive: true };
+
     /// <summary>Worth asking about: something isn't there yet and the user didn't say "Not now" to it. One that's only switched off is no reason to ask.</summary>
     public bool Asks => All.Any(d => Of(d.Id) is Reach.No && !_app.Desk.NotAway(d.Id));
 

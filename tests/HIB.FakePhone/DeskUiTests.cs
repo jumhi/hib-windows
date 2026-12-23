@@ -279,6 +279,19 @@ public class DeskUiTests
         h.Settle(6);
         Assert.IsType<FoundViewModel>(h.Main.CurrentContent);
         h.Shot("page-found");
+        h.Main.OpenFoundCommand.Execute(null);
+        h.Settle();
+        h.Shot("page-marked");
+        h.Go("pair");
+        h.Window.GetVisualDescendants().OfType<Expander>().First().IsExpanded = true;
+        h.Settle();
+        h.Shot("pair-help");
+        h.Go("agent");
+        h.Shot("assistant-before");
+        ((PhoneAgentViewModel)h.Main.CurrentContent!).Agent.Prompt = "Check my messages";
+        ((PhoneAgentViewModel)h.Main.CurrentContent!).RunCommand.Execute(null);
+        h.Settle();
+        h.Shot("assistant-tried");
     }
 
     [AvaloniaFact]
@@ -296,10 +309,12 @@ public class DeskUiTests
     }
 
     [AvaloniaTheory]
-    [InlineData(900, 600, 1), InlineData(1100, 720, 1), InlineData(2560, 1080, 1), InlineData(5120, 1440, 1), InlineData(960, 640, 2)]
+    [InlineData(820, 540, 1), InlineData(900, 600, 1), InlineData(1100, 720, 1), InlineData(2560, 1080, 1), InlineData(5120, 1440, 1), InlineData(960, 640, 2)]
     public async Task Every_size_of_window(int w, int height, double scale)
     {
         await using var h = await DeskHarness.StartAsync(new Size(w, height), scale: scale);
+        Assert.True(w >= h.Window.MinWidth && height >= h.Window.MinHeight);
+        if (w == 820) Assert.Equal((820, 540), (h.Window.MinWidth, h.Window.MinHeight)); // the smallest one, as WINDOWS-DESIGN.md says
         foreach (var (place, name) in new[] { ("desk", "desk"), ("device:phone", "phone"), ("device:" + DeskHarness.Mac, "mac"), ("device:self", "pc"), ("s.phone", "settings"), ("notifications", "notifications"), ("files", "files"), ("pair", "pair") })
         {
             h.Main.Navigate("desk");

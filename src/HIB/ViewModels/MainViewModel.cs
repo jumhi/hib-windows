@@ -35,6 +35,10 @@ public sealed partial class AreaItem(Area area) : ObservableObject
     public string IconPath => area.Icon;
     public Avalonia.Media.IBrush Tint { get; } = Avalonia.Media.Brush.Parse(area.Tint);
     [ObservableProperty] public partial bool IsSelected { get; set; }
+    /// <summary>The search found nothing on this page.</summary>
+    [ObservableProperty] public partial bool HasNone { get; set; }
+    public double Shine => HasNone ? 0.45 : 1;
+    partial void OnHasNoneChanged(bool value) => OnPropertyChanged(nameof(Shine));
 }
 
 /// <summary>A page made of lines.</summary>
@@ -201,6 +205,7 @@ public partial class MainViewModel : ViewModelBase
         var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == key);
         // A page that opens from a line remembers where the line was.
         if (detail is null) _from = null;
+        else if (SettingsQuery.Trim().Length > 0) _from = null; // found by searching: back leads to the page the line is on
         else if (SettingsCatalog.Details.All(d => d.Key != _place)) _from = _place;
         Go(key, detail);
     }
@@ -208,7 +213,7 @@ public partial class MainViewModel : ViewModelBase
     void Go(string key, DetailPage? detail)
     {
         if (Settings.IsRecordingShortcut) Settings.CancelRecording();
-        SettingsQuery = "";
+        var searched = EndSearch();
         object? content = null;
         string? title = detail?.Title, device = null;
         var stand = Stand.Wide;
@@ -220,7 +225,7 @@ public partial class MainViewModel : ViewModelBase
             var page = new DevicePageViewModel(this, _app, id) { ShowsSettings = key.EndsWith("#settings") };
             (content, device, stand) = (page, id, Stand.Beside);
         }
-        else if (area is { } a) content = new RowsViewModel(Catalog.Rows(a));
+        else if (area is { } a) content = new RowsViewModel(Mark(Catalog.Rows(a), searched));
         else switch (key)
         {
             case "desk": stand = Stand.Desk; break;
@@ -287,7 +292,7 @@ public partial class MainViewModel : ViewModelBase
         get
         {
             var to = Out();
-            if (SettingsQuery.Length > 0) return Areas.FirstOrDefault(a => a.IsSelected)?.Title ?? "Settings";
+            if (SettingsQuery.Length > 0) return _searchedFrom?.Title ?? "Settings";
             if (to.StartsWith("device:")) return to["device:".Length..].Split('#')[0] is var id && id == DeskViewModel.Self ? "This PC" : _app.Core.Space.Find(id)?.Name ?? "Desk";
             return ViewModels.Area.All.FirstOrDefault(a => a.Key == to)?.Title ?? Tabs.FirstOrDefault(t => t.Key == to)?.Title ?? "Desk";
         }
@@ -305,24 +310,66 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand] void Select(NavItem item) => Navigate(item.Key);
-    [RelayCommand] void SelectArea(AreaItem item) => Navigate(item.Area.Key);
+    [RelayCommand] void SelectArea(AreaItem item) { if (CurrentContent is FoundViewModel) ToFound(item.Area); else Navigate(item.Area.Key); }
     [RelayCommand] void AddDevice() => Navigate("pair");
 
     partial void OnSettingsQueryChanged(string value)
     {
+        if (_ending || !IsSettings) return;
+        _searchedFrom ??= Areas.FirstOrDefault(a => a.IsSelected) ?? Areas[0];
         OnPropertyChanged(nameof(BackTitle));
-        if (!IsSettings) return;
-        var area = Areas.FirstOrDefault(a => a.IsSelected)?.Area ?? ViewModels.Area.All[0];
         if (value.Trim().Length == 0)
         {
+            var to = _searchedFrom.Area.Key;
+            EndSearch();
             if (CurrentContent is not FoundViewModel) return;
             _place = "";
-            Navigate(area.Key);
+            Navigate(to);
             return;
         }
-        var found = Catalog.Find(value).GroupBy(x => x.Area).Select(g => new RowGroup { Title = g.Key.Title, Rows = g.Select(x => x.Row).ToList() }).ToList();
+        var found = Catalog.Find(value).GroupBy(x => x.Area)
+            .Select(g => new RowGroup { Title = g.Key.Title, Rows = g.Select(x => x.Row).ToList(), Open = new RelayCommand(() => ToFound(g.Key)) }).ToList();
         foreach (var g in found) g.Refresh();
+        // The list on the left shows where it is: the best page chosen, the pages without it pale.
+        foreach (var a in Areas) (a.IsSelected, a.HasNone) = (found.Count > 0 && a.Title == found[0].Title, found.All(g => g.Title != a.Title));
         (PageTitle, CurrentContent) = ("Found", new FoundViewModel(value.Trim(), found));
+    }
+
+    AreaItem? _searchedFrom;
+    bool _ending;
+
+    /// <summary>The search is over; returns what was looked for.</summary>
+    string EndSearch()
+    {
+        var was = SettingsQuery.Trim();
+        _ending = true;
+        SettingsQuery = "";
+        _ending = false;
+        foreach (var a in Areas) a.HasNone = false;
+        _searchedFrom = null;
+        return was;
+    }
+
+    /// <summary>Goes to the page, with the lines that were looked for marked.</summary>
+    void ToFound(Area area) { _place = ""; Navigate(area.Key); }
+
+    /// <summary>Enter in the search: to the best page.</summary>
+    [RelayCommand]
+    void OpenFound() { if (CurrentContent is FoundViewModel { Groups: [{ Open: { } open }, ..] }) open.Execute(null); }
+
+    IReadOnlyList<RowGroup> Mark(IReadOnlyList<RowGroup> groups, string searched)
+    {
+        var words = searched.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return groups;
+        bool Is(Row r) => r is not FoldRow && r.IsShown && r.Matches(words);
+        // Something on a page that opens from a line: that line.
+        var inPicture = groups.SelectMany(g => g.All).All(r => !Is(r)) && Catalog.Picture().SelectMany(g => g.All).Any(Is);
+        foreach (var top in groups.SelectMany(g => g.Rows))
+        {
+            if (top is FoldRow fold) { foreach (var r in fold.Inside) r.IsMarked = Is(r); fold.IsOpen |= fold.Inside.Any(r => r.IsMarked); }
+            else top.IsMarked = Is(top) || inPicture && top is PageRow { Page: "picture" };
+        }
+        return groups;
     }
 
     /// <summary>The desk's ask bar: the question goes to the assistant, and its page shows what it does.</summary>
@@ -335,7 +382,7 @@ public partial class MainViewModel : ViewModelBase
         if (f.Agent.IsRunning) { Say("It's still busy with the last one"); return; }
         f.Agent.Prompt = text;
         Ask = "";
-        if (f.Agent.HasApiKey) f.Agent.Run();
+        if (CurrentContent is PhoneAgentViewModel page) page.RunCommand.Execute(null);
     }
 
     // ---------------- doing things ----------------

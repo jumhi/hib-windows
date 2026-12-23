@@ -12,6 +12,7 @@
       <Setter Property="Background" Value="#14FFFFFF"/>
       <Setter Property="Margin" Value="14,0,0,0"/>
     </Style>
+    <Style Selector="StackPanel.found"><Setter Property="Background" Value="#335CD4FF"/></Style>
     <Style Selector="Grid.line">
       <Setter Property="MinHeight" Value="48"/>
       <Setter Property="Margin" Value="14,0,12,0"/>
@@ -29,7 +30,7 @@
   </ItemsControl.Styles>
   <ItemsControl.DataTemplates>
     <DataTemplate x:DataType="vm:SwitchRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
           <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
@@ -42,7 +43,7 @@
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:PressRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
           <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
@@ -50,12 +51,12 @@
             <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
             <TextBlock Classes="hint" Text="{Binding Hint}" IsVisible="{Binding HasHint}"/>
           </StackPanel>
-          <Button Grid.Column="2" Classes.danger="{Binding Danger}" Content="{Binding Label}" Command="{Binding Press}" IsEnabled="{Binding IsReady}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}"/>
+          <Button Grid.Column="2" Classes.danger="{Binding Danger}" Content="{Binding Label}" Command="{Binding Press}" IsVisible="{Binding HasButton}" IsEnabled="{Binding IsReady}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}"/>
         </Grid>
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:PageRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Button Classes="line" Command="{Binding Open}" IsEnabled="{Binding IsReady}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Hint}">
           <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
@@ -70,7 +71,7 @@
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:ChoiceRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Grid Classes="line" ColumnDefinitions="Auto,*,Auto">
           <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
@@ -83,7 +84,7 @@
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:SliderRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Grid Classes="line" ColumnDefinitions="Auto,*,170,46">
           <c:Icon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Size="18" Foreground="{StaticResource HibMuted}" Margin="0,0,12,0"/>
@@ -97,7 +98,7 @@
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:TextRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <StackPanel Margin="14,9,12,12" Spacing="8">
           <StackPanel Spacing="1">
@@ -114,7 +115,7 @@
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:FoldRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Button Classes="line" Command="{Binding FoldCommand}" AutomationProperties.Name="{Binding Title}">
           <Grid Classes="line" ColumnDefinitions="*,Auto">
@@ -126,7 +127,7 @@
       </StackPanel>
     </DataTemplate>
     <DataTemplate x:DataType="vm:PaintRow">
-      <StackPanel IsVisible="{Binding IsShown}">
+      <StackPanel IsVisible="{Binding IsShown}" Classes.found="{Binding IsMarked}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>
         <Grid Classes="line" ColumnDefinitions="*,Auto">
           <StackPanel Classes="words">
@@ -152,6 +153,12 @@
     <DataTemplate x:DataType="vm:RowGroup">
       <StackPanel Spacing="8" IsVisible="{Binding IsShown}">
         <TextBlock Text="{Binding Title}" IsVisible="{Binding HasTitle}" FontSize="14" FontWeight="SemiBold" Margin="2,2,0,0"/>
+        <Button Classes="link" IsVisible="{Binding Leads}" Command="{Binding Open}" Padding="2,2" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title, StringFormat='Go to {0}'}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"/>
+            <c:Icon Data="{x:Static vm:Icons.ChevronRight}" Size="14"/>
+          </StackPanel>
+        </Button>
         <Border Classes="box"><ItemsControl ItemsSource="{Binding Rows}"/></Border>
       </StackPanel>
     </DataTemplate>

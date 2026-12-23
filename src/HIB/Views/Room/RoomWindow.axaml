@@ -85,7 +85,7 @@
                 BoxShadow="0 0 8 0 #E65CD4FF" Margin="0,0,10,0"/>
         <TextBlock Grid.Column="1" Text="Glowing lines are where the pointer crosses from one computer to the next."
                    FontSize="12" Foreground="#9EFFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Grid.Column="2" Text="Edges snap within 4 cm · changes apply right away" FontSize="12" Foreground="#66FFFFFF"
+        <TextBlock Grid.Column="2" Text="Edges snap within 4 cm · changes apply right away" FontSize="12" Foreground="#9EFFFFFF"
                    VerticalAlignment="Center" Margin="16,0,0,0"/>
       </Grid>
     </Grid>

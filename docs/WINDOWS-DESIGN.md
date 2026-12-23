@@ -10,7 +10,7 @@ feature goes: [WINDOWS-FEATURES.md](WINDOWS-FEATURES.md). Built on branch `desk`
   and music lie on its glass. One main button; tiles; then a list of switches.
 - **Notifications** beside the phone. **Apps, Files, Assistant, Settings** wide over the dimmed desk.
 - **Settings**: nine pages always in sight, search on top. All rows come from one list (`SettingsCatalog.cs`), as on the Mac; search reads the same list.
-- Narrow windows (under 1120): the bar shows only the chosen page's name. Smallest window 900 × 600, very wide ones use up to 2.1 times their height.
+- Narrow windows (under 1120): the bar shows only the chosen page's name. Smallest window 820 × 540 (a small laptop at 200 % has 960 × 540), very wide ones use up to 2.1 times their height.
 - Colours, sizes and words are the Mac's. "This PC", Ctrl and Win instead of "This Mac", ⌃ and ⌘. The parts are Avalonia's, restyled in `App.axaml`; no new
   packages.
 - The old page names (`devices`, `alerts`, `agent`, `pair` …) used by the tray and pop-ups keep working and lead to the new places.

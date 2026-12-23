@@ -157,6 +157,81 @@ public class DeskLogicTests
         Assert.Equal((false, false, false), (a.CanSaveKey, a.CanTestKey, a.CanRemoveKey));
     }
 
+    [AvaloniaFact]
+    public async Task The_search_shows_which_page_it_is_on_and_marks_the_line_there()
+    {
+        await using var h = await DeskHarness.StartAsync();
+        var m = h.Main;
+        string[] Marked() => ((RowsViewModel)m.CurrentContent!).Groups.SelectMany(g => g.All).Where(r => r.IsMarked).Select(r => r.Id).ToArray();
+        h.Go("s.general");
+        Assert.Empty(Marked());
+        m.SettingsQuery = "otp";
+        Assert.Equal("Messages and calls", m.Areas.Single(a => a.IsSelected).Title); // not General any more
+        Assert.All(m.Areas, a => Assert.Equal(a.IsSelected, !a.HasNone));
+        Assert.Equal("General", m.BackTitle);
+        m.OpenFoundCommand.Execute(null); // Enter
+        h.Settle();
+        Assert.Equal(("s.messages", "Messages and calls", ""), (m.Place, m.PageTitle, m.SettingsQuery));
+        Assert.Equal(["codes"], Marked());
+        Assert.All(m.Areas, a => Assert.False(a.HasNone));
+        Assert.Contains(h.Window.GetVisualDescendants().OfType<StackPanel>(), p => p.Classes.Contains("found") && p.IsEffectivelyVisible);
+        h.Go("s.files");
+        Assert.Empty(Marked()); // only right after a search
+
+        // On a page that opens from a line, the line is marked. Clearing the search leads back to where it began.
+        m.SettingsQuery = "bitrate";
+        ((FoundViewModel)m.CurrentContent!).Groups[0].Open!.Execute(null);
+        Assert.Equal(["picture"], Marked());
+        m.SettingsQuery = "otp";
+        m.SettingsQuery = "";
+        Assert.Equal("s.screen", m.Place);
+        Assert.Empty(Marked());
+
+        // A page opened from the results leads back to the page its line is on.
+        m.SettingsQuery = "hotkey";
+        m.Navigate("keys");
+        Assert.Equal("General", m.BackTitle);
+    }
+
+    [AvaloniaFact]
+    public async Task What_is_off_is_not_offered_and_nothing_warns_before_it_was_tried()
+    {
+        await using var h = await DeskHarness.StartAsync();
+        h.Go("device:" + DeskHarness.Office);
+        var row = ((DevicePageViewModel)h.Main.CurrentContent!).Rows.All.OfType<PressRow>().Single(r => r.Id == "anywhere");
+        Assert.Equal(("It's off. You can set this up when it's on", false), (row.Hint, row.HasButton));
+        Assert.Equal(("It's off", false), (h.Main.Anywhere.Items.Single(i => i.Id == DeskHarness.Office).State, h.Main.Anywhere.Items.Single(i => i.Id == DeskHarness.Office).HasButton));
+
+        h.Go("agent");
+        var a = (PhoneAgentViewModel)h.Main.CurrentContent!;
+        Assert.False(a.Tried);
+        a.RunCommand.Execute(null); // nothing asked yet
+        Assert.False(a.Tried);
+        a.Agent.Prompt = "Check my messages";
+        a.RunCommand.Execute(null);
+        Assert.True(a.Tried);
+    }
+
+    /// <summary>Every colour small text is written in, on everything it can stand on: at least 4.5 to 1.</summary>
+    [AvaloniaFact]
+    public async Task Hints_can_be_read()
+    {
+        await using var h = await DeskHarness.StartAsync();
+        h.Go("agent"); // the theme shows them half see-through
+        Assert.All(h.Window.GetVisualDescendants().OfType<TextBox>().SelectMany(t => t.GetVisualDescendants().OfType<TextBlock>()), t => Assert.Equal(1, t.Opacity));
+        Avalonia.Media.Color Of(string key) => ((Avalonia.Media.ISolidColorBrush)Application.Current!.FindResource(key)!).Color;
+        static double[] Over(Avalonia.Media.Color c, double[] on) => [c.A / 255.0 * c.R / 255 + (1 - c.A / 255.0) * on[0], c.A / 255.0 * c.G / 255 + (1 - c.A / 255.0) * on[1], c.A / 255.0 * c.B / 255 + (1 - c.A / 255.0) * on[2]];
+        static double Light(double[] c) { double L(double v) => v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); return 0.2126 * L(c[0]) + 0.7152 * L(c[1]) + 0.0722 * L(c[2]); }
+        static double Ratio(double[] a, double[] b) { double x = Light(a), y = Light(b); return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05); }
+        var panel = Over(Avalonia.Media.Color.Parse("#F2141C41"), [11 / 255.0, 15 / 255.0, 44 / 255.0]);
+        var grounds = new Dictionary<string, double[]> { ["panel"] = panel, ["box"] = Over(Of("HibBox"), panel), ["glass"] = Over(Of("HibGlassFill"), panel), ["box in glass"] = Over(Of("HibBox"), Over(Of("HibGlassFill"), panel)), ["field"] = Over(Of("HibFieldFill"), Over(Of("HibBox"), panel)), ["chosen"] = Over(Of("HibCyanSelected"), panel) };
+        var bad = new List<string>();
+        foreach (var text in new[] { "HibText", "HibSoft", "HibMuted", "HibFaint", "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused", "TextControlButtonForeground", "HibWarning" })
+            foreach (var (name, on) in grounds)
+                if (Ratio(Over(Of(text), on), on) is < 4.5 and var r) bad.Add($"{text} on {name}: {r:0.0}");
+        Assert.Empty(bad);
+    }
+
     // ---------------- when it draws ----------------
 
     [AvaloniaFact]

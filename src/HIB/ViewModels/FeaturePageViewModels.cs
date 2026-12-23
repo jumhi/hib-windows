@@ -387,7 +387,10 @@ public partial class PhoneAgentViewModel : ViewModelBase
             : $"No {provider.KeyName()} yet.";
     }
 
-    [RelayCommand] void Run() => Agent.Run();
+    /// <summary>The user gave it something to do while a part was missing: only now is that worth a warning.</summary>
+    [ObservableProperty] public partial bool Tried { get; set; }
+
+    [RelayCommand] void Run() { Tried = Agent.Prompt.Trim().Length > 0 && (!Agent.HasApiKey || !AdbReady); Agent.Run(); }
     [RelayCommand] void Stop() => Agent.Stop();
     [RelayCommand] void Approve() => Agent.ResolveConfirmation(true);
     [RelayCommand] void Deny() => Agent.ResolveConfirmation(false);
