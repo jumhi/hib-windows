@@ -17,6 +17,8 @@ public interface IDeskSurface
     bool Moves { get; }
     /// <summary>It can't draw here (the reason, for the log). Another one takes over.</summary>
     event Action<string>? Failed;
+    /// <summary>Its first picture is there.</summary>
+    event Action? Drew { add { } remove { } }
 }
 
 public static class DeskSurfaces
@@ -40,7 +42,11 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     bool _failed;
 
     public event Action<string>? Failed;
+    public event Action? Drew;
     public bool Moves => true;
+    /// <summary>The self-check looks at one small picture instead of the desk.</summary>
+    public Action<byte[], int, int>? Probe { get; set; }
+    bool _drew;
 
     public void Show(DeskFrame frame)
     {
@@ -76,7 +82,17 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
         var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         int w = Math.Max(1, (int)(Bounds.Width * scale)), h = Math.Max(1, (int)(Bounds.Height * scale));
         var k = Math.Min(1, Math.Sqrt(MostPixels / ((double)w * h)));
-        try { _renderer.Draw(frame, fb, w, h, Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k))); }
+        try
+        {
+            if (Probe is { } probe)
+            {
+                _renderer.Draw(frame, fb, w, h, HIB.Services.SelfCheck.PictureW, HIB.Services.SelfCheck.PictureH);
+                probe(_renderer.Read(), HIB.Services.SelfCheck.PictureW, HIB.Services.SelfCheck.PictureH);
+                return;
+            }
+            _renderer.Draw(frame, fb, w, h, Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));
+            if (!_drew) { _drew = true; Drew?.Invoke(); }
+        }
         catch (Exception e) { Fail(e); }
     }
 

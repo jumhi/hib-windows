@@ -171,7 +171,7 @@ public sealed partial class DeskView : Panel
         main.Desk.Sent += (a, b) => { _scene.Fly(a, b); Wake(); };
         main.Desk.Cheered += d => { _scene.Cheer(d); Wake(); };
         main.Desk.Labels.CollectionChanged += (_, _) => Names();
-        if (AppController.Current is { } app) app.Desk.Changed += () => Ui.Post(() => { if (_surface is not null && app.Desk.Flat == ((IDeskSurface)_surface).Moves && DeskSurfaces.Override is null) Release(); Check(); });
+        if (AppController.Current is { } app) app.Desk.Changed += () => Ui.Post(() => { if (_surface is not null && WantsStill != _asked) Release(); Check(); });
         if (_glass is not null) _glass.DataContext = main.Home;
         Names();
         Feed();
@@ -198,18 +198,23 @@ public sealed partial class DeskView : Panel
         if (_window is null) return;
         if (!Visible) { Release(); return; }
         _scene.Calm = WantsCalm() || _surface is IDeskSurface { Moves: false };
-        if (_surface is null) Make(AppController.Current?.Desk.Flat ?? false);
+        if (_surface is null) Make(_asked = WantsStill);
         Wake();
     }
+
+    /// <summary>Still pictures by choice, or because 3D ended the app before.</summary>
+    static bool WantsStill => AppController.Current is { } app && (app.Desk.Flat || app.DeskStart.StaysStill);
+    bool _asked;
 
     void Make(bool flat)
     {
         _surface = DeskSurfaces.Create(flat);
         var s = (IDeskSurface)_surface;
         _scene.Calm |= !s.Moves;
+        if (s.Moves && AppController.Current?.DeskStart is { } start) { start.Trying(); s.Drew += start.Drew; }
         s.Failed += why =>
         {
-            AppController.Current?.Core.AddLog("The desk shows still pictures: " + why);
+            AppController.Current?.Core.AddLog("[desk] still pictures from here on: " + why);
             Release();
             Make(true);
             Wake();
@@ -223,6 +228,7 @@ public sealed partial class DeskView : Panel
         _running = false;
         _slow.Stop();
         if (_surface is null) return;
+        AppController.Current?.DeskStart.Left();
         Children.Remove(_surface); // leaving the window frees its graphics memory
         (_surface as IDisposable)?.Dispose();
         _surface = null;

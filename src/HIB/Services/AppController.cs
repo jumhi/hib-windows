@@ -27,6 +27,8 @@ public sealed class AppController
         Core = core;
         _lifetime = lifetime;
         Desk = new DeskStore(core.Options.DataDir);
+        DeskStart = new DeskStart(core.Options.DataDir, HIB.Core.Install.InstallLayout.AppVersion);
+        if (DeskStart.LastFailed) core.AddLog("[desk] the last start ended before its first 3D picture: still pictures this time");
         Anywhere = new Anywhere(this);
         Current = this;
         Toasts = new ToastManager(() => MainWindow);
@@ -95,6 +97,8 @@ public sealed class AppController
     public ToastManager Toasts { get; }
     /// <summary>What the user chose about the desk.</summary>
     public DeskStore Desk { get; }
+    /// <summary>Whether the desk may try 3D this time.</summary>
+    public DeskStart DeskStart { get; }
     /// <summary>Which devices can be reached away from home.</summary>
     public Anywhere Anywhere { get; }
     /// <summary>Something leaves one device for another (ids; "self" is this PC).</summary>

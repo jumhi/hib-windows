@@ -142,6 +142,15 @@ public sealed class DeskRenderer(Gl gl, Func<string, Stream> open, string? heade
         Forget(frame.Pictures);
     }
 
+    /// <summary>The last picture, from its top left, four bytes a dot.</summary>
+    public byte[] Read()
+    {
+        gl.BindFramebuffer(Gl.Framebuffer, _whole);
+        byte[] up = gl.ReadPixels(_w, _h), b = new byte[up.Length];
+        for (var y = 0; y < _h; y++) Buffer.BlockCopy(up, (_h - 1 - y) * _w * 4, b, y * _w * 4, _w * 4);
+        return b;
+    }
+
     /// <summary>What it draws into: made again when the size changes.</summary>
     void Room(int w, int h)
     {

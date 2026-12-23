@@ -27,8 +27,24 @@ public partial class App : Application
     /// <summary>Set by Program for H.I.B-Setup.exe / --install / --uninstall: shows only the Setup window.</summary>
     public static HIB.Core.Install.SetupRequest Setup { get; set; } = HIB.Core.Install.SetupRequest.None;
 
+    /// <summary>Set by Program for --check: only the check runs.</summary>
+    public static SelfCheck? Check { get; set; }
+
     public override void OnFrameworkInitializationCompleted()
     {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime) Crash.WatchUi();
+        if (Check is { } check && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime checking)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            {
+                var r = await check.RunAsync();
+                check.Say(r);
+                checking.Shutdown(r.Code);
+            });
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime setupDesktop && Setup.Action != HIB.Core.Install.SetupAction.None)
         {
             setupDesktop.ShutdownMode = ShutdownMode.OnMainWindowClose;

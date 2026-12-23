@@ -13,6 +13,27 @@ sealed class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        HIB.Services.Crash.Install();
+        try { return Run(args); }
+        catch (Exception e)
+        {
+            if (App.Check is { } check) { check.Say(new(HIB.Services.CheckResult.Bad, e.GetType().Name + ": " + e.Message)); return HIB.Services.CheckResult.Bad; }
+            HIB.Services.Crash.End("while starting or closing", e);
+            return 1;
+        }
+    }
+
+    static int Run(string[] args)
+    {
+        // "Would this H.I.B work here?" Setup asks before it replaces the one that does. Its own settings, no port, no lock.
+        if (HIB.Services.SelfCheck.From(args) is { } check)
+        {
+            App.Check = check;
+            check.Begin();
+            return BuildAvaloniaApp().With(new MacOSPlatformOptions { ShowInDock = false }).StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);
+        }
+        HIB.Services.Crash.WaitFor(args);
+
         // Setup (H.I.B-Setup.exe or --install) and --uninstall: their own small window, no server, no single-instance lock.
         var setup = HIB.Core.Install.SetupRequest.Detect(Environment.ProcessPath, args);
         if (setup.Action != HIB.Core.Install.SetupAction.None)

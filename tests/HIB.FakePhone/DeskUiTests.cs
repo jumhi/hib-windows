@@ -29,9 +29,10 @@ public sealed class PaintedSurface : Control, IDeskSurface
     DeskFrame? _frame;
     public int Frames { get; private set; }
     public event Action<string>? Failed;
+    public event Action? Drew;
     public bool Moves => true;
     public void Break(string why) => Failed?.Invoke(why);
-    public void Show(DeskFrame frame) { _frame = frame; Frames++; InvalidateVisual(); }
+    public void Show(DeskFrame frame) { _frame = frame; Frames++; InvalidateVisual(); if (Frames == 1) Drew?.Invoke(); }
 
     public override void Render(DrawingContext c)
     {
@@ -64,7 +65,7 @@ sealed class DeskHarness : IAsyncDisposable
     public DeskView Desk => Window.GetVisualDescendants().OfType<DeskView>().First();
 
     /// <summary>Nothing pressed here may reach this Mac's own adb, scrcpy, browser or Finder.</summary>
-    static void NoRealTools()
+    internal static void NoRealTools()
     {
         var dir = Path.Combine(Path.GetTempPath(), "hib-tests", "no-tools");
         Directory.CreateDirectory(dir);
@@ -90,12 +91,13 @@ sealed class DeskHarness : IAsyncDisposable
         return d.ToArray();
     }
 
-    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false)
+    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false, Action<string>? before = null)
     {
         DeskSurfaces.Override = flat ? () => new StillDesk() : OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
         NoRealTools();
         var root = Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Path.Combine(root, "data"));
+        before?.Invoke(Path.Combine(root, "data"));
         var looks = new Dictionary<string, object>
         {
             [Mac] = new { of = (string?)null, look = new { kind = "laptop", maker = "Apple", model = "Mac16,8", name = "MacBook Pro", monitors = new[] { new { name = "Built-in Display", w = 3024, h = 1964, mmW = 302, mmH = 196, builtIn = true, primary = true } }, wall = Convert.ToBase64String(Jpeg("#3B1D5E", "#C2557A", "#F3B27A")) } },
