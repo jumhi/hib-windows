@@ -96,7 +96,7 @@ public sealed class SettingsCatalog
                 Set = v => { _s.NewName = v; _s.RenameCommand.Execute(null); },
             }.Filled(),
             On("flat", "Move the desk in 3D", () => _app.DeskStart.StaysStill ? _app.DeskStart.Says
-                    : !_app.Desk.Flat && HIB.Views.Desk.DeskSurfaces.Why is not null ? "This PC's graphics can't keep it up, so the desk shows still pictures. Switch it on to try again" : "Off shows still pictures and saves power", "graphics gpu performance animation 3d flat",
+                    : !_app.Desk.Flat && HIB.Views.Desk.DeskSurfaces.Why is not null ? HIB.Views.Desk.DeskSurfaces.Says + (HIB.Views.Desk.DeskSurfaces.TriesLater ? ". It's tried again later; switch it on to try now" : ". Switch it on to try again") : "Off shows still pictures and saves power", "graphics gpu performance animation 3d flat",
                 () => !_app.Desk.Flat && !_app.DeskStart.StaysStill && HIB.Views.Desk.DeskSurfaces.Why is null,
                 v => { if (v) { _app.DeskStart.TryAgain(); HIB.Views.Desk.DeskSurfaces.TryAgain(); } _app.Desk.Flat = !v; })),
         Group(null,

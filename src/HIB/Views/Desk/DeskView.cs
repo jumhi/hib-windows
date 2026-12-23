@@ -242,6 +242,12 @@ public sealed partial class DeskView : Panel
         if (!Visible) { Release(); return; }
         _scene.Calm = WantsCalm() || _surface is IDeskSurface { Moves: false };
         if (_surface is null) Make(_asked = WantsStill);
+        // Once per run: the last start ended before its first picture. What Setup found was on Setup's last page.
+        if (_main is not null && AppController.Current is { DeskStart: { Why: HIB.Services.StillReason.LastStart or HIB.Services.StillReason.Twice } start, Desk.Flat: false } app && _told != app)
+        {
+            _told = app;
+            Tell(start.Line, true);
+        }
         Wake();
     }
 
@@ -257,8 +263,9 @@ public sealed partial class DeskView : Panel
         if (s.Moves && AppController.Current?.DeskStart is { } start) { start.Trying(); s.Drew += start.Drew; }
         s.Failed += why =>
         {
-            AppController.Current?.Core.AddLog("[desk] still pictures from here on: " + why);
-            if (s.Moves) DeskSurfaces.GiveUp(why);
+            if (s.Moves) DeskSurfaces.GiveUp(why, s.Trouble);
+            AppController.Current?.Core.AddLog($"[desk] still pictures {(DeskSurfaces.TriesLater ? "for now" : "from here on")}: {why}");
+            if (s.Moves) Tell(DeskSurfaces.Says, DeskSurfaces.Trouble != DeskTrouble.Processor);
             Release();
             Make(true);
             Wake();
@@ -266,6 +273,10 @@ public sealed partial class DeskView : Panel
         _surface.IsHitTestVisible = false;
         Children.Insert(0, _surface);
     }
+
+    /// <summary>3D doesn't go without a word: one line on the desk, with the way back.</summary>
+    void Tell(string what, bool again) => _main?.Say(what, again ? "Try again" : null, () => { AppController.Current?.DeskStart.TryAgain(); DeskSurfaces.TryAgain(); }, seconds: 30);
+    static AppController? _told;
 
     void Release()
     {

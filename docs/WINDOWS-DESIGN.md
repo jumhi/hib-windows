@@ -54,8 +54,9 @@ with `Make_the_stills`); Skia puts the wallpaper on its screen and the names abo
 What leads to it (`DeskHealth.cs`): no OpenGL ES 3, a renderer whose name says software, any OpenGL error after a picture, five pictures in a row over 40 ms (measured for the
 first sixty, then every thirtieth), a second graphics reset within ten minutes (the first one makes the desk again), and a start that ended before its first picture
 (`desk-start.txt`; 3D gets one more chance, then waits for an update or the switch in Settings; the file also keeps
-what Setup was sure of, and Settings say which it was). Once 3D is given up it isn't tried again until H.I.B starts anew or the user
-switches it on, so opening the window never waits twice. The log names the card.
+what Setup was sure of, and Settings say which it was). Slow pictures, or no
+OpenGL within 2.5 s, can be a false alarm: 3D is tried again when the window opens ten minutes later or more, and stays off after the third time. After the others it isn't tried
+again until H.I.B starts anew. Either way one line on the desk says so, with "Try again" (`DeskSurfaces`, `SecondChances`). The log names the card.
 
 **When something unexpected happens** (`Crash.cs`): it's in `hib.log`, a small plain window says what to do and the app goes on; if it can't, Windows' own box says so and offers to
 start again. **`HIB.exe --check [file]`** builds every page and draws one 3D picture in a window nobody sees, compares it with `Assets/check.png` and ends with 0 "ok", 2 "works, with

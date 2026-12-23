@@ -191,7 +191,7 @@ public sealed class SelfCheck(string? file)
         surface.Show(Frame());
         try
         {
-            return await done.Task.WaitAsync(TimeSpan.FromSeconds(12)) is not { } why ? new(CheckResult.Ok, "ok") : new(surface.BySoftware ? CheckResult.Still : CheckResult.Unsure, why);
+            return await done.Task.WaitAsync(TimeSpan.FromSeconds(12)) is not { } why ? new(CheckResult.Ok, "ok") : new(surface.Trouble == DeskTrouble.Processor ? CheckResult.Still : CheckResult.Unsure, why);
         }
         catch (TimeoutException) { return new(CheckResult.Unsure, "3D never drew"); }
         finally { window.Close(); }

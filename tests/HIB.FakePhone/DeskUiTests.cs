@@ -33,7 +33,8 @@ public sealed class PaintedSurface : Control, IDeskSurface
     public event Action<string>? Failed;
     public event Action? Drew;
     public bool Moves => true;
-    public void Break(string why) => Failed?.Invoke(why);
+    public DeskTrouble Trouble { get; private set; }
+    public void Break(string why, DeskTrouble trouble = DeskTrouble.Broken) { Trouble = trouble; Failed?.Invoke(why); }
     public void Show(DeskFrame frame) { _frame = frame; Frames++; InvalidateVisual(); if (Frames == 1) Drew?.Invoke(); }
 
     public override void Render(DrawingContext c)

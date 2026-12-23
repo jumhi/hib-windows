@@ -44,6 +44,9 @@ public sealed class DeskStart
     public bool StaysStill => Why != StillReason.None;
     public StillReason Why { get; private set; }
 
+    /// <summary>The line on the desk.</summary>
+    public string Line => (Why == StillReason.Twice ? "3D didn't start twice" : "3D didn't start last time") + ", so the desk shows still pictures";
+
     /// <summary>For Settings, in plain words.</summary>
     public string Says => Why switch
     {

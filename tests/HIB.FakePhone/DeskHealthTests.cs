@@ -177,6 +177,62 @@ public class DeskHealthTests
         Assert.True(Draw((nint)(delegate* unmanaged<int, int, int, nint, void>)&ResetWhileDrawing).E.Lost);
     }
 
+    [Fact]
+    public void An_alarm_that_may_be_false_passes_after_ten_minutes_but_not_after_the_third()
+    {
+        var c = new SecondChances();
+        var t = new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc);
+        for (var i = 1; i <= 2; i++)
+        {
+            c.Alarm(t);
+            Assert.False(c.Now(t.AddMinutes(9)));
+            Assert.True(c.Now(t = t.AddMinutes(10)));
+        }
+        c.Alarm(t);
+        Assert.True(c.Over);
+        Assert.False(c.Now(t.AddDays(1)));
+        c.Forget();
+        c.Alarm(t);
+        Assert.True(c.Now(t.AddMinutes(10)));
+    }
+
+    [AvaloniaFact]
+    public async Task A_slow_moment_costs_3D_ten_minutes_and_says_so()
+    {
+        await using var h = await DeskHarness.StartAsync(phone: false, others: false, features: false);
+        var now = DateTime.UtcNow;
+        DeskSurfaces.Clock = () => now;
+        void Reopen() { h.Window.Hide(); h.Settle(2); h.Window.Show(); h.Settle(2); }
+        try
+        {
+            for (var alarm = 1; alarm <= 3; alarm++)
+            {
+                ((PaintedSurface)h.Desk.Surface!).Break("too slow", alarm == 2 ? DeskTrouble.Silent : DeskTrouble.Slow);
+                h.Settle(4);
+                Assert.IsType<StillDesk>(h.Desk.Surface);
+                Assert.Equal(alarm == 2 ? "3D didn't start just now, so the desk shows still pictures" : "3D was too slow just now, so the desk shows still pictures", h.Main.News);
+                Assert.Equal("Try again", h.Main.NewsButton);
+                var row = (HIB.ViewModels.SwitchRow)h.Main.Catalog.Rows(HIB.ViewModels.AreaId.General).SelectMany(g => g.Rows).First(r => r.Id == "flat");
+                Assert.EndsWith(alarm < 3 ? "It's tried again later; switch it on to try now" : "Switch it on to try again", row.Says!());
+                now += TimeSpan.FromMinutes(9);
+                Reopen();
+                Assert.IsType<StillDesk>(h.Desk.Surface);
+                now += TimeSpan.FromMinutes(2);
+                Reopen();
+                if (alarm < 3) Assert.IsType<PaintedSurface>(h.Desk.Surface); else Assert.IsType<StillDesk>(h.Desk.Surface);
+            }
+            h.Main.RunNewsCommand.Execute(null); // "Try again" also after the third
+            h.Settle(4);
+            Assert.IsType<PaintedSurface>(h.Desk.Surface);
+            // Nothing to try again where the processor would draw.
+            ((PaintedSurface)h.Desk.Surface!).Break("no graphics card draws here", DeskTrouble.Processor);
+            h.Settle(4);
+            Assert.StartsWith("This PC has no graphics card", h.Main.News);
+            Assert.False(h.Main.HasNewsButton);
+        }
+        finally { DeskSurfaces.Clock = () => DateTime.UtcNow; DeskSurfaces.TryAgain(); }
+    }
+
     [AvaloniaFact]
     public async Task Once_given_up_3D_is_not_tried_again_until_the_user_wants_it()
     {
@@ -194,7 +250,7 @@ public class DeskHealthTests
             Assert.Equal(0, made);
             var row = (HIB.ViewModels.SwitchRow)h.Main.Catalog.Rows(HIB.ViewModels.AreaId.General).SelectMany(g => g.Rows).First(r => r.Id == "flat");
             Assert.False(row.Get());
-            Assert.StartsWith("This PC's graphics can't", row.Says!());
+            Assert.Equal("3D stopped working, so the desk shows still pictures. Switch it on to try again", row.Says!());
             row.Set(true);
             h.Settle(4);
             Assert.True(row.Get());

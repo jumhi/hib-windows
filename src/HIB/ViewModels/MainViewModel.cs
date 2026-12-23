@@ -438,12 +438,13 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand] void RunNews() { var run = _newsRun; if (_said is not null) ClearSaid(); run?.Invoke(); RefreshNews(); }
 
     /// <summary>Says something for a few seconds, with one step the user can take.</summary>
-    public void Say(string text, string? button = null, Action? run = null)
+    public void Say(string text, string? button = null, Action? run = null, double seconds = 0)
     {
         if (text.Length == 0) return;
-        _said = (text, button, run, DateTime.UtcNow + TimeSpan.FromSeconds(button is null ? 6 : 10));
+        if (seconds == 0) seconds = button is null ? 6 : 10;
+        _said = (text, button, run, DateTime.UtcNow + TimeSpan.FromSeconds(seconds));
         RefreshNews();
-        DispatcherTimer.RunOnce(RefreshNews, TimeSpan.FromSeconds(button is null ? 6.1 : 10.1));
+        DispatcherTimer.RunOnce(RefreshNews, TimeSpan.FromSeconds(seconds + 0.1));
     }
 
     void ClearSaid() { _said = null; RefreshNews(); }

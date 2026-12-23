@@ -152,8 +152,11 @@ public class StartSafelyTests
         var row = (HIB.ViewModels.SwitchRow)again.Main.Catalog.Rows(HIB.ViewModels.AreaId.General).SelectMany(g => g.Rows).First(r => r.Id == "flat");
         Assert.False(row.Get());
         Assert.StartsWith("It didn't start last time", row.Says!());
-        row.Set(true);
+        Assert.Equal(("3D didn't start last time, so the desk shows still pictures", "Try again"), (again.Main.News, again.Main.NewsButton));
+        again.Main.RunNewsCommand.Execute(null);
         again.Settle(4);
+        Assert.True(row.Get());
+        Assert.False(again.Main.HasNews);
         Assert.IsType<PaintedSurface>(again.Desk.Surface);
     }
 }

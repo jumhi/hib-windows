@@ -19,6 +19,8 @@ public interface IDeskSurface
     event Action<string>? Failed;
     /// <summary>Its first picture is there.</summary>
     event Action? Drew { add { } remove { } }
+    /// <summary>What was wrong when it <see cref="Failed"/>.</summary>
+    DeskTrouble Trouble => DeskTrouble.Broken;
 }
 
 public static class DeskSurfaces
@@ -27,20 +29,43 @@ public static class DeskSurfaces
     public static System.IO.Stream Open(string name) => AssetLoader.Open(new Uri(Bodies, name));
 
     /// <summary>
-    /// Why 3D can't be used until H.I.B starts again, or null. Kept here and not by the desk: it's made anew each time the window opens,
-    /// and would wait for 3D and fail every time.
+    /// Why 3D isn't used now, or null. Kept here and not by the desk: it's made anew each time the window opens, and would wait for 3D and
+    /// fail every time. After what may have been a false alarm 3D gets another chance (<see cref="SecondChances"/>), else it's until H.I.B starts again.
     /// </summary>
     public static string? Why { get; private set; }
+    public static DeskTrouble Trouble { get; private set; }
+    static readonly SecondChances Chances = new();
+    public static Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
     public static event Action? WhyChanged;
-    public static void GiveUp(string why) { Why = why; WhyChanged?.Invoke(); }
+    public static void GiveUp(string why, DeskTrouble trouble = DeskTrouble.Broken)
+    {
+        (Why, Trouble) = (why, trouble);
+        if (MayPass) Chances.Alarm(Clock());
+        WhyChanged?.Invoke();
+    }
     /// <summary>The user wants to try again.</summary>
-    public static void TryAgain() { Why = null; WhyChanged?.Invoke(); }
+    public static void TryAgain() { Why = null; Chances.Forget(); WhyChanged?.Invoke(); }
+    static bool MayPass => Trouble is DeskTrouble.Slow or DeskTrouble.Silent;
+    /// <summary>It's tried again by itself, the next time the window opens after a while.</summary>
+    public static bool TriesLater => Why is not null && MayPass && !Chances.Over;
+    /// <summary>What happened, in plain words; for the line on the desk and for Settings.</summary>
+    public static string Says => Trouble switch
+    {
+        DeskTrouble.Processor => "This PC has no graphics card that can draw 3D, so the desk shows still pictures",
+        DeskTrouble.Slow => "3D was too slow just now, so the desk shows still pictures",
+        DeskTrouble.Silent => "3D didn't start just now, so the desk shows still pictures",
+        _ => "3D stopped working, so the desk shows still pictures",
+    };
     /// <summary>For the log: which card draws, resets, how it went.</summary>
     public static Action<string> Log { get; set; } = line => HIB.Services.AppController.Current?.Core.AddLog("[desk] " + line);
 
     /// <summary>Tests draw off the screen and set this.</summary>
     public static Func<Control>? Override { get; set; }
-    public static Control Create(bool flat) => flat || Why is not null ? new StillDesk() : Override?.Invoke() ?? new GlDeskSurface();
+    public static Control Create(bool flat)
+    {
+        if (!flat && TriesLater && Chances.Now(Clock())) { Log("trying 3D again after: " + Why); Why = null; }
+        return flat || Why is not null ? new StillDesk() : Override?.Invoke() ?? new GlDeskSurface();
+    }
 }
 
 /// <summary>The desk in OpenGL ES 3. Gives everything back to the graphics chip when it leaves the window.</summary>
@@ -61,8 +86,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     /// <summary>The self-check looks at one small picture instead of the desk.</summary>
     public Action<byte[], int, int>? Probe { get; set; }
     bool _drew;
-    /// <summary>No graphics card draws here, but the processor: trying again won't change that.</summary>
-    public bool BySoftware { get; private set; }
+    public DeskTrouble Trouble { get; private set; }
 
     public void Show(DeskFrame frame)
     {
@@ -76,7 +100,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     {
         base.OnAttachedToVisualTree(e);
         // A computer that draws its windows without the graphics chip never calls back at all.
-        Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (!_began && TopLevel.GetTopLevel(this) is not null) Fail(new NotSupportedException("no OpenGL here")); }, TimeSpan.FromSeconds(2.5));
+        Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (!_began && TopLevel.GetTopLevel(this) is not null) Fail(new DeskDoubt(DeskTrouble.Silent, "no OpenGL here")); }, TimeSpan.FromSeconds(2.5));
     }
 
     protected override void OnOpenGlInit(GlInterface gl)
@@ -89,7 +113,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
             _renderer = new DeskRenderer(new Gl(gl.GetProcAddress), DeskSurfaces.Open, v.Type == GlProfileType.OpenGLES ? null : "#version 330 core");
             var card = _renderer.Card;
             if (_named != card) DeskSurfaces.Log($"drawn by {_named = card} (OpenGL{(v.Type == GlProfileType.OpenGLES ? " ES" : "")} {v.Major}.{v.Minor})");
-            if (BySoftware = DeskHealth.IsSoftware(card)) throw new NotSupportedException("no graphics card draws here, but " + DeskHealth.Card(card));
+            if (DeskHealth.IsSoftware(card)) throw new DeskDoubt(DeskTrouble.Processor, "no graphics card draws here, but " + DeskHealth.Card(card));
             _renderer.Start();
         }
         catch (Exception e) { Fail(e); }
@@ -118,7 +142,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
             var ms = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             if (asks) _sharp.Took(ms);
             if (frame.Last) _renderer.Rest();
-            if (_slow.Add(measure ? ms : null)) throw new NotSupportedException($"{SlowFrames.InARow} pictures in a row took over {SlowFrames.Limit} ms");
+            if (_slow.Add(measure ? ms : null)) throw new DeskDoubt(DeskTrouble.Slow, $"{SlowFrames.InARow} pictures in a row took over {SlowFrames.Limit} ms");
             if (!_drew) { _drew = true; Drew?.Invoke(); }
         }
         // Reset in the middle of a picture: Avalonia notices too, and says so (OnOpenGlLost).
@@ -153,6 +177,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
     {
         if (_failed) return;
         _failed = true;
+        if (e is DeskDoubt d) Trouble = d.Trouble;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => Failed?.Invoke(e.Message));
     }
 }

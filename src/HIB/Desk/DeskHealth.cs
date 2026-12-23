@@ -12,6 +12,32 @@ public sealed class DeskGlException(int code) : Exception($"OpenGL error 0x{code
     public bool Lost => code == 0x507;
 }
 
+/// <summary>
+/// What's wrong with 3D. Slow and Silent can be a false alarm (a busy PC, a driver just waking up), so it's tried again later. The others
+/// can't: the driver reported an error, or there is no graphics card.
+/// </summary>
+public enum DeskTrouble { Broken, Processor, Slow, Silent }
+
+/// <summary>3D looks like a bad idea right now, which may be a false alarm.</summary>
+public sealed class DeskDoubt(DeskTrouble trouble, string why) : Exception(why)
+{
+    public DeskTrouble Trouble => trouble;
+}
+
+/// <summary>When 3D gets another chance after an alarm that may have been false: ten minutes later, and not after the third.</summary>
+public sealed class SecondChances
+{
+    public static readonly TimeSpan After = TimeSpan.FromMinutes(10);
+    public const int Most = 3;
+    int _alarms;
+    DateTime _last;
+    public void Alarm(DateTime now) { _alarms++; _last = now; }
+    public bool Now(DateTime now) => _alarms < Most && now - _last >= After;
+    public bool Over => _alarms >= Most;
+    /// <summary>The user wants to try again: everything counts from the start.</summary>
+    public void Forget() => _alarms = 0;
+}
+
 public static class DeskHealth
 {
     static readonly string[] Software = ["swiftshader", "llvmpipe", "softpipe", "basic render", "warp", "software", "gdi generic", "swrast", "lavapipe"];
