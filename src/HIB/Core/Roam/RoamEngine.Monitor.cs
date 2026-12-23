@@ -54,6 +54,8 @@ public sealed partial class RoamEngine
     sealed class OwnMonitor
     {
         public int Learned;
+        /// <summary>What was learned before <see cref="Learned"/>; 0 = nothing else.</summary>
+        public int Before;
         public bool? Shown;
         /// <summary>The last switch set <see cref="Shown"/>; a failed read keeps it (only a good read replaces it).</summary>
         public bool ShownBySwitch;
@@ -255,6 +257,7 @@ public sealed partial class RoamEngine
         foreach (var (name, raw) in sets)
         {
             var key = raw[0].OwnKey;
+            Unlearn(key, raw);
             // This PC's input and shown; a computer that reports no input: the user's choice for it here fills in (§18.2).
             var set = raw.Select(c => c.IsSelf ? c with { Input = OwnInput(key), Shown = OwnShown(key) }
                 : c.Input == 0 && _store.MonitorInput(c.Computer, key) is var chosen and > 0 ? c with { Input = chosen } : c).ToList();
@@ -278,6 +281,20 @@ public sealed partial class RoamEngine
             WriteLog($"Roam: monitor {g.Name} is shared with {string.Join(", ", g.Others.Select(o => $"{o.Name} ({o.OwnKey})"))} — id {g.Key}");
             ScheduleRead(g.Key, TimeSpan.Zero); // §18.2: read at start
         }
+    }
+
+    /// <summary>
+    /// Two computers never use the same input of one monitor. One read here before the other computer said it is its own was taken for
+    /// this PC's: what was learned before it holds again, and the monitor showed the other computer.
+    /// </summary>
+    void Unlearn(string monitor, IEnumerable<SharedCopy> copies)
+    {
+        if (!_ownMon.TryGetValue(monitor, out var m) || m.Before == 0) return;
+        var others = copies.Where(c => !c.IsSelf && c.Input > 0).Select(c => MonitorInputs.Low(c.Input)).ToHashSet();
+        if (!others.Contains(m.Learned) || others.Contains(m.Before)) return;
+        (m.Learned, m.Before) = (m.Before, 0);
+        if (m.Shown == true && !m.ShownBySwitch) m.Shown = false;
+        WriteLog($"Roam: monitor {NameOf(monitor)} — that input is another computer's; this PC's is {MonitorInputs.Name(m.Learned)}");
     }
 
     /// <summary>§18.1: a linked computer's external screens and their keys, logged when they change (a mismatch shows in the log).</summary>
@@ -494,7 +511,7 @@ public sealed partial class RoamEngine
         {
             m.ReadOk = true;
             m.EverRead = true;
-            m.Learned = learned;
+            if (m.Learned != learned) (m.Before, m.Learned) = (m.Learned, learned);
             m.Shown = shown;
             m.ShownBySwitch = false;
         }

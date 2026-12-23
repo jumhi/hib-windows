@@ -531,6 +531,24 @@ public class MonitorTests
     }
 
     [Fact]
+    public async Task A_read_before_the_other_computer_said_its_input_doesn_t_take_that_input_for_this_pc_s()
+    {
+        await using var d = await SharedDeskAsync();
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Pc && Shared(d.Mac)?.Shows == Pc));
+        // The monitor is on the Mac's input already, and this PC reads it before the Mac has said which input it uses.
+        d.Wire.Input = MonitorInputs.Hdmi1;
+        d.Pc.Core.Roam.RefreshMonitors();
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.MonitorState(Key).Input == MonitorInputs.Hdmi1));
+        d.Mac.Core.Roam.SetMonitorInput(Key, Mac, MonitorInputs.Hdmi1);
+        Assert.True(await Eventually.TrueAsync(() => d.Pc.Core.Roam.MonitorState(Key).Input == MonitorInputs.Vga1));
+        // So it still finds its way back to this PC.
+        d.Mac.Core.Roam.SwitchMonitor(Key, Mac);
+        Assert.True(await Eventually.TrueAsync(() => Shared(d.Pc)?.Shows == Mac));
+        d.Pc.Core.Roam.SwitchMonitor(Key, Pc);
+        Assert.True(await Eventually.TrueAsync(() => d.Wire.Input == MonitorInputs.Vga1));
+    }
+
+    [Fact]
     public async Task The_pc_s_mouse_and_keyboard_go_where_the_monitor_shows_and_a_jump_home_switches_it_back()
     {
         await using var d = await SharedDeskAsync();
