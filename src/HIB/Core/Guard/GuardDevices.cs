@@ -69,7 +69,7 @@ public sealed class GuardDevices : IDisposable
     readonly Func<string> _own;
     readonly Func<string, string?> _address;
     readonly ConcurrentDictionary<string, Asked> _asked = new();
-    readonly ConcurrentDictionary<string, (string State, bool Mine, int Port)> _states = new();
+    readonly ConcurrentDictionary<string, (string State, bool Mine, int Port, bool Shut)> _states = new();
     readonly ConcurrentDictionary<string, Line> _lines = new();
 
     /// <param name="address">Where a linked computer is now.</param>
@@ -90,7 +90,7 @@ public sealed class GuardDevices : IDisposable
     public bool IsAllowedAt(string pc) => _states.TryGetValue(pc, out var s) && s.Mine && _vault.Read(pc) is not null;
 
     /// <summary>For tests: a guard that is ready, without its app beside it.</summary>
-    internal void Known(string pc, int port) => _states[pc] = ("ready", true, port);
+    internal void Known(string pc, int port, bool shut = false) => _states[pc] = ("ready", true, port, shut);
 
     void OnLinked(string id, bool on) { if (!on) { _states.TryRemove(id, out _); Close(id); Changed?.Invoke(); } }
 
@@ -100,7 +100,7 @@ public sealed class GuardDevices : IDisposable
         switch (type)
         {
             case "guardState":
-                _states[from] = (d.Str("state") ?? "off", d.Bool("device") ?? false, d.Int("port") is { } p and > 0 and < 65536 ? p : GuardServerOptions.DefaultPort);
+                _states[from] = (d.Str("state") ?? "off", d.Bool("device") ?? false, d.Int("port") is { } p and > 0 and < 65536 ? p : GuardServerOptions.DefaultPort, d.Str("desk") is GuardState.AtLock or GuardState.AtSignIn or GuardState.AtUac);
                 Changed?.Invoke();
                 break;
             case "guardOffer":
@@ -212,6 +212,8 @@ public sealed class GuardDevices : IDisposable
 
     static bool Guarded(Line line) => line.State.Desk != GuardState.AtUser || line.State.Admin;
 
+    bool IsShut(string pc) => _states.TryGetValue(pc, out var s) && s.Shut;
+
     static readonly Dictionary<string, string> Orders = new() { ["ctlMove"] = "move", ["ctlRel"] = "rel", ["ctlButton"] = "button", ["ctlWheel"] = "wheel", ["ctlKey"] = "key" };
 
     /// <summary>
@@ -220,7 +222,15 @@ public sealed class GuardDevices : IDisposable
     /// </summary>
     public async Task<bool> SendAsync(string pc, string ctl, JsonObject data)
     {
-        if (!Orders.TryGetValue(ctl, out var t) || !_lines.TryGetValue(pc, out var line) || line.Sealed is not { } to || !Guarded(line) || line.Drive == "stopped") return false;
+        if (!Orders.TryGetValue(ctl, out var t) || !_lines.TryGetValue(pc, out var line)) return false;
+        if (line.Sealed is not { } to)
+        {
+            if (!IsShut(pc)) return false;
+            // The PC is locked and the line is still opening: what is typed at once waits for it. It never goes another way.
+            for (var i = 0; i < 100 && line.Sealed is null && IsShut(pc) && !line.Over.IsCancellationRequested; i++) await Task.Delay(30).ConfigureAwait(false);
+            if ((to = line.Sealed!) is null) return IsShut(pc) && t is "key" or "button";
+        }
+        if (!Guarded(line) || line.Drive == "stopped") return false;
         try
         {
             // Another device took over, or Stop is over: asked again by a press, or by a hand that rested, not by each step of the mouse.

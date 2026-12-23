@@ -100,6 +100,25 @@ public sealed class GuardHost : IDisposable
         }
     }
 
+    /// <summary>What is in front here: the guard's word, or what H.I.B itself noticed when that is newer or there is no guard.</summary>
+    public string Desk => Status is { Desk: not GuardState.AtUser and var front } ? front : _locked ? GuardState.AtLock : GuardState.AtUser;
+    volatile bool _locked;
+
+    /// <summary>Windows told H.I.B that this PC was locked or opened.</summary>
+    public void ReportLock(bool locked)
+    {
+        if (_locked == locked) return;
+        _locked = locked;
+        TellDesk();
+    }
+
+    void TellDesk()
+    {
+        var now = Desk;
+        if (Interlocked.Exchange(ref _toldDesk, now) != now) _bus.SendAll("guardState", StateFor);
+    }
+    string _toldDesk = GuardState.AtUser;
+
     void Set(GuardStatus? now)
     {
         var (before, was) = (Status, _lastStands);
@@ -107,6 +126,7 @@ public sealed class GuardHost : IDisposable
         _lastStands = Stands;
         if (before is null && now is null && was == _lastStands) return;
         Changed?.Invoke();
+        TellDesk();
         // Devices hear about it when it changes for them, not each time somebody takes the mouse.
         _bus.SendAll("guardState", id => was != _lastStands || before?.Devices.Any(d => d.Link == id) != now?.Devices.Any(d => d.Link == id) ? StateFor(id) : null);
     }
@@ -115,7 +135,7 @@ public sealed class GuardHost : IDisposable
     /// <summary>§23.3 guardState for one device.</summary>
     public object? StateFor(string link) => Stands == GuardStands.NotHere ? null : new Dictionary<string, object?>
     {
-        ["state"] = Stands switch { GuardStands.Managed => "managed", GuardStands.Ready => "ready", _ => "off" }, ["device"] = Allows(link), ["port"] = GuardServerOptions.DefaultPort,
+        ["state"] = Stands switch { GuardStands.Managed => "managed", GuardStands.Ready => "ready", _ => "off" }, ["device"] = Allows(link), ["desk"] = Desk, ["port"] = GuardServerOptions.DefaultPort,
     };
 
     void OnLinked(string id, bool on)

@@ -355,7 +355,7 @@ public sealed class GuardServer : IDisposable
         lock (_gate)
         {
             var now = _desk.State;
-            other = now.OnlyGuard != _was.OnlyGuard;
+            other = now.Front != _was.Front;
             if (now.Desk != _was.Desk && _driver is not null) _desk.Do(new() { Kind = GuardOrderKind.LetGo });
             _was = now;
         }

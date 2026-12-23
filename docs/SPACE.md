@@ -1584,7 +1584,10 @@ DPAPI under the system's own account; machine scope would let any user open a co
    device checks the commit, else stops.
 4. Both show the same six digits: first 8 bytes of `SHA256("hib-guard-pair" ‖ G ‖ D ‖ r)` as a big-endian number mod 1 000 000. The person compares and presses **Allow** in the
    elevated window on the PC and "They match" on the device. Only then either side keeps the key. (H.I.B's normal window only carries these messages; the elevated window decides.)
-- `{"type":"guardState","data":{"state":"off|ready|managed","device":true,"port":6997}}` PC → each linked device at link-up and on change; `device` = this device is allowed.
+- `{"type":"guardState","data":{"state":"off|ready|managed","device":true,"desk":"user|lock|signin|uac","port":6997}}` PC → each linked device at link-up and on change; `device` = this device is allowed.
+  `desk` is what is in front now, as in §23.4, only that `uac` here also means an administrator's window. H.I.B sends it from what it notices itself (Windows' lock events) and from its guard, also while no
+  line is open and when there is no guard. While `desk` isn't `user`, an allowed device holds what is typed until its line is open and never sends it another way; at `user` nobody waits. A PC that doesn't
+  send `desk` is taken for `user`.
 
 ### 23.4 What goes over it (JSON inside the sealed frames; a picture frame begins with byte 0x01 instead of `{`)
 ```json

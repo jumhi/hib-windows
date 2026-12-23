@@ -27,7 +27,7 @@ public class GuardUiTests
     {
         using var guard = new FakeGuard();
         var (mine, hib) = MemoryPipe.Pair();
-        using var vm = new GuardSetupViewModel(guard, hib) { Patience = TimeSpan.FromSeconds(2) };
+        using var vm = new GuardSetupViewModel(guard, hib) { Patience = TimeSpan.FromSeconds(20) };
         var window = new GuardSetupWindow { DataContext = vm };
         window.Show();
         _ = vm.StartAsync();

@@ -17,8 +17,8 @@ namespace HIB.Core.Guard;
 public sealed class GuardLocal(GuardBook book, GuardPairing pairing, string version)
 {
     public Func<string?> Driver { get; set; } = () => null;
-    /// <summary>Only the guard reaches what's in front.</summary>
-    public Func<bool> OnlyGuard { get; init; } = () => false;
+    /// <summary>What is in front: <see cref="GuardState.Front"/>.</summary>
+    public Func<string> Front { get; init; } = () => GuardState.AtUser;
     public GuardUnlock? Unlock { get; init; }
     /// <summary>Is this the password of the person at the monitor? Their name, or null.</summary>
     public Func<char[], string?> RightPassword { get; init; } = _ => null;
@@ -32,7 +32,7 @@ public sealed class GuardLocal(GuardBook book, GuardPairing pairing, string vers
     {
         var devices = new JsonArray();
         foreach (var d in book.Devices) devices.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["link"] = d.Link });
-        return new() { ["t"] = "status", ["v"] = version, ["devices"] = devices, ["driver"] = Driver(), ["onlyGuard"] = OnlyGuard(), ["unlock"] = Unlock?.Device };
+        return new() { ["t"] = "status", ["v"] = version, ["devices"] = devices, ["driver"] = Driver(), ["desk"] = Front(), ["unlock"] = Unlock?.Device };
     }
 
     /// <summary>A message on the open pipe; the answer, or null.</summary>
@@ -102,8 +102,8 @@ public sealed class GuardLocal(GuardBook book, GuardPairing pairing, string vers
 /// <summary>What the open pipe said, for H.I.B.</summary>
 public sealed record GuardStatus(string Version, IReadOnlyList<GuardStatus.Allowed> Devices, string? Driver, string? Unlock)
 {
-    /// <summary>The lock screen, sign-in, "allow this app?" or an administrator's window is in front.</summary>
-    public bool OnlyGuard { get; init; }
+    /// <summary>user, lock, signin or uac.</summary>
+    public string Desk { get; init; } = GuardState.AtUser;
     public sealed record Allowed(string Id, string Name, string Link);
 
     public static GuardStatus? Read(JsonObject o)
@@ -112,7 +112,7 @@ public sealed record GuardStatus(string Version, IReadOnlyList<GuardStatus.Allow
         try
         {
             var devices = (o["devices"] as JsonArray ?? []).OfType<JsonObject>().Select(d => new Allowed(GuardLocal.Str(d, "id") ?? "", GuardLocal.Str(d, "name") ?? "", GuardLocal.Str(d, "link") ?? "")).Where(d => d.Id.Length > 0).ToList();
-            return new(GuardLocal.Str(o, "v") ?? "", devices, GuardLocal.Str(o, "driver"), GuardLocal.Str(o, "unlock")) { OnlyGuard = o["onlyGuard"] is JsonValue v && v.TryGetValue<bool>(out var only) && only };
+            return new(GuardLocal.Str(o, "v") ?? "", devices, GuardLocal.Str(o, "driver"), GuardLocal.Str(o, "unlock")) { Desk = GuardLocal.Str(o, "desk") is GuardState.AtLock or GuardState.AtSignIn or GuardState.AtUac ? GuardLocal.Str(o, "desk")! : GuardState.AtUser };
         }
         catch (InvalidOperationException) { return null; }
     }

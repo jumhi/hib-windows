@@ -140,7 +140,9 @@ public sealed class HibCore : IDisposable
         Remote.InputFromComputer += Deck.RemoteInput;
         Roam.GuardDrives = space.GuardDrives = () => Guard.Drives;
         Guard.Changed += Remote.GuardChanged;
-        Guard.Changed += () => Roam.OnlyGuard(Guard.Status?.OnlyGuard ?? false);
+        Guard.Changed += () => Roam.OnlyGuard(Guard.Status is { Desk: not HIB.Core.Guard.GuardState.AtUser });
+        Roam.System.SessionLockChanged += Guard.ReportLock;
+        Guard.ReportLock(Remote.IsLocked);
         GuardsElsewhere = new HIB.Core.Guard.GuardDevices(Bus, new HIB.Core.Guard.UserVault(Options.DataDir), () => space.ThisDeviceName, id => space.Network.Get(id)?.RemoteIp);
         GuardsElsewhere.Log += AddLog;
         Roam.GuardLines = GuardsElsewhere;

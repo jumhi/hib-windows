@@ -153,6 +153,8 @@ public sealed record GuardState(string Desk, bool Admin, string User, IReadOnlyL
 
     /// <summary>Where only the guard's hand reaches.</summary>
     public bool OnlyGuard => Desk != AtUser || Admin;
+    /// <summary>The same in one word, for whoever is linked: an administrator's window counts as <c>uac</c>.</summary>
+    public string Front => Desk == AtUser && Admin ? AtUac : Desk;
 
     public const string AtUser = "user", AtLock = "lock", AtSignIn = "signin", AtUac = "uac";
 

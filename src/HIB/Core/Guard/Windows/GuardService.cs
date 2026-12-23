@@ -133,7 +133,7 @@ sealed class LocalEnds : IDisposable
         (_book, _server, _log) = (book, server, log);
         _local = new(book, new(book), Install.InstallLayout.AppVersion) 
         {
-            Driver = () => server.Driver, OnlyGuard = () => desk.State.OnlyGuard, Unlock = unlock, User = () => desk.State.User, RightPassword = p => SignedIn.Check(p, desk.State.User), Stop = server.Stop, Log = log,
+            Driver = () => server.Driver, Front = () => desk.State.Front, Unlock = unlock, User = () => desk.State.User, RightPassword = p => SignedIn.Check(p, desk.State.User), Stop = server.Stop, Log = log,
         };
         unlock.Changed += Tell;
         server.DriverChanged += Tell;

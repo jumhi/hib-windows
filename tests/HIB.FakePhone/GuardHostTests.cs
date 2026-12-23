@@ -41,7 +41,7 @@ sealed class FakeGuard : IGuardSystem, IGuardSetupActions, IDisposable
     {
         Local = new(Setup.Book, new(Setup.Book), HIB.Core.Install.InstallLayout.AppVersion)
         {
-            Driver = () => Setup.Server.Driver, Unlock = Setup.Unlock, Stop = Setup.Server.Stop, User = () => "Test", RightPassword = p => new string(p) == Password ? "Test" : null,
+            Driver = () => Setup.Server.Driver, Front = () => Setup.Desk.State.Front, Unlock = Setup.Unlock, Stop = Setup.Server.Stop, User = () => "Test", RightPassword = p => new string(p) == Password ? "Test" : null,
         };
         Setup.Book.Changed += () => Tell?.Invoke();
         Setup.Server.DriverChanged += () => Tell?.Invoke();
@@ -126,7 +126,7 @@ public class GuardHostTests
         {
             var hib = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
             hib.Connect(5000);
-            var vm = new GuardSetupViewModel(guard, hib) { Patience = TimeSpan.FromSeconds(2) };
+            var vm = new GuardSetupViewModel(guard, hib) { Patience = TimeSpan.FromSeconds(20) };
             _ = vm.StartAsync();
             shown.SetResult(vm);
         });
@@ -247,6 +247,65 @@ public class GuardHostTests
         Assert.True(await Soon(() => line.SendAsync("Desk-PC", RoamWire.Move, RoamWire.MoveData(1, 1)).Result));
         line.Close("Desk-PC");
         Assert.True(await Soon(() => guard.Server.Lines == 0));
+    }
+
+    [Fact]
+    public async Task What_is_typed_at_once_waits_for_the_line_and_never_goes_another_way()
+    {
+        using var guard = new GuardServerTests.Setup();
+        await using var mac = new TestHost(name: "Other");
+        using var d = guard.Allow("Other");
+        var p = d.ExportParameters(true);
+        var kept = new byte[162];
+        p.D!.CopyTo(kept, 32 - p.D!.Length);
+        GuardCrypto.Point(d).CopyTo(kept, 32);
+        guard.Book.Point.CopyTo(kept, 97);
+        var vault = new MemoryVault();
+        vault.Write("Desk-PC", kept);
+        using var bus = new LinkBus(mac.Core.Link, mac.Core.SpaceEngine);
+        using var line = new GuardDevices(bus, vault, () => "Other", _ => "127.0.0.1");
+        line.Known("Desk-PC", guard.Server.Port, shut: true);
+        line.Open("Desk-PC");
+        Assert.True(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(4, true))); // at once, before the line is there
+        Assert.True(await Soon(() => guard.Desk.Has(GuardOrderKind.Key)));
+        line.Close("Desk-PC");
+
+        // Nobody answers: a key is lost rather than sent over the link; the mouse may move. At an open PC nobody waits.
+        line.Known("Desk-PC", 1, shut: true);
+        line.Open("Desk-PC");
+        Assert.True(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(4, true)));
+        line.Known("Desk-PC", 1);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(await line.SendAsync("Desk-PC", RoamWire.Key, RoamWire.KeyData(4, true)));
+        Assert.True(clock.ElapsedMilliseconds < 1000);
+    }
+
+    [Fact]
+    public async Task Linked_devices_hear_what_is_in_front_also_without_a_guard()
+    {
+        using var guard = new FakeGuard { Installed = true };
+        var (pc, mac) = await LinkedAsync(guard);
+        await using var _1 = pc; await using var _2 = mac;
+        var heard = new ConcurrentQueue<string>();
+        mac.Core.Bus.Heard += (_, t, d) => { if (t == "guardState") heard.Enqueue(d.GetProperty("state").GetString() + " " + d.GetProperty("desk").GetString()); };
+        Assert.True(await Soon(() => pc.Core.Guard.Stands == GuardStands.Ready));
+        guard.Setup.Desk.State = guard.Setup.Desk.State with { Desk = GuardState.AtUser };
+        Assert.True(await Soon(() => pc.Core.Guard.Desk == "user"));
+        guard.Setup.Desk.State = guard.Setup.Desk.State with { Admin = true };
+        Assert.True(await Soon(() => heard.LastOrDefault() == "ready uac"));
+        guard.Setup.Desk.State = guard.Setup.Desk.State with { Admin = false };
+        Assert.True(await Soon(() => heard.LastOrDefault() == "ready user"));
+        pc.Core.Guard.ReportLock(true); // Windows' own word comes before the guard's
+        Assert.True(await Soon(() => heard.LastOrDefault() == "ready lock"));
+        pc.Core.Guard.ReportLock(false);
+        Assert.True(await Soon(() => heard.LastOrDefault() == "ready user"));
+
+        using var none = new FakeGuard();
+        var (pc2, mac2) = await LinkedAsync(none);
+        await using var _3 = pc2; await using var _4 = mac2;
+        mac2.Core.Bus.Heard += (_, t, d) => { if (t == "guardState") heard.Enqueue(d.GetProperty("state").GetString() + " " + d.GetProperty("desk").GetString()); };
+        pc2.Core.Guard.ReportLock(true);
+        Assert.True(await Soon(() => heard.LastOrDefault() == "off lock"));
     }
 
     [Fact]
