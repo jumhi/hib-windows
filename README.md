@@ -90,7 +90,7 @@ tools/publish-release.sh          # add --test to run the tests first
 ## Install / uninstall (per user, no admin)
 
 `H.I.B-Setup.exe` (any exe name containing "setup", or `HIB.exe --install`) opens a small Setup window instead of the app:
-it runs the new file with `--check` first and stops there if it can't run on this PC. Then it closes a running H.I.B (a `{"quit":true}` on the `--send-to` pipe, then ends older copies), keeps the old exe in `before\` (with a Start menu entry that puts it back), copies `HIB.exe` and the
+it runs the new file with `--check` first and stops there if it can't run on this PC. Then it closes a running H.I.B (a `{"quit":true}` on the `--send-to` pipe, then ends older copies), keeps the old exe in `before\` (with a copy of the settings and a Start menu entry that puts it back), copies `HIB.exe` and the
 tools to `%LOCALAPPDATA%\Programs\H.I.B\`, adds `H.I.B.lnk` to the Start menu (and optionally the desktop), re-points
 Start with Windows and the Explorer "Send to" shortcuts at the installed exe and registers
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\H.I.B` so it shows in Settings › Apps. A newer Setup updates in
@@ -110,7 +110,7 @@ The app also runs on macOS/Linux for development. Windows-only bits (Start with 
 | `HIB_PORT` | WebSocket port (default 6996). Setting it also turns discovery off and skips the single-instance lock. |
 | `HIB_NO_DISCOVERY=1` / `HIB_TEST=1` | No mDNS / UDP presence. |
 | `HIB_DISCOVERY=1` | Force discovery on (even with `HIB_PORT`). |
-| `HIB_DATA_DIR` | Data folder (default `%APPDATA%\HIB`: `hib-desktop.json` with key/name/id and settings, `AppIcons\`, `incoming\`, `flick-screens.json`). |
+| `HIB_DATA_DIR` | Data folder (default `%APPDATA%\HIB`: `hib-desktop.json` with key/name/id and settings, `hib-desktop.last.json` its last good copy, `AppIcons\`, `incoming\`, `flick-screens.json`). |
 | `HIB_DOWNLOADS_DIR` | Where received files go (default `%USERPROFILE%\Downloads`). |
 
 Driving a running app with the fake phone:

@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HIB.Core.Link;
+using HIB.Features;
 
 namespace HIB.Core.Pairing;
 
@@ -79,30 +80,44 @@ public sealed class AppSettings
     public List<string> SavedAppPackages { get; set; } = new();
 
     [JsonIgnore] public string FilePath { get; private set; } = "";
+    /// <summary>
+    /// There are settings here, but they can't be read, and there's no copy. This key is only made up: nothing is saved and nobody is told
+    /// about it until the user decides (<see cref="ResetKey"/> starts over, a new start tries to read them again).
+    /// </summary>
+    [JsonIgnore] public bool Lost { get; private set; }
+    /// <summary>They came from the last good copy; for the log.</summary>
+    [JsonIgnore] public bool FromCopy { get; private set; }
 
     static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
     readonly object _gate = new();
 
-    public static AppSettings Load(string? dataDir = null)
+    /// <param name="before">The settings Setup kept before the last update, if there are any.</param>
+    public static AppSettings Load(string? dataDir = null, string? before = null)
     {
         var dir = dataDir ?? AppPaths.Ensure();
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "hib-desktop.json");
-        AppSettings s;
-        try
+        AppSettings? unnamed = null;
+        // A new key means adding the phone again, so it's never made because of a file that only can't be read.
+        var (state, s) = SafeFile.Read(path, text =>
         {
-            s = File.Exists(path)
-                ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new AppSettings()
-                : new AppSettings();
-        }
-        catch
+            var r = JsonSerializer.Deserialize<AppSettings>(text);
+            if (r is not null && string.IsNullOrWhiteSpace(r.EncryptionKey)) unnamed = r; // readable, only without a key so far
+            return r?.LinkKeyBytes() is null ? null : r;
+        }, before);
+        if (s is not null)
         {
-            // Corrupt file: keep a backup and start fresh (a new key means re-pairing).
-            try { File.Copy(path, path + ".bak", true); } catch { }
-            s = new AppSettings();
+            s.FilePath = path;
+            s.FromCopy = state != SafeFile.State.Good;
+            if (s.EnsureIdentity() | (s.FromCopy && state != SafeFile.State.Locked)) s.Save();
+            return s;
         }
+        var fresh = state == SafeFile.State.Missing || unnamed is not null;
+        s = unnamed ?? new AppSettings();
         s.FilePath = path;
-        if (s.EnsureIdentity()) s.Save();
+        s.Lost = !fresh;
+        s.EnsureIdentity();
+        s.Save();
         return s;
     }
 
@@ -151,6 +166,7 @@ public sealed class AppSettings
     /// <summary>Generates a new key. The phone must re-scan the QR afterwards.</summary>
     public void ResetKey()
     {
+        Lost = false;
         EncryptionKey = Convert.ToBase64String(LinkCrypto.GenerateKey());
         Save();
     }
@@ -159,11 +175,12 @@ public sealed class AppSettings
     {
         lock (_gate)
         {
+            if (Lost) return;
             try
             {
-                var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOpts));
-                File.Move(tmp, FilePath, true);
+                var text = JsonSerializer.Serialize(this, JsonOpts);
+                SafeFile.Write(FilePath, text);
+                SafeFile.Keep(FilePath, text);
             }
             catch { /* best effort */ }
         }

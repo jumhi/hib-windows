@@ -67,7 +67,9 @@ page, of the window or that end the app count, not a task in the background; slo
 **Setup** runs the new file's `--check` before it closes or replaces anything: 1 changes nothing and says why, 2 installs it with the still desk, 3 lets the real
 window try (`desk-start.txt` protects that); its last page says so. After 1 there is "Install anyway", as long as the old one can be kept;
 if there was no room for that after another answer, the last page says there is no way back. A quiet install never insists. The old `HIB.exe` stays in
-`before\`, and Start › "Go back to the H.I.B from before" runs its own `--install`. If copying stops halfway the old one goes back. A quiet install leaves the desktop shortcut as
+`before\`, and Start › "Go back to the H.I.B from before" runs its own `--install` through
+`before\go-back.cmd`, which takes that entry away once the old one is back (1.13.0's uninstaller doesn't know it, and it would lead nowhere). What `%APPDATA%\HIB` held is
+copied to `before\data`, without received files and icons. If copying stops halfway the old one goes back. A quiet install leaves the desktop shortcut as
 it is. `publish-release.sh` moves the last release to `dist/older/<version>`.
 
 ## Steps
@@ -89,6 +91,7 @@ Each step leaves an app that works, committed locally. Nothing is pushed or rele
 | Something gets lost in the move | Every numbered row has a test that finds it by its words and presses it |
 | A game or full-screen app suffers | Nothing is drawn while one is in front, on whichever monitor |
 | Settings and pairings | The files don't change: `hib-desktop.json`, `roam.json`, `settings.json`. New choices get their own file, so going back to 1.13.0 works |
+| `hib-desktop.json` can't be read (open elsewhere, a power cut) | Waited for (2 s), then `hib-desktop.last.json`, then, if the file is broken or gone, the one in `before\data` (`SafeFile.cs`). With none of them H.I.B asks: until then nothing is saved and nothing connects, and no new key is made. `features.json` is kept the same way |
 | An adb server somebody else started asks a wireless phone for a sign of life every second (SPACE.md §17) | Once per run, before the first wireless connect, H.I.B reads whether it has `ADB_TCP_KEEPALIVE_INTERVAL` (`AdbServer.cs`, from its environment). Without it, or if that can't be known, it's started anew, but only when nobody is connected to it or works through it; else it stays and the log says so. The same look guards every other `kill-server` |
 | `look` missing (older H.I.B on the other side) | A plain laptop or monitor in the right proportions from its screens |
 

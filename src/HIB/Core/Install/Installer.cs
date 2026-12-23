@@ -22,7 +22,9 @@ public interface IInstallShell
     void WriteRunEntry(string command);
     void DeleteRunEntry();
 
-    void CreateShortcut(string path, string target, string arguments, string description);
+    /// <param name="icon">Whose icon it shows, when it's not the target's.</param>
+    /// <param name="minimized">Its window starts minimised.</param>
+    void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false);
     /// <summary>Points the Explorer "Send to" shortcuts H.I.B made at <paramref name="exePath"/>.</summary>
     void RetargetSendToShortcuts(string exePath);
     void RemoveSendToShortcuts();
@@ -191,6 +193,7 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
         Directory.CreateDirectory(dir);
         var keep = fresh ? KeepBefore(source.ExePath, exe, InstallLayout.BeforeExe(dir)) : Keep.Nothing;
         var kept = keep == Keep.Kept;
+        if (kept) KeepData(InstallLayout.BeforeDataDir(dir));
         NoWayBack = keep == Keep.Failed;
         if (NoWayBack && anyway) throw new InstallException("There's no room to keep the H.I.B you have, so nothing was changed: without it there would be no way back. Make some room on this disk and try again.") { CanInsist = true };
         try
@@ -215,7 +218,15 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
             Shell.CreateShortcut(Paths.StartMenuShortcut, exe, "", "Your phone and your computers, together.");
             if (desktopShortcut == true) Shell.CreateShortcut(Paths.DesktopShortcut, exe, "", "Your phone and your computers, together.");
             else if (desktopShortcut == false) TryDelete(Paths.DesktopShortcut);
-            if (File.Exists(InstallLayout.BeforeExe(dir))) Shell.CreateShortcut(Paths.GoBackShortcut, InstallLayout.BeforeExe(dir), "--install", "Puts the H.I.B from before the last update back. Your settings and phones stay.");
+            var before = InstallLayout.BeforeExe(dir);
+            if (InstallLayout.SamePath(source.ExePath, before)) TryDelete(Paths.GoBackShortcut); // gone back: there's nothing before this one
+            else if (File.Exists(before))
+            {
+                var script = Path.Combine(Path.GetDirectoryName(before)!, InstallLayout.GoBackScript);
+                File.WriteAllText(script, GoBack.Script);
+                Shell.CreateShortcut(Paths.GoBackShortcut, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"), GoBack.Arguments(script, Paths.GoBackShortcut),
+                    "Puts the H.I.B from before the last update back. Your settings and phones stay.", icon: before, minimized: true);
+            }
         }
         catch (Exception ex) { throw new InstallException("Couldn't add the Start menu shortcut: " + ex.Message, ex); }
 
@@ -246,7 +257,7 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
         Shell.DeleteUninstallEntry();
 
         if (deleteData)
-            foreach (var data in Paths.DataDirs)
+            foreach (var data in Paths.DataDirs.Append(InstallLayout.BeforeDataDir(dir)))
                 TryDeleteDir(data);
 
         if (!InstallLayout.IsSafeToRemove(dir, Paths.DefaultInstallDir, File.Exists)) return null;
@@ -280,6 +291,33 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
         catch { TryDelete(before + ".new"); return Keep.Failed; }
     }
     enum Keep { Nothing, Kept, Failed }
+
+    /// <summary>
+    /// The settings and keys as they are now, next to the H.I.B that made them (the keys stay locked to this user). Not what was received or
+    /// is on its way, nor the phone's icons, which it sends again. Without room for it the update goes on: it doesn't change the real ones.
+    /// </summary>
+    void KeepData(string to)
+    {
+        if (Paths.DataDirs.FirstOrDefault(Directory.Exists) is not { } from) return;
+        var fresh = to + ".new";
+        TryDeleteDir(fresh);
+        try
+        {
+            foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var name = Path.GetRelativePath(from, file);
+                if (name.Split('/', '\\') is [var folder, _, ..] && NotKept.Contains(folder, StringComparer.OrdinalIgnoreCase)) continue;
+                var target = Path.Combine(fresh, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, true);
+            }
+            if (!TryDeleteDir(to) || !Directory.Exists(fresh)) return;
+            Directory.Move(fresh, to);
+        }
+        catch (Exception e) { HIB.Services.Crash.Write("setup: the settings weren't copied: " + e.Message); }
+        finally { TryDeleteDir(fresh); }
+    }
+    static readonly string[] NotKept = ["incoming", "outgoing", "AppIcons"];
 
     static bool SameFile(string a, string b)
     {
@@ -430,7 +468,7 @@ public sealed class NullInstallShell : IInstallShell
     public string? ReadRunEntry() => null;
     public void WriteRunEntry(string command) { }
     public void DeleteRunEntry() { }
-    public void CreateShortcut(string path, string target, string arguments, string description) { }
+    public void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false) { }
     public void RetargetSendToShortcuts(string exePath) { }
     public void RemoveSendToShortcuts() { }
     public void CloseRunningCopies(string installDir, int selfPid) { }

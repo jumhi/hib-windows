@@ -138,39 +138,56 @@ public static class Crash
     }
 }
 
-/// <summary>Small and plain, made without any of the app's own pages: something went wrong, and the app goes on.</summary>
-public sealed class ProblemWindow : Window
+/// <summary>Something went wrong, and the app goes on.</summary>
+public sealed class ProblemWindow() : PlainWindow("Something went wrong", "H.I.B goes on, and wrote down what happened. If something doesn't work now, start it again.",
+    ("Go on", null),
+    ("Start again", Restart),
+    ("Show the log", () => PlatformShell.RevealInFolder(HibLog.DefaultPath())));
+
+/// <summary>
+/// The settings are there but can't be read, and there's no copy. Starting over means adding the phone again, so H.I.B doesn't do that by
+/// itself: until the user decides, nothing is saved and nothing connects. Closing it decides nothing.
+/// </summary>
+public sealed class LostSettingsWindow(HIB.Core.HibCore core) : PlainWindow("Your settings can't be read",
+    "They're still on this PC, and H.I.B hasn't changed them. Another program may have them open, so try again first, or restart this PC.\n\n"
+    + "If that doesn't help, start over: H.I.B then makes new settings, and you add your phone once more.",
+    ("Try again", Restart),
+    ("Start over", () => { core.Settings.ResetKey(); Restart(); }),
+    ("Later", null));
+
+/// <summary>Small and plain, made without any of the app's own pages.</summary>
+public abstract class PlainWindow : Window
 {
-    public ProblemWindow()
+    protected static void Restart()
+    {
+        Crash.StartAgain();
+        if (AppController.Current is { } app) app.Quit(); else Environment.Exit(0);
+    }
+
+    /// <param name="buttons">What each does; null only closes the window. The first is the one Enter presses.</param>
+    protected PlainWindow(string title, string text, params (string Text, Action? Press)[] buttons)
     {
         Title = "H.I.B";
         (Width, SizeToContent, CanResize, Topmost) = (430, SizeToContent.Height, false, true);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush.Parse("#0F1536");
         try { Icon = ImageUtil.WindowIcon(); } catch { }
-        Button B(string text, Action press, bool main = false)
+        Button B(string label, Action? press, bool main)
         {
-            var b = new Button { Content = text, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(10), IsDefault = main, Foreground = Brushes.White, Background = Brush.Parse(main ? "#2F6BE6" : "#232B57") };
-            b.Click += (_, _) => press();
+            var b = new Button { Content = label, Padding = new Thickness(16, 9), CornerRadius = new CornerRadius(10), IsDefault = main, Foreground = Brushes.White, Background = Brush.Parse(main ? "#2F6BE6" : "#232B57") };
+            b.Click += (_, _) => { if (press is null) Close(); else press(); };
             return b;
         }
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        for (var i = 0; i < buttons.Length; i++) row.Children.Add(B(buttons[i].Text, buttons[i].Press, i == 0));
         Content = new StackPanel
         {
             Margin = new Thickness(24), Spacing = 12,
             Children =
             {
-                new TextBlock { Text = "Something went wrong", FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White },
-                new TextBlock { Text = "H.I.B goes on, and wrote down what happened. If something doesn't work now, start it again.", FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#C9D0EE") },
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0),
-                    Children =
-                    {
-                        B("Go on", Close, true),
-                        B("Start again", () => { Crash.StartAgain(); if (AppController.Current is { } app) app.Quit(); else Environment.Exit(0); }),
-                        B("Show the log", () => PlatformShell.RevealInFolder(HibLog.DefaultPath())),
-                    },
-                },
+                new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White },
+                new TextBlock { Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#C9D0EE") },
+                row,
             },
         };
     }

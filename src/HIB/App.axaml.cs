@@ -62,7 +62,11 @@ public partial class App : Application
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             StartLogFile();
-            var core = new HibCore();
+            var core = new HibCore(new HibCoreOptions
+            {
+                SettingsBefore = OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("HIB_DATA_DIR") is null
+                    ? System.IO.Path.Combine(HIB.Core.Install.InstallLayout.BeforeDataDir(HIB.Core.Install.InstallPaths.ForThisUser().InstallDir), "hib-desktop.json") : null,
+            });
             // Never let the pairing key reach hib.log (the scrubber also blanks anything key-shaped).
             HIB.Features.LogScrubber.AddSecret(core.Settings.EncryptionKey);
             var controller = new AppController(core, desktop);
@@ -104,6 +108,7 @@ public partial class App : Application
             var args = desktop.Args ?? Array.Empty<string>();
             var minimized = args.Contains("--minimized") || core.Settings.StartMinimized;
             if (!minimized) window.Show();
+            if (core.Settings.Lost) new LostSettingsWindow(core).Show();
 
             SetupTray(controller);
             desktop.Exit += (_, _) =>

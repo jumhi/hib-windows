@@ -33,8 +33,10 @@ sealed class FakeInstallShell : IInstallShell
     public string? ReadRunEntry() => Run;
     public void WriteRunEntry(string command) { Calls.Add("run"); Run = command; }
     public void DeleteRunEntry() { Calls.Add("delete-run"); Run = null; }
-    public void CreateShortcut(string path, string target, string arguments, string description)
+    public readonly Dictionary<string, (string Arguments, string? Icon, bool Minimized)> More = new();
+    public void CreateShortcut(string path, string target, string arguments, string description, string? icon = null, bool minimized = false)
     {
+        More[path] = (arguments, icon, minimized);
         Shortcuts.Add((path, target));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, target);
@@ -391,7 +393,14 @@ public class InstallerTests : IDisposable
         var before = InstallLayout.BeforeExe(paths.InstallDir);
         Assert.Equal("exe 2.0.0", File.ReadAllText(paths.InstalledExe));
         Assert.Equal("exe 1.13.0", File.ReadAllText(before));
-        Assert.Contains((paths.GoBackShortcut, before), shell.Shortcuts);
+        // Windows' own cmd leads there: it takes the entry away afterwards, which 1.13.0 can't.
+        var script = Path.Combine(Path.GetDirectoryName(before)!, "go-back.cmd");
+        Assert.EndsWith("cmd.exe", shell.Shortcuts.Last(s => s.Path == paths.GoBackShortcut).Target);
+        Assert.Equal(($"/d /s /c \"\"{script}\" \"{paths.GoBackShortcut}\"\"", before, true), shell.More[paths.GoBackShortcut]);
+        var lines = File.ReadAllText(script).Split("\r\n");
+        Assert.Contains("start \"\" /wait \"%~dp0HIB.exe\" --install", lines);
+        Assert.Contains("\"%SystemRoot%\\System32\\fc.exe\" /b \"%~dp0HIB.exe\" \"%~dp0..\\HIB.exe\" >nul 2>nul && del \"%~1\"", lines);
+        Assert.DoesNotContain(lines, l => l.Contains('\n') || l.Any(c => c > 126));
         Assert.EndsWith("Go back to the H.I.B from before.lnk", paths.GoBackShortcut);
 
         i.Install(setup, desktopShortcut: null); // the same once more: the way back is still 1.13.0
@@ -401,10 +410,35 @@ public class InstallerTests : IDisposable
         i.Install(InstallSource.FromRunningApp(before), desktopShortcut: null);
         Assert.Equal("exe 1.13.0", File.ReadAllText(paths.InstalledExe));
         Assert.Equal("adb 2", File.ReadAllText(Path.Combine(paths.InstallDir, "tools", "adb.exe"))); // it has no tools of its own: they stay
+        Assert.False(File.Exists(paths.GoBackShortcut)); // nothing before this one any more
 
         i.Uninstall(deleteData: false, runningExe: Path.Combine(_root, "elsewhere.exe"));
         Assert.False(File.Exists(paths.GoBackShortcut));
         Assert.False(Directory.Exists(paths.InstallDir));
+    }
+
+    [Fact]
+    public void The_settings_are_kept_next_to_the_old_one()
+    {
+        var (i, _, paths, setup) = Installed();
+        var data = paths.DataDirs[0];
+        void Put(string name, string text) { var p = Path.Combine(data, name); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); }
+        Put("hib-desktop.json", "one");
+        Put("keys/gemini.bin", "locked");
+        Put("incoming/film.mkv", "big");
+        Put("AppIcons/a.png", "icon");
+        i.Install(setup, null);
+        var kept = InstallLayout.BeforeDataDir(paths.InstallDir);
+        Assert.Equal(["hib-desktop.json", Path.Combine("keys", "gemini.bin")], Directory.GetFiles(kept, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(kept, f)).Order());
+        Put("hib-desktop.json", "two");
+        i.Install(setup, null); // the same version again: what belongs to the old one stays
+        Assert.Equal("one", File.ReadAllText(Path.Combine(kept, "hib-desktop.json")));
+        File.WriteAllText(setup.ExePath, "exe 2.0.1");
+        i.Install(setup, null);
+        Assert.Equal("two", File.ReadAllText(Path.Combine(kept, "hib-desktop.json")));
+        Assert.Equal("two", File.ReadAllText(Path.Combine(data, "hib-desktop.json")));
+        i.Uninstall(deleteData: true, runningExe: Path.Combine(_root, "elsewhere.exe"));
+        Assert.False(Directory.Exists(kept) || Directory.Exists(data));
     }
 
     [Fact]

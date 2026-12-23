@@ -45,6 +45,10 @@ public static class InstallLayout
     public const string ToolsFolder = "tools";
     /// <summary>The H.I.B from before the last update: <c>before\HIB.exe</c>. Its own <c>--install</c> puts it back.</summary>
     public const string BeforeFolder = "before";
+    /// <summary>What %APPDATA%\HIB held then: <c>before\data</c>. For the settings, when the ones there are broken.</summary>
+    public const string BeforeData = "data";
+    /// <summary>What the way back runs, see <see cref="GoBack"/>.</summary>
+    public const string GoBackScript = "go-back.cmd";
     /// <summary>The way back in the Start menu. It starts the old H.I.B, so it works even when the new one doesn't start.</summary>
     public const string GoBackName = "Go back to the H.I.B from before";
     /// <summary>Manifest resource holding tools/win-x64 as a zip (only in the Setup build, -p:HibSetup=true).</summary>
@@ -58,6 +62,7 @@ public static class InstallLayout
 
     public static string InstalledExe(string installDir) => Path.Combine(installDir, ExeName);
     public static string BeforeExe(string installDir) => Path.Combine(installDir, BeforeFolder, ExeName);
+    public static string BeforeDataDir(string installDir) => Path.Combine(installDir, BeforeFolder, BeforeData);
     public static string GoBackShortcut(string startMenuShortcut) => Path.Combine(Path.GetDirectoryName(startMenuShortcut) ?? "", GoBackName + ".lnk");
 
     /// <summary>%APPDATA%\Microsoft\Windows\Start Menu\Programs\H.I.B.lnk</summary>
@@ -217,6 +222,25 @@ public static class InstallFiles
         var keep = new HashSet<string>(SafeToolPaths(newToolEntries).Select(p => p.Replace('/', '\\')), StringComparer.OrdinalIgnoreCase);
         return existingToolFiles.Select(p => p.Replace('/', '\\')).Where(p => !keep.Contains(p)).ToList();
     }
+}
+
+/// <summary>
+/// The way back. The old H.I.B puts itself back, but it can be one that doesn't know about its entry in the Start menu (1.13.0): the entry
+/// would stay when that one is uninstalled, and lead nowhere. So Windows' own cmd starts it, waits, and takes the entry away once the old
+/// one is the installed one. When the user closes its window instead, the entry stays.
+/// </summary>
+public static class GoBack
+{
+    public const string Script =
+        "@echo off\r\n" +
+        "title H.I.B\r\n" +
+        "rem Puts the H.I.B from before the last update back.\r\n" +
+        "start \"\" /wait \"%~dp0HIB.exe\" --install\r\n" +
+        "rem Done: there is nothing left to go back to, so the entry in the Start menu goes too.\r\n" +
+        "\"%SystemRoot%\\System32\\fc.exe\" /b \"%~dp0HIB.exe\" \"%~dp0..\\HIB.exe\" >nul 2>nul && del \"%~1\"\r\n";
+
+    /// <summary>For cmd.exe: the script, and which entry is its own.</summary>
+    public static string Arguments(string script, string shortcut) => $"/d /s /c \"\"{script}\" \"{shortcut}\"\"";
 }
 
 /// <summary>The detached command that deletes the install folder once the uninstaller has exited.</summary>

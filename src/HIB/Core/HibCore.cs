@@ -17,6 +17,8 @@ public sealed class HibCoreOptions
     public int Port { get; set; } = LinkServerOptions.PortFromEnvironment();
     /// <summary>mDNS + UDP presence. Off when HIB_NO_DISCOVERY=1, HIB_TEST=1 or HIB_PORT is set (test mode); HIB_DISCOVERY=1 forces it on.</summary>
     public bool EnableDiscovery { get; set; } = DiscoveryDefault();
+    /// <summary>The settings Setup kept before the last update; used when the ones here are broken.</summary>
+    public string? SettingsBefore { get; set; }
     public Func<string> DownloadsDir { get; set; } = () => AppPaths.DownloadsDir;
     public TimeSpan? PingInterval { get; set; }
     public TimeSpan? ActivityTimeout { get; set; }
@@ -60,7 +62,7 @@ public sealed class HibCore : IDisposable
     {
         Options = options ?? new HibCoreOptions();
         Directory.CreateDirectory(Options.DataDir);
-        Settings = AppSettings.Load(Options.DataDir);
+        Settings = AppSettings.Load(Options.DataDir, Options.SettingsBefore);
         Link = new LinkServer(Settings, new LinkServerOptions
         {
             Port = Options.Port,
@@ -202,6 +204,12 @@ public sealed class HibCore : IDisposable
 
     public void Start()
     {
+        if (Settings.Lost)
+        {
+            AddLog("The settings can't be read: nothing is connected and nothing is saved until the user decides");
+            return;
+        }
+        if (Settings.FromCopy) AddLog("The settings couldn't be read: using their last good copy");
         Link.Start();
         ApplyTestSpaceEnvironment();
         SpaceEngine.Start();
@@ -274,8 +282,10 @@ public sealed class HibCore : IDisposable
     /// <summary>New key → every phone must re-scan. Open sessions are dropped.</summary>
     public void ResetPairing()
     {
+        var lost = Settings.Lost;
         Settings.ResetKey();
         Link.DropAllSessions();
+        if (lost) Start();
         AddLog("Pairing key reset — scan the new QR on the phone");
     }
 

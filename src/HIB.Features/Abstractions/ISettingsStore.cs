@@ -21,21 +21,15 @@ public sealed class JsonFileSettingsStore : ISettingsStore
     private readonly string _path;
     private readonly object _lock = new();
     private JsonObject _root;
+    /// <summary>Somebody has the file open and there's no copy: what is in it stays, nothing is written over it this time.</summary>
+    private readonly bool _locked;
 
     public JsonFileSettingsStore(string? path = null)
     {
         _path = path ?? Path.Combine(HibPaths.DataDirectory, "settings.json");
-        _root = Load(_path);
-    }
-
-    private static JsonObject Load(string path)
-    {
-        try
-        {
-            if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject obj) return obj;
-        }
-        catch { /* corrupt file: start fresh */ }
-        return new JsonObject();
+        var (state, found) = SafeFile.Read(_path, text => JsonNode.Parse(text) as JsonObject);
+        _locked = state == SafeFile.State.Locked && found is null;
+        _root = found ?? new JsonObject();
     }
 
     public T? Get<T>(string key)
@@ -71,6 +65,7 @@ public sealed class JsonFileSettingsStore : ISettingsStore
 
     private void Save()
     {
+        if (_locked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
