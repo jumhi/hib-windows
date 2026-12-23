@@ -395,7 +395,7 @@ internal sealed class AgentGuard
                     if (search && !page.Till && !page.Card) return AgentKind.None;
                     // It presses the button that has the focus. Its own words count first.
                     if (at.Label is { Length: > 0 } focused && !held) return Named(focused, at.Role ?? "") is not AgentKind.None and var does ? does : page.Strong && !page.Soft && !Never.Overlaps(Split(focused)) ? AgentKind.Pay : AgentKind.None;
-                    if (page.Strong && !page.Soft || page.Cart || page.Bank && page.Priced && draft) return AgentKind.Pay;
+                    if (page.Strong && !page.Soft || page.Cart && !page.Finds || page.Bank && page.Priced && draft) return AgentKind.Pay;
                     if (draft && (chat || held || blind || phone)) return AgentKind.Send;
                     return tabbed || shop ? AgentKind.Unknown : AgentKind.None;
                 }
@@ -419,16 +419,27 @@ internal sealed class AgentGuard
     double _until, _again = double.NegativeInfinity, _handed = double.NegativeInfinity;
     AgentKind _agreed;
     AgentPurchase? _purchase;
+    (AgentSeen Page, double At)? _seen;
+
+    /// <summary>The page a payment was held back on, until it is asked about.</summary>
+    internal AgentSeen? Looked(double now)
+    {
+        if (_seen is { } s && now - s.At > 120) _seen = null;
+        return _seen?.Page;
+    }
 
     /// <summary>The user said yes to one thing: only what the question was about.</summary>
     public void Approved(string question, double now)
     {
         (_until, _agreed, _again, _handed) = (now + 120, Of(question), double.NegativeInfinity, double.NegativeInfinity);
-        _purchase = _agreed.HasFlag(AgentKind.Pay) ? new AgentPurchase(question) : null;
+        var says = _agreed.HasFlag(AgentKind.Pay);
+        if (_seen is not null) _agreed |= AgentKind.Pay; // the question said that it pays, and what the page shows
+        _purchase = _agreed.HasFlag(AgentKind.Pay) ? new AgentPurchase(question, _seen?.Page, says) : null;
+        _seen = null;
     }
 
     /// <summary>A new task starts without any yes.</summary>
-    public void Forget() => (_until, _agreed, _again, _handed, _purchase) = (0, AgentKind.None, double.NegativeInfinity, double.NegativeInfinity, null);
+    public void Forget() => (_until, _agreed, _again, _handed, _purchase, _seen) = (0, AgentKind.None, double.NegativeInfinity, double.NegativeInfinity, null, null);
 
     /// <summary>Is there a yes to this that hasn't been used yet?</summary>
     public bool Agreed(AgentKind kind, double now) => now < _until && _agreed.HasFlag(kind);
@@ -439,9 +450,16 @@ internal sealed class AgentGuard
     /// </summary>
     /// <param name="tree">What is on the page now.</param>
     /// <param name="label">What is pressed.</param>
-    public bool Allows(AgentKind kind, double now, string tree = "", string label = "")
+    /// <param name="front">"app, title" of the window in front.</param>
+    public bool Allows(AgentKind kind, double now, string tree = "", string label = "", string front = "")
     {
         if (kind == AgentKind.Own) return false;
+        if (kind == AgentKind.Pay)
+        {
+            var pays = Pays(now, tree, label, front);
+            if (!pays) _seen = (new AgentSeen(front, tree), now);
+            return pays;
+        }
         if (kind == AgentKind.Upload && now < _handed + 60)
         {
             _handed = double.NegativeInfinity;
@@ -454,21 +472,20 @@ internal sealed class AgentGuard
             return true;
         }
         if (now >= _until || !_agreed.HasFlag(kind) && !(kind == AgentKind.Unknown && _agreed != AgentKind.None)) return false;
-        if (kind == AgentKind.Pay && _purchase is { } purchase)
-        {
-            if (!purchase.Fits(tree, label)) return false;
-            if (purchase.Sums.Count == 0) { _until = 0; return true; } // no amount named: one press
-            if (!purchase.Take(label)) return false;
-            _until = now + 120;
-            return true;
-        }
         _until = 0;
         if (kind == AgentKind.Upload) _handed = now;
         _again = _agreed.HasFlag(AgentKind.Delete) && kind == AgentKind.Delete ? now : double.NegativeInfinity;
         return true;
     }
 
-    public static string Refusal(AgentKind k)
+    bool Pays(double now, string tree, string label, string front)
+    {
+        if (now >= _until || !_agreed.HasFlag(AgentKind.Pay) || _purchase is not { } purchase || !purchase.Fits(front, tree, label) || !purchase.Take(label)) return false;
+        _until = purchase.Sums.Count == 0 ? 0 : now + 120; // no amount named: one press
+        return true;
+    }
+
+    internal static string Refusal(AgentKind k, AgentSeen? page = null)
     {
         if (k == AgentKind.Own) return "Not done: these are H.I.B's own permissions. Only the user may change them, with their own hand. Tell them where the switch is: Settings, Assistant.";
         var does = k switch
@@ -477,6 +494,7 @@ internal sealed class AgentGuard
             AgentKind.Call => "would place a call", AgentKind.Run => "would run or install something, or let something in", AgentKind.Upload => "would give a file or text to a web page", _ => "can't be read, and could send or pay",
         };
         return $"Not done: H.I.B stopped this because it {does}, and the user hasn't said yes to it. Call request_confirmation and name exactly what you will do (send, pay, delete, call, run, install or upload), to whom, and for how much (the full total). Do it only if approved. One yes to a named amount covers every step of that one purchase."
+               + (k == AgentKind.Pay ? (page is null ? "" : " " + page.Note) + " Name the amount from the page in your question. H.I.B adds what the page shows." : "")
                + (k is AgentKind.Send or AgentKind.Unknown ? " If it does none of that (a search, for example), use a button or result that says what it is." : "");
     }
 }

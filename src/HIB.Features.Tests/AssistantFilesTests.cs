@@ -232,7 +232,8 @@ public partial class AssistantTests
         Assert.Equal(2, c.Ops.Count(o => o == "pc click")); // Help, and one order
         Assert.DoesNotContain("pc press", c.Ops);
         Assert.Equal(4, r.Model.Replies.Count(x => x.Text.StartsWith("Not done:")));
-        Assert.Equal("Pay 210 dirhams to Noon for the shoes", r.Confirmations[^1]);
+        // Whatever the model wrote, the question says that it pays and what the page shows; "Always" isn't offered, and all of it is asked although everything is allowed.
+        Assert.Equal(["Send Ali a message\n\nThis would pay, order or book something. No amount can be read on the page.", "Pay 210 dirhams to Noon for the shoes\n\nThis would pay, order or book something. No amount can be read on the page."], r.Confirmations[1..]);
     }
 
     [Fact]

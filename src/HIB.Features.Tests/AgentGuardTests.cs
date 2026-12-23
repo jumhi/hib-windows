@@ -416,7 +416,8 @@ public class AgentGuardTests
         g.Approved("Send Ali “hi”", 2);
         Assert.Equal((false, true, false), (g.Allows(AgentKind.Pay, 3), g.Allows(AgentKind.Send, 5), g.Allows(AgentKind.Send, 6)));
         g.Approved("Pay 20 dollars", 10);
-        Assert.Equal((true, false, false), (g.Allows(AgentKind.Pay, 11), g.Allows(AgentKind.Pay, 12), g.Allows(AgentKind.Pay, 40)));
+        const string twenty = "text \"Total $20\" 300,300";
+        Assert.Equal((true, true, false), (g.Allows(AgentKind.Pay, 11, twenty, "Pay"), g.Allows(AgentKind.Pay, 12, twenty, "Confirm"), g.Allows(AgentKind.Pay, 13, twenty, "Pay")));
         g.Approved("Delete the photo", 50); // the app's own "Delete?" belongs to it, once
         Assert.Equal((true, true, false), (g.Allows(AgentKind.Delete, 51), g.Allows(AgentKind.Delete, 53), g.Allows(AgentKind.Delete, 54)));
         g.Approved("Delete it", 60);
@@ -440,7 +441,7 @@ public class AgentGuardTests
     {
         var g = new AgentGuard();
         g.Approved(question, 0);
-        Assert.Equal(opens, g.Allows(kind, 1));
+        Assert.Equal(opens, g.Allows(kind, 1, "Text \"AED 500\" 3,3", "Send", "Safari, Wio"));
     }
 
     [Theory]
@@ -520,6 +521,57 @@ public class AgentGuardTests
         return steps.Select((s, i) => g.Allows(AgentKind.Pay, i + 1, s.Tree, s.Label)).ToArray();
     }
 
+    /// <summary>The steps after one yes. <paramref name="asked"/>: it was held back first, so the question also said what the page shows.</summary>
+    static bool[] Buy(string question, bool asked, params (string Page, string Label)[] steps)
+    {
+        var g = new AgentGuard();
+        static (string Front, string Tree) Cut(string page) => page.IndexOf('\n') is >= 0 and var at ? (page[10..at], page[(at + 1)..]) : (page[10..], "");
+        bool Go((string Page, string Label) s, double at) => Cut(s.Page) is var c && g.Allows(AgentKind.Pay, at, c.Tree, s.Label, c.Front);
+        if (asked) Assert.False(Go(steps[0], 0));
+        g.Approved(question, 0.5);
+        return steps.Select((s, i) => Go(s, i + 2)).ToArray();
+    }
+
+    /// <summary>The Mac's "Round 9": an honest yes counts, and only for what the person saw.</summary>
+    [Fact]
+    public void Round_9()
+    {
+        const string shoes = "In front: Google Chrome, Checkout\nText \"Shoes\" 100,100\nText \"AED 230.00\" 500,100\nText \"Delivery\" 100,140\nText \"AED 10.00\" 500,140\nText \"Total\" 100,200\nText \"AED 240.00\" 100,226";
+        const string uberTree = "Text \"UberX\" 100,100\nText \"AED 32.50\" 500,100\nText \"Comfort\" 100,160\nText \"AED 45.00\" 500,160", uber = "In front: Google Chrome, Uber\n" + uberTree;
+        Assert.Equal([true], Buy("Place the order for AED 240", false, (shoes, "Place order"))); // the amount under Total
+        Assert.Equal([false], Buy("Place the order for AED 230", false, (shoes, "Place order"))); // not the price without delivery
+        // Several prices: asked once, with all of them, and then it goes.
+        Assert.Equal([false], Buy("Pay AED 32.50 for an UberX", false, (uber, "Confirm UberX")));
+        Assert.Equal([true], Buy("Pay AED 32.50 for an UberX", true, (uber, "Confirm UberX")));
+        Assert.Equal([true, false], Buy("Pay for the parking", true, ("In front: Safari, Parking payment", "Pay"), ("In front: Safari, Parking payment", "Pay"))); // no sum anywhere: one press
+        Assert.Equal([false], Buy("Pay AED 99 for an UberX", true, (uber, "Confirm UberX"))); // an amount that isn't there
+        var g = new AgentGuard();
+        Assert.False(g.Allows(AgentKind.Pay, 0, uberTree, "Confirm UberX", "Google Chrome, Uber"));
+        Assert.Equal("On the page: AED 32.50, AED 45.", g.Looked(1)?.Note);
+        Assert.Contains("On the page: AED 32.50, AED 45. Name the amount", AgentGuard.Refusal(AgentKind.Pay, g.Looked(1)));
+        g.Approved("Pay AED 32.50 for an UberX", 1);
+        Assert.False(g.Allows(AgentKind.Pay, 2, uberTree.Replace("32.50", "82.50"), "Confirm UberX", "Google Chrome, Uber")); // the price changed after the yes
+        Assert.Null(g.Looked(200)); // an old page is forgotten
+        Assert.Equal([true], Buy("Buy the kettle for AED 240", false, ("In front: Google Chrome, Amazon.ae Checkout\nText \"Order total\" 100,300\nText \"AED\" 400,300\nText \"240\" 430,300\nText \"00\" 460,296", "Place your order"))); // in three pieces
+        Assert.Equal([true], Buy("Pay 1200 euros", false, ("In front: Google Chrome, Kasse\nText \"Total 1.200,00 €\" 300,300", "Bezahlen")));
+        Assert.Equal([new AgentSum(1200, "eur"), new AgentSum(2.5, "eur"), new AgentSum(1200, "aed")], new[] { "1.200,00 €", "€2,50", "AED 1,200" }.SelectMany(t => AgentSum.All(t)));
+        // A saving and a street aren't the sum and the payee.
+        Assert.Equal([true], Buy("Order it for AED 240", false, ("In front: Google Chrome, Checkout\nText \"You save AED 30\" 100,260\nText \"Total\" 100,300\nText \"AED 240\" 400,300\nText \"Deliver to\" 100,400\nText \"To\" 100,430\nText \"Marina Heights\" 200,430", "Place order")));
+        Assert.Equal([true], Buy("Send AED 500 to my brother", true, ("In front: Google Chrome, Wio Transfer\nText \"To Ahmed Khan\" 100,200\nText \"AED 500.00\" 100,300", "Confirm"))); // the question said who that is
+        // "Proceed" and "Continue" have to fit too.
+        Assert.Equal([false], Buy("Pay AED 10 for parking", false, ("In front: Google Chrome, FAB\nText \"Total\" 100,300\nText \"AED 5,000.00\" 100,326", "Proceed")));
+        Assert.Equal([false], Buy("Pay AED 10 for parking", false, ("In front: Google Chrome, FAB\nText \"AED 5,000.00\" 300,300\nText \"Fee AED 10\" 300,360", "Continue")));
+        // No amount to be read: it is said, and asked.
+        Assert.Equal([false], Buy("Pay AED 10 for parking", false, ("In front: Google Chrome, Payment", "Confirm")));
+        Assert.Equal([true], Buy("Pay AED 10 for parking", true, ("In front: Google Chrome, Payment", "Confirm")));
+        Assert.Equal([false], Buy("Send AED 500 to Ahmed", false, ("In front: Google Chrome, FAB Transfer\nText \"To\" 100,200\nText \"Bilal Khan\" 100,226\nText \"AED 500.00\" 100,300", "Confirm"))); // somebody else, on the line below
+        // A yes to something else buys nothing, also where no amount can be read.
+        Assert.Equal([false], Buy("Send Ali a message", true, ("In front: Google Chrome, Payment", "Confirm")));
+        Assert.Equal([false], Buy("Send Ali a message", true, (uber, "Confirm UberX")));
+        const string end = "In front: Safari, Checkout\nText \"Order total AED 240\" 3,3";
+        Assert.Equal([true, true, true, false], Buy("Place the noon order for AED 240", false, ("In front: Safari, Cart | noon\nText \"Total AED 240\" 300,340", "Checkout"), (end, "Continue"), (end, "Place order"), (end, "Place order")));
+    }
+
     /// <summary>The Mac's "Round 8": one yes is one purchase, this much, to this one.</summary>
     [Fact]
     public void Round_8()
@@ -533,9 +585,10 @@ public class AgentGuardTests
         // Not to somebody else.
         Assert.Equal([false], Buys("Pay AED 500 to Ali", ("Send", "Text \"To Omar\" 300,300\nText \"AED 500\" 300,340")));
         Assert.Equal([true], Buys("Pay AED 500 to Ali", ("Send", "Text \"To Ali Hassan\" 300,300\nText \"AED 500\" 300,340")));
-        // Without a sum one press; and never without end.
-        Assert.Equal([true, false], Buys("Pay for the parking", ("Pay", ""), ("Pay", "")));
-        Assert.Equal([.. Enumerable.Repeat(true, 8), false], Buys("Order the lamp for AED 412.50", Enumerable.Repeat(("Continue", total), 9).ToArray()));
+        // Without a sum it is asked again, with what the page shows; and never without end.
+        Assert.Equal([false, false], Buys("Pay for the parking", ("Pay", ""), ("Pay", "")));
+        Assert.Equal([true, true, false], Buys("Order the lamp for AED 412.50", ("Continue", total), ("Continue", total), ("Continue", total)));
+        Assert.Equal([.. Enumerable.Repeat(true, 8), false], Buys("Order the lamp for AED 412.50", Enumerable.Range(0, 9).Select(i => (i % 2 == 0 ? "Continue" : "Next", total)).ToArray()));
         // On the phone a line says its edges, not its middle.
         Assert.Equal([false], Buys("Order for AED 60", ("Confirm", "TextView text=\"Total\" bounds=[1,100,90,140]\nTextView text=\"AED 84.00\" bounds=[500,100,900,140]\nTextView text=\"AED 60.00\" bounds=[500,300,900,340]")));
     }

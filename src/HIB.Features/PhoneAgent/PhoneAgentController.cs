@@ -513,7 +513,8 @@ public sealed partial class PhoneAgentController : ObservableObject
                 }
                 case "request_confirmation":
                 {
-                    var approved = await ApproveAsync(Str("summary"), ct);
+                    // A payment was held back: the question says what the page really shows, whatever the model wrote.
+                    var approved = await ApproveAsync(Str("summary"), ct, page: _guard.Looked(Now));
                     if (ct.IsCancellationRequested) return new ToolResult("Cancelled.", IsError: true, Finished: true);
                     return new ToolResult(approved
                         ? "approved: the user approved exactly this action. Perform it now."
@@ -540,9 +541,11 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     /// <summary>The question on screen is H.I.B's own (may it see this computer?), not one the model wrote.</summary>
     private bool _ownQuestion;
+    /// <summary>It is about a payment that was held back, however it is worded.</summary>
+    private bool _moneyQuestion;
 
     /// <summary>Everything but paying can be allowed once and for all.</summary>
-    public bool CanAlways => PendingConfirmation is { } q && !_ownQuestion && !AgentGuard.Of(q, all: true).HasFlag(AgentKind.Pay);
+    public bool CanAlways => PendingConfirmation is { } q && !_ownQuestion && !_moneyQuestion && !AgentGuard.Of(q, all: true).HasFlag(AgentKind.Pay);
 
     /// <summary>"Always": yes, and never asked again for this kind of thing.</summary>
     public void ApproveAlways()
@@ -567,19 +570,20 @@ public sealed partial class PhoneAgentController : ObservableObject
     }
 
     /// <summary>Asks here, on the PC the task was given to, and waits for the user.</summary>
-    private async Task<bool> ApproveAsync(string summary, CancellationToken ct, bool own = false)
+    private async Task<bool> ApproveAsync(string summary, CancellationToken ct, bool own = false, AgentSeen? page = null)
     {
-        if (!own && Standing(summary))
+        if (!own && page is null && Standing(summary))
         {
             _guard.Approved(summary, Now);
             return true;
         }
-        _ownQuestion = own;
-        Append(PhoneAgentStepKind.Confirmation, summary);
+        (_ownQuestion, _moneyQuestion) = (own, page is not null);
+        var asked = page is null ? summary : summary + "\n\nThis would pay, order or book something. " + page.Note;
+        Append(PhoneAgentStepKind.Confirmation, asked);
         Status = "Waiting for your approval…";
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _confirmation = tcs;
-        PendingConfirmation = summary;
+        PendingConfirmation = asked;
         AttentionRequested?.Invoke(true);
         bool approved;
         using (ct.Register(() => tcs.TrySetResult(false))) approved = await tcs.Task;

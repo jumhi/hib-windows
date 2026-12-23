@@ -1436,6 +1436,8 @@ security windows also Open, Yes and Enter; a double-click on a program.
 Uploading is: Open (or a double-click, or Enter) in a file window over a web page; Upload and Attach on a page; dragging or pasting a file onto one; an
 address, opened or typed, that carries more than a search or a plain path (over 90 characters of query and fragment, a piece of the path that long, a login); over 1500 characters typed into a page. In a chat the user named
 themself, or once there is a yes to sending in a chat, attaching isn't asked for: it only goes with the yes for sending, and until then waits like a draft.
+When a payment is held back, the app remembers for two minutes what the page showed and adds it to the next question itself ("This would pay, order or book something. On the page: AED 32.50, AED 45. To: …"),
+whatever the model wrote. A yes then counts for exactly that page, if the question names one of its amounts; where the page shows none, the question has to be about paying itself.
 **H.I.B's own permissions are only for a person's hand.** While a computer's H.I.B shows the assistant's settings page or a question of the assistant,
 that computer refuses every click, drag, key and text in H.I.B's own windows, whoever asks and whatever is allowed: `failed` with `text`. It looks again
 before every press and every piece of a text.

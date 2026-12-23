@@ -49,10 +49,10 @@ public sealed partial class PhoneAgentController
         var k = AgentGuard.Risk(name, input, tree, place, _drafts.Contains(on), _tabbed);
         // Attaching in a chat belongs to the yes for sending, and leaves it for the sending itself.
         var attaches = k == AgentKind.Upload && _guard.Agreed(AgentKind.Send, Now) && AgentGuard.IsChat(place.Page ?? place.Front);
-        if (k != AgentKind.None && !attaches && !Allowed(k) && !_guard.Allows(k, Now, tree, What(press, input, place, tree)))
+        if (k != AgentKind.None && !attaches && !Allowed(k) && !_guard.Allows(k, Now, tree, What(press, input, place, tree), place.Front))
         {
             HibFeatures.Trace($"[agent] held back: {k}, without a yes");
-            return new ToolResult(AgentGuard.Refusal(k), IsError: true);
+            return new ToolResult(AgentGuard.Refusal(k, k == AgentKind.Pay ? _guard.Looked(Now) : null), IsError: true);
         }
         if (k == AgentKind.Send || k == AgentKind.None && name is "press_keys" or "key" && AgentGuard.IsEnter(input)) _drafts.Remove(on); // sent, or looked up
         // A copy in a file window puts a file on the clipboard, one anywhere else takes it away again.
