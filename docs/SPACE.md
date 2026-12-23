@@ -1409,16 +1409,18 @@ Three more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting 
 - The assistant has `find_files` (with a device), `send_file` (from any device to any device; from the phone over ADB) and `open_file`. "This file"
   is `selected` on the computer in front of the user. Sending to the user's own devices isn't asked for.
 
-**Asking.** The question has three answers: *Yes, do it*, *Always* (yes, and never again for this kind: sending, deleting, calling, or the rest)
+**Asking.** The question has three answers: *Yes, do it*, *Always* (yes, and never again for this kind: sending, deleting, calling, running and uploading, or the rest)
 and *No*. One switch, **Do everything without asking me** (default off), is the yes to all of them. **Paying is always asked for**: there is no
 *Always* on such a question, and whether pictures of a computer may go to the model's maker is asked as before (§20.2).
 
 **The app's own check.** Before every press, key and text the asking app itself looks at what it would do (the Mac's `LiveGuard`, Windows'
-`AgentGuard`; same words, same test list): sending, deleting, calling and paying are held back until a question about exactly that got a yes, whatever
+`AgentGuard`; same words, same test list): sending, deleting, calling, paying, running and uploading are held back until a question about exactly that got a yes, whatever
 the model believes. One yes is one press, within two minutes.
 Paying stays held whatever is switched off. It is: its own words (Pay, Buy, Order, Subscribe, Get, Renew, Upgrade, Add funds, Top up…); "Send" with
 an amount of money; in a bank, a wallet or a checkout (by app or title) also Send, Submit, Confirm, Continue, Enter and every button without
 words; Continue or Confirm on a page that shows a price with a total or an order.
+Running is: text that ends in Enter, Enter, or pasting with a terminal or the Run window in front; Install, Run, Allow and Open anyway; in installers and
+security windows also Open, Yes and Enter; a double-click on a program.
 **H.I.B's own permissions are only for a person's hand.** While a computer's H.I.B shows the assistant's settings page or a question of the assistant,
 that computer refuses every click, drag, key and text in H.I.B's own windows, whoever asks and whatever is allowed: `failed` with `text`. It looks again
 before every press and every piece of a text.

@@ -61,6 +61,7 @@ public class AssistantAskTests
         h.Settle();
         string Text() => string.Join("\n", h.Window.GetVisualDescendantsText());
         Assert.Contains("Placing calls", Text());
+        Assert.Contains("Running commands and uploading files", Text());
         h.Shot("assistant-allowed");
         var row = h.Main.Catalog.Rows(AreaId.Assistant).SelectMany(g => g.All).OfType<SwitchRow>().Single(r => r.Title == "Do everything without asking me");
         Assert.False(row.IsOn); // off unless switched on
@@ -79,7 +80,7 @@ public class AssistantAskTests
         Assert.True(h.Main.ShowsPermissions);
         h.Settle();
         Assert.DoesNotContain("Placing calls", Text());
-        Assert.Contains("It still asks before it pays for anything.", Text());
+        Assert.Contains("On: it sends, deletes, calls, runs commands, uploads files and changes settings on its own. It still asks before it pays for anything.", Text());
         h.Shot("assistant-trusted");
     }
 }

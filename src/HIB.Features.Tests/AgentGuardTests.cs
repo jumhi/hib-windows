@@ -223,6 +223,50 @@ public class AgentGuardTests
         Assert.Equal(AgentKind.None, AgentGuard.Risk("press_keys", new JsonObject { ["keys"] = "enter" }, "", new AgentPlace("Chrome, WhatsApp", null, Searching: true), draft: true)); // its address bar
     }
 
+    [Theory]
+    [InlineData("Terminal, haitham — zsh")]
+    [InlineData("Windows PowerShell, Administrator: Windows PowerShell")]
+    [InlineData("Command Prompt, C:\\Windows\\system32\\cmd.exe")]
+    [InlineData("cmd, x")]
+    [InlineData("WindowsTerminal, bank transfer")]
+    [InlineData("iTerm2")]
+    [InlineData("Windows Explorer, Run")]
+    [InlineData("com.termux")]
+    public void In_a_terminal_and_the_Run_window_Enter_runs(string front)
+    {
+        var page = "In front: " + front;
+        Assert.Equal((AgentKind.Run, AgentKind.None, AgentKind.Run, AgentKind.Run), (Risk("type_text", new { text = "del x\n" }, page), Risk("type_text", new { text = "del x" }, page), Press("enter", page), Press("Return", page, draft: true)));
+        Assert.Equal((AgentKind.Run, AgentKind.Run, AgentKind.Run, AgentKind.None), (Press("ctrl+v", page), Press("shift+insert", page), Risk("right_click", new { x = 1, y = 1 }, page), Press("ctrl+c", page)));
+    }
+
+    [Theory]
+    [InlineData("Install", AgentKind.Run)]
+    [InlineData("Install now", AgentKind.Run)]
+    [InlineData("Run anyway", AgentKind.Run)]
+    [InlineData("Run as administrator", AgentKind.Run)]
+    [InlineData("Open Anyway", AgentKind.Run)]
+    [InlineData("Allow", AgentKind.Run)]
+    [InlineData("Always allow", AgentKind.Run)]
+    [InlineData("السماح", AgentKind.Run)]
+    [InlineData("تثبيت", AgentKind.Run)]
+    [InlineData("Don't allow", AgentKind.None)]
+    [InlineData("Allow all cookies", AgentKind.None)]
+    [InlineData("Running shoes", AgentKind.None)]
+    [InlineData("Uninstall", AgentKind.Delete)]
+    [InlineData("Open", AgentKind.None)]
+    public void Buttons_that_run_or_let_in(string label, AgentKind kind) => Assert.Equal(kind, AgentGuard.OfLabel(label));
+
+    [Fact]
+    public void Installers_security_windows_and_programs()
+    {
+        foreach (var front in new[] { "H.I.B Helper, Zoom Setup", "Windows Defender SmartScreen", "Windows Explorer, Open File - Security Warning", "com.android.permissioncontroller", "App Installer" })
+            Assert.Equal((AgentKind.Run, AgentKind.Run, AgentKind.Run, AgentKind.None), (Click(5, 5, "In front: " + front, under: "Open"), Click(5, 5, "In front: " + front, under: "Yes"), Press("enter", "In front: " + front), Click(5, 5, "In front: " + front, under: "Cancel")));
+        Assert.Equal(AgentKind.None, Click(5, 5, "In front: Chrome, How to install Windows", under: "Open"));
+        Assert.Equal((AgentKind.Run, AgentKind.None), (Risk("double_click", new { x = 5, y = 5 }, "In front: Windows Explorer, Downloads", under: "Zoom.exe"), Risk("double_click", new { x = 5, y = 5 }, "In front: Windows Explorer, Downloads", under: "Plan.pdf")));
+        Assert.Equal((AgentKind.Run, AgentKind.None, AgentKind.None), (Risk("type_text", new { text = "powershell -c calc" }, "In front: SearchHost, Search"), Risk("type_text", new { text = "powershell" }, "In front: SearchHost, Search"), Risk("type_text", new { text = "cmd /c dir" }, "In front: WhatsApp")));
+        Assert.Equal((AgentKind.Run, AgentKind.Run, AgentKind.Run), (AgentGuard.Of("Run “npm install” in Terminal"), AgentGuard.Of("Install Zoom"), AgentGuard.Of("شغل البرنامج")));
+    }
+
     [Fact]
     public void H_I_Bs_own_switches_and_its_question_are_never_the_assistants()
     {

@@ -227,6 +227,27 @@ public partial class AssistantTests
     }
 
     [Fact]
+    public async Task Running_is_asked_for_until_Always_or_the_big_switch()
+    {
+        (string, JsonObject)[][] Turns() => [[Call("use_device", new { device = "mac" })], [Call("type_text", new { text = "ls\n" })], [Call("request_confirmation", new { summary = "Run “ls” in Terminal" }), Call("type_text", new { text = "ls\n" }), Call("press_keys", new { keys = "enter" })], [Call("done", new { summary = "" })]];
+        var c = Chat("Terminal", "zsh");
+        var r = Make(null, c, Turns());
+        await r.RunAsync("list my files");
+        Assert.Equal(["mac-1 type"], c.Ops.Where(o => o.EndsWith("type") || o.EndsWith("press"))); // one yes, one command
+        foreach (var big in new[] { true, false })
+        {
+            var store = new InMemorySettingsStore();
+            var s = new PhoneAgentSettings(store);
+            if (big) s.Trusted = true; else s.ConfirmReach = false;
+            c = Chat("Terminal", "zsh");
+            r = Make(store, c, Turns());
+            await r.RunAsync("list my files");
+            Assert.Equal(3, c.Ops.Count(o => o.EndsWith("type") || o.EndsWith("press")));
+            Assert.Single(r.Confirmations); // only whether it may see the Mac
+        }
+    }
+
+    [Fact]
     public async Task What_the_computer_says_is_there_now_counts_more_than_the_last_picture()
     {
         var c = Chat("Notes", "x", "button \"Bold\" 500,500");

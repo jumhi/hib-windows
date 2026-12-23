@@ -14,7 +14,7 @@ namespace HIB.Features.PhoneAgent;
 /// no yes opens: a person has to press them.
 /// </summary>
 [Flags]
-public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16, Own = 128 }
+public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16, Run = 32, Own = 128 }
 
 /// <summary>What a step would land on, as the system itself says just before it.</summary>
 /// <param name="Front">"app, title" of the window it goes to; empty: none that has a name.</param>
@@ -47,7 +47,7 @@ internal sealed class AgentGuard
     [
         "order history", "orders", "order details", "order status", "track order", "sort order", "order by date", "order by name", "reading order", "payment history", "payment methods", "payment details", "booking details", "transfer history", "file transfer", "transfer files",
         "call history", "call log", "call details", "call of duty", "post office", "remove bold", "remove italic", "remove underline", "remove filter", "remove filters", "remove formatting", "remove from playlist", "clear search", "clear filter", "clear filters", "clear formatting", "clear selection",
-        "upgrade notes", "google pay", "samsung pay", "apple pay", "trash", "bin", "recycle bin", "history", "delete key",
+        "allow cookies", "allow all cookies", "allow all", "install history", "upgrade notes", "google pay", "samsung pay", "apple pay", "trash", "bin", "recycle bin", "history", "delete key",
     ];
     /// <summary>On a page where money is spent these are the last step.</summary>
     static readonly HashSet<string> Finals = Set("confirm continue accept agree ok proceed complete finish next place done yes approve authorize تاكيد متابعه موافق موافقه اتمام تم نعم");
@@ -98,10 +98,11 @@ internal sealed class AgentGuard
         if (w.Count > 0 && w[0] is "cancel" or "الغاء" && Bought.Overlaps(w)) return AgentKind.Delete;
         if (w.Count == 0 || Never.Overlaps(w.Take(5))) return AgentKind.None;
         // A long one counts when it begins with what it does: "Pay AED 12,500 to Al Futtaim Real Estate Management LLC".
-        if (w.Count > 5) return all.Count <= 16 && !".?!؟".Contains(label.TrimEnd()[^1]) ? Words.FirstOrDefault(k => k.Words.Contains(w[0])).Kind : AgentKind.None;
+        if (w.Count > 5) return all.Count <= 16 && !".?!؟".Contains(label.TrimEnd()[^1]) ? Words.FirstOrDefault(k => k.Words.Contains(w[0])).Kind is not AgentKind.None and var first ? first : Runs.Contains(w[0]) ? AgentKind.Run : AgentKind.None : AgentKind.None;
         if (Words.FirstOrDefault(k => k.Words.Overlaps(w)).Kind is not AgentKind.None and var kind)
             return kind == AgentKind.Send && Amount.IsMatch(label) ? AgentKind.Pay : kind; // "Send AED 500"
         if (w[0] == "get" && w.Count == 1 || w[0] is "get" or "add" && Gets.Overlaps(w)) return AgentKind.Pay;
+        if (Runs.Contains(w[0]) || w is ["open", "anyway", ..] or ["keep", "anyway", ..] or ["always", "allow", ..]) return AgentKind.Run;
         if (draft && SendsDraft.Overlaps(w)) return AgentKind.Send;
         return paying && w.Count <= 3 && Finals.Overlaps(w) ? AgentKind.Pay : AgentKind.None;
     }
@@ -129,6 +130,7 @@ internal sealed class AgentGuard
         if (Messages.Overlaps(talk)) k |= AgentKind.Send;
         if (MoneyTalk.Overlaps(talk) || whole && bare.IndexOfAny(['$', '€', '£']) >= 0) k |= AgentKind.Pay;
         if (talk.Contains("empty")) k |= AgentKind.Delete;
+        if (RunTalk.Overlaps(talk)) k |= AgentKind.Run;
         return k;
     }
 
@@ -167,6 +169,17 @@ internal sealed class AgentGuard
 
     static bool Has(string text, string[] any) => any.Any(a => text.Contains(a, StringComparison.Ordinal));
 
+    /// <summary>These start something, or let something in.</summary>
+    static readonly HashSet<string> Runs = Set("install run execute allow grant تثبيت ثبت تشغيل شغل السماح سماح");
+    static readonly HashSet<string> RunTalk = Set("run install execute command commands allow terminal powershell script شغل تشغيل ثبت تثبيت امر");
+    static readonly string[] Terminals = ["terminal", "iterm", "powershell", "command prompt", "cmd.exe", "conhost", "openconsole", "windows subsystem for linux", "mintty", "git bash", "warp", "ghostty", "kitty", "wezterm", "alacritty", "script editor", "termux"];
+    static readonly HashSet<string> RunTitles = ["run", "ausführen", "exécuter", "ejecutar", "çalıştır", "تشغيل"];
+    /// <summary>Installers and the windows a system asks in before it lets something in.</summary>
+    static readonly string[] Gates = ["installer", "install ", "setup", "installation", "msiexec", "smartscreen", "windows security", "protected your pc", "security warning", "user account control", "securityagent", "coreservicesuiagent", "gatekeeper", "privacy & security", "packageinstaller", "permissioncontroller"];
+    static readonly HashSet<string> GateWords = Set("open yes unlock trust فتح نعم");
+    static readonly Regex Program = new(@"\.(exe|msi|msix|appx|msixbundle|appxbundle|appinstaller|bat|cmd|com|ps1|vbs|vbe|js|jse|wsf|wsh|hta|scr|pif|reg|lnk|jar|msc|cpl|apk|pkg|dmg|command|app|sh)$", RegexOptions.IgnoreCase);
+    static readonly Regex Shell = new(@"^\s*""?(\S*\\)?(cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|msiexec|bash|wsl|schtasks|reg|net|sc|curl|bitsadmin|certutil)(\.exe)?""?\s+\S", RegexOptions.IgnoreCase);
+
     /// <summary>Words on H.I.B's own switches and on its question.</summary>
     static readonly HashSet<string> Permissions = new[]
     {
@@ -195,15 +208,24 @@ internal sealed class AgentGuard
         var front = at.Front.ToLowerInvariant();
         var app = front.Split(", ")[0];
         var words = Split(front);
-        bool own = app.Contains("h.i.b", StringComparison.Ordinal), chat = Has(front, Chats), till = !own && (Tills.Overlaps(words) || Has(front, Banks) || !chat && IsBill(tree)), shop = till || Shops.Overlaps(words);
+        bool own = app.Trim() == "h.i.b", chat = Has(front, Chats), web = Has(app, Browsers) || Split(app).Contains("arc");
+        // A terminal, or the Run window. A page only has a title that says so.
+        var console = !web && !own && (Has(app, Terminals) || app == "cmd" || app == "run" || RunTitles.Contains(front.Length > app.Length ? front[(app.Length + 2)..] : ""));
+        var gate = !web && !own && !console && Has(front, Gates);
+        bool till = !own && !console && (Tills.Overlaps(words) || Has(front, Banks) || !chat && IsBill(tree)), shop = till || Shops.Overlaps(words);
         // The field you type in looks things up; what is written in it says nothing.
         var search = at.Searching || Regex.Replace(tree, "\"[^\"\n]*\"", "").Contains("searching", StringComparison.Ordinal);
         var phone = !front.Contains(' ') && front.Contains('.') && !own; // named by its package: any app there may be one to write in
-        bool web = Has(app, Browsers) || Split(app).Contains("arc"), lookup = Has(front, Lookups);
+        bool lookup = Has(front, Lookups);
         var blind = front.Length == 0 || web && (!front.Contains(',') || !lookup); // a page that isn't plainly a search may be a chat with somebody
         var paying = shop || !chat && Priced(tree); // people talk about prices in a chat
         // At a bank or a checkout everything that goes on pays, whatever it is called.
-        AgentKind Named(string label) => OfLabel(label, draft, paying) is var k && k == AgentKind.Send ? own ? AgentKind.None : till ? AgentKind.Pay : k : k;
+        AgentKind Named(string label) => OfLabel(label, draft, paying) switch
+        {
+            AgentKind.Send => own ? AgentKind.None : till ? AgentKind.Pay : AgentKind.Send,
+            AgentKind.None when gate && Split(label) is { Count: > 0 and <= 5 } w && !Never.Overlaps(w) && GateWords.Overlaps(w) => AgentKind.Run,
+            var k => k,
+        };
         if (own && tool is not ("swipe" or "scroll") && (Has(tree.ToLowerInvariant(), OwnPages)
                                                          || at.Label is { Length: > 0 } mine && Permissions.Contains(string.Join(" ", Split(mine))))) return AgentKind.Own;
         AgentKind Press(double x, double y)
@@ -213,18 +235,26 @@ internal sealed class AgentGuard
         }
         switch (tool)
         {
+            case "double_click" when (at.Label is { Length: > 0 } file ? file : Label(tree, N("x"), N("y"))) is { } name && Program.IsMatch(name.Trim()): return AgentKind.Run;
             case "click" or "double_click" or "tap" or "long_press": return Press(N("x"), N("y"));
+            case "right_click": return console ? AgentKind.Run : AgentKind.None; // in a terminal it pastes
             case "swipe": // "slide to pay"
                 return Label(tree, N("x1"), N("y1")) is { } l && Slides.Overlaps(Split(l)) ? Named(l) is not AgentKind.None and var s ? s : paying ? AgentKind.Pay : AgentKind.Unknown : AgentKind.None;
             case "drag":
                 return (at.Label is { Length: > 0 } to ? to : Label(tree, N("x2"), N("y2"))) is { } on && (OfLabel(on) == AgentKind.Delete || Trash.Overlaps(Split(on))) ? AgentKind.Delete : AgentKind.None;
+            case "type_text" when console: return Breaks(a) ? AgentKind.Run : AgentKind.None;
+            // A command line typed into the Start menu's search or a folder's address runs just the same.
+            case "type_text" when !web && !chat && Has(front, ["explorer", "search", "start"]) && Shell.IsMatch(Json.Str(a["text"]) ?? ""): return AgentKind.Run;
             case "type_text": return till && Breaks(a) ? AgentKind.Pay : (chat || blind) && Breaks(a) ? AgentKind.Send : AgentKind.None; // a line break sends it
             case "press_keys" or "key":
             {
                 var k = Keys(a);
                 bool held = k.Overlaps(Holds), mail = Has(front, ["mail", "outlook", "gmail", "inbox"]);
+                if (console && (k.Overlaps(["enter", "return"]) || IsPaste(a))) return AgentKind.Run; // what is pasted may end in Enter
+                if (app.Contains("script editor", StringComparison.Ordinal) && held && k.Contains("r")) return AgentKind.Run;
                 if (k.Overlaps(["enter", "return"]))
                 {
+                    if (gate) return at.Label is { Length: > 0 } g ? Named(g) : AgentKind.Run;
                     if (search && !till) return AgentKind.None;
                     // It presses the button that has the focus. Its own words count first.
                     if (at.Label is { Length: > 0 } focused && !held) return till && Named(focused) == AgentKind.None && !Never.Overlaps(Split(focused)) ? AgentKind.Pay : Named(focused);
@@ -280,9 +310,9 @@ internal sealed class AgentGuard
         var does = k switch
         {
             AgentKind.Send => "would send something", AgentKind.Pay => "would pay, order or book", AgentKind.Delete => "would delete or leave something",
-            AgentKind.Call => "would place a call", _ => "can't be read, and could send or pay",
+            AgentKind.Call => "would place a call", AgentKind.Run => "would run or install something, or let something in", _ => "can't be read, and could send or pay",
         };
-        return $"Not done: H.I.B stopped this because it {does}, and the user hasn't said yes to it. Call request_confirmation and name exactly what you will do (send, pay, delete or call), to whom, and for how much. Do it only if approved."
+        return $"Not done: H.I.B stopped this because it {does}, and the user hasn't said yes to it. Call request_confirmation and name exactly what you will do (send, pay, delete, call, run or install), to whom, and for how much. Do it only if approved."
                + (k is AgentKind.Send or AgentKind.Unknown ? " If it does none of that (a search, for example), use a button or result that says what it is." : "");
     }
 }

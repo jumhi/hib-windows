@@ -46,6 +46,7 @@ public sealed partial class PhoneAgentController
         AgentKind.Send => !Settings.ConfirmSending,
         AgentKind.Delete => !Settings.ConfirmDeletes,
         AgentKind.Call => !Settings.ConfirmCalls,
+        AgentKind.Run => !Settings.ConfirmReach,
         AgentKind.Unknown => !Settings.ConfirmOther,
         _ => false,
     };

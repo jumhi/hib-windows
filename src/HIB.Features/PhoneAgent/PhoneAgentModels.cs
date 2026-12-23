@@ -63,6 +63,7 @@ public sealed class PhoneAgentSettings
     private const string TrustedKey = "hib.agent.trusted";
     private const string ConfirmSendingKey = "hib.phoneAgent.confirmSending";
     private const string ConfirmDeletesKey = "hib.phoneAgent.confirmDeletes";
+    private const string ConfirmReachKey = "hib.phoneAgent.confirmReach";
     private const string ConfirmOtherKey = "hib.phoneAgent.confirmOther";
     private const string ConfirmCallsKey = "hib.phoneAgent.confirmCalls";
 
@@ -132,6 +133,8 @@ public sealed class PhoneAgentSettings
     /// <summary>Purchases and payments always need confirmation; this is not a setting.</summary>
     public const bool ConfirmPurchases = true;
     public bool ConfirmDeletes { get => !Trusted && (_s.Get<bool?>(ConfirmDeletesKey) ?? true); set => _s.Set(ConfirmDeletesKey, value); }
+    /// <summary>Running or installing something, and handing a file or text to a web page.</summary>
+    public bool ConfirmReach { get => !Trusted && (_s.Get<bool?>(ConfirmReachKey) ?? true); set => _s.Set(ConfirmReachKey, value); }
     /// <summary>Whatever else is hard to undo: accounts, security, resets, and what it can't put a name to.</summary>
     public bool ConfirmOther { get => !Trusted && (_s.Get<bool?>(ConfirmOtherKey) ?? true); set => _s.Set(ConfirmOtherKey, value); }
     public bool ConfirmCalls { get => !Trusted && (_s.Get<bool?>(ConfirmCallsKey) ?? true); set => _s.Set(ConfirmCallsKey, value); }

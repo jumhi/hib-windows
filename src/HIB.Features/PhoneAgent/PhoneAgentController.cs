@@ -548,6 +548,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         if (k.HasFlag(AgentKind.Send)) Settings.ConfirmSending = false;
         if (k.HasFlag(AgentKind.Delete)) Settings.ConfirmDeletes = false;
         if (k.HasFlag(AgentKind.Call)) Settings.ConfirmCalls = false;
+        if (k.HasFlag(AgentKind.Run)) Settings.ConfirmReach = false;
         ResolveConfirmation(true);
     }
 
@@ -557,7 +558,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         if (AgentGuard.Of(question, all: true).HasFlag(AgentKind.Pay)) return false;
         if (Settings.Trusted) return true;
         var k = AgentGuard.Of(question);
-        return k == AgentKind.None ? !Settings.ConfirmOther : !(k.HasFlag(AgentKind.Send) && Settings.ConfirmSending) && !(k.HasFlag(AgentKind.Delete) && Settings.ConfirmDeletes) && !(k.HasFlag(AgentKind.Call) && Settings.ConfirmCalls);
+        return k == AgentKind.None ? !Settings.ConfirmOther : !(k.HasFlag(AgentKind.Send) && Settings.ConfirmSending) && !(k.HasFlag(AgentKind.Delete) && Settings.ConfirmDeletes) && !(k.HasFlag(AgentKind.Call) && Settings.ConfirmCalls) && !(k.HasFlag(AgentKind.Run) && Settings.ConfirmReach);
     }
 
     /// <summary>Asks here, on the PC the task was given to, and waits for the user.</summary>
@@ -681,6 +682,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         if (settings.ConfirmSending) confirm.Add("sending any message, email, comment or post");
         if (settings.ConfirmDeletes) confirm.Add("deleting anything");
         if (settings.ConfirmCalls) confirm.Add("placing calls or video calls");
+        if (settings.ConfirmReach) confirm.Add("running commands, installing something, uploading a file or text to a web page");
         if (settings.ConfirmOther) confirm.Add("changing settings that are hard to undo (accounts, security, resets)");
 
         return
