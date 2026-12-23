@@ -3,6 +3,13 @@ using HIB.Core.Phone;
 
 namespace HIB.FakePhone;
 
+static class TestSetup
+{
+    /// <summary>On Windows Setup would really start the exe it is given; the ones here are a few letters of text.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Begin() => HIB.Core.Install.Installer.Instead = _ => new(HIB.Services.CheckResult.Ok, "ok");
+}
+
 /// <summary>In-memory clipboard standing in for the desktop clipboard.</summary>
 public sealed class FakeClipboard : IClipboardBridge
 {

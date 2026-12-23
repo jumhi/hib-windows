@@ -48,6 +48,7 @@ public class DeskFeatureTests
     [AvaloniaFact]
     public async Task Every_row_of_the_feature_list_is_where_it_says()
     {
+        if (OperatingSystem.IsWindows()) return; // the stand-in for adb is a script, and Windows only starts a real adb.exe
         await using var h = await DeskHarness.StartAsync();
         // A stand-in for the phone's own screen connection, so what needs it shows too.
         var dir = Directory.CreateDirectory(Path.Combine(h.Host.Root, "tools")).FullName;

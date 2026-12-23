@@ -109,7 +109,9 @@ public sealed class Installer(IInstallShell shell, InstallPaths paths)
     public InstallPaths Paths { get; } = paths;
 
     /// <summary>Asks an H.I.B whether it can run on this PC (its <c>--check</c>), without touching the one that's installed.</summary>
-    public Func<string, HIB.Services.CheckResult> TryOut { get; set; } = RunCheck;
+    public Func<string, HIB.Services.CheckResult> TryOut { get; set; } = exe => (Instead ?? RunCheck)(exe);
+    /// <summary>Tests: their exe files are a few letters of text.</summary>
+    internal static Func<string, HIB.Services.CheckResult>? Instead { get; set; }
 
     /// <summary>What trying it out found, for the last page; null when it wasn't tried.</summary>
     public HIB.Services.CheckResult? Tried { get; private set; }

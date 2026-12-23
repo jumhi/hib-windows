@@ -16,6 +16,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Icon = ImageUtil.WindowIcon();
+        // A small or a much enlarged screen (a laptop at 150 %) has less room than the window likes.
+        if (Screens.Primary is { } screen)
+        {
+            var room = screen.WorkingArea.Size.ToSize(screen.Scaling > 0 ? screen.Scaling : 1);
+            (Width, Height) = (Math.Max(MinWidth, Math.Min(Width, room.Width - 24)), Math.Max(MinHeight, Math.Min(Height, room.Height - 24)));
+        }
         // The content is drawn under the title bar (like the Mac's full-size content view); the empty
         // strip at the top still drags the window. Caption buttons stay where the OS puts them.
         WindowDecorationProperties.SetElementRole(TitleStrip, WindowDecorationsElementRole.TitleBar);
