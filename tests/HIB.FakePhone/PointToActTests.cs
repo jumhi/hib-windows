@@ -142,7 +142,7 @@ public class PointToActTests
         await Fails("brightness_down", "This PC's display doesn't allow brightness control");
         await Fails("open_app", "No app chosen. Long-press the tile to pick one.");
         await Fails("open_app", "Couldn't find \"Nope\" on this PC.", "Nope");
-        await Fails("phone_audio", "Connect the phone with ADB first.");
+        await Fails("phone_audio", "Connect the phone's screen first.");
         await Fails("shortcut", DeskDeck.NotAvailable, "Focus");
         await Fails("dnd", DeskDeck.NotAvailable, "Focus");
         await Fails("frobnicate", DeskDeck.NotAvailable);

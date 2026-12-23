@@ -42,6 +42,7 @@ public sealed class DeskScene
     Size _size = new(1100, 720);
     Rect _safe = new(40, 100, 1020, 500);
     string? _at, _hover;
+    HashSet<string>? _only;
     bool _first = true;
 
     /// <summary>The user asked the computer for less motion: things are where they belong at once, and nothing moves by itself.</summary>
@@ -90,61 +91,118 @@ public sealed class DeskScene
         Arrange(!resized);
     }
 
-    /// <summary>Goes up to a device (null: back to the whole desk).</summary>
-    public void Go(string? device, Rect safe)
+    /// <summary>Goes up to a device (null: back to the whole desk). With <paramref name="only"/>, just these devices stay in sight.</summary>
+    public void Go(string? device, Rect safe, IEnumerable<string>? only = null)
     {
+        var few = only is null ? null : new HashSet<string>(only);
         if (device is not null && _stands.All(s => s.Thing.Device != device)) device = null;
-        if (_at == device && _safe == safe) return;
-        (_at, _safe) = (device, safe);
+        if (_at == device && _safe == safe && (few is null ? _only is null : _only?.SetEquals(few) ?? false)) return;
+        (_at, _safe, _only) = (device, safe, few);
         Arrange(true);
     }
+
+    /// <summary>How big the names above things are, in points: no device stands so near that a name would touch it or another name.</summary>
+    public IReadOnlyDictionary<string, Size>? Names
+    {
+        get;
+        set
+        {
+            if (value is null ? field is null : field is not null && field.Count == value.Count && value.All(v => field.TryGetValue(v.Key, out var had) && had == v.Value)) return;
+            field = value;
+            Arrange(true);
+        }
+    }
+
+    Size NameOf(Stand s) => Names is { } n ? n.TryGetValue(s.Thing.Id, out var size) ? size : default : _stands.Find(o => o.Thing.Device == s.Thing.Device) == s ? new Size(150, 44) : default;
+
+    bool Among(Stand s) => _only is null || _only.Contains(s.Thing.Device);
 
     void Arrange(bool smooth)
     {
         if (_stands.Count == 0) return;
-        const float low = 8, high = 24;
         smooth &= _placed && !Calm;
         var now = Camera;
-        Stand[] back = Row(s => !Front(s)), front = Row(Front);
-        // One row, or two with the small things in front: whichever shows everything larger.
-        void One() { Line([.. Around(back, front)], 0); }
-        void Two()
-        {
-            // So far apart that the front ones, with their names, end below the back ones.
-            var apart = 0.8f + (front.Max(s => s.Thing.Body.Tall) + 0.75f) / MathF.Tan(high * MathF.PI / 180);
-            Line(back, -apart / 2);
-            Line(front, apart / 2);
-        }
-        One();
-        var one = Fit(_stands, low, _at is null ? _safe : new Rect(_size));
+        var room = _at is null ? _safe : new Rect(_size);
+        var shown = _stands.Where(Among).ToList();
+        if (shown.Count == 0) shown = _stands;
+        Stand[] back = Row(shown, s => !Front(s)), front = Row(shown, Front);
+        // One row with the phone in front of it, or two rows with all small things in front: whichever shows everything larger.
+        var one = Settle(back, front, false, room);
         if (back.Length > 0 && front.Length > 0)
         {
-            Two();
-            var two = Fit(_stands, high, _at is null ? _safe : new Rect(_size));
-            if (Smallest(two) < Smallest(one) * 1.08) One(); else one = two;
+            var single = Smallest(one);
+            var two = Settle(back, front, true, room);
+            one = Smallest(two) < single * 1.08 ? Settle(back, front, false, room) : two;
         }
         if (_at is { } at)
         {
             var own = _stands.Where(s => s.Thing.Device == at).ToList();
-            var slab = own.All(s => s.Thing.Body.IsSlab);
-            // Up close its parts stand together, whatever is between them on the desk.
-            if (own.Count > 1) Line([.. own.OrderBy(s => s.X)], 0);
-            foreach (var s in own) s.Turn = slab ? 0 : own.Count > 1 ? s.Turn : s.Thing.Body.IsLaptop ? 0.24f : 0.1f;
-            one = Fit(own, 7.4f, _safe); // a phone leans back by just that much, so its glass is seen straight on
+            if (own.Count > 1) one = Together(own);
+            else
+            {
+                // A phone leans back by just these degrees, so its glass is seen straight on.
+                own[0].Turn = own[0].Thing.Body.IsSlab ? 0 : own[0].Thing.Body.IsLaptop ? 0.24f : 0.1f;
+                one = Fit(own, 7.4f, _safe);
+            }
         }
         (_from, _to, _moved) = (now, one, smooth ? 0 : 1);
         _placed = true;
 
-        double Smallest(DeskCamera c) => _stands.Min(s => c.ScaleAt(new V3(s.X, 1, s.Z), _size));
+        double Smallest(DeskCamera c) => shown.Min(s => c.ScaleAt(new V3(s.X, 1, s.Z), _size));
+    }
+
+    /// <summary>
+    /// Places everything and finds where to look from. How far apart things must be depends on how large their names are beside them,
+    /// and that on how far away the camera is: it goes round a few times until both agree.
+    /// </summary>
+    DeskCamera Settle(Stand[] back, Stand[] front, bool two, Rect room)
+    {
+        const float high = 24;
+        var all = back.Concat(front).ToList();
+        float px = 60, far = 30;
+        DeskCamera cam = _to;
+        for (var round = 0; round < 7; round++)
+        {
+            if (two)
+            {
+                // So far apart that the front ones, with their names, end below the back ones.
+                var apart = 0.8f + front.Max(s => s.Thing.Body.Tall + ((float)NameOf(s).Height + 22) / px) / MathF.Tan(high * MathF.PI / 180);
+                Line(back, -apart / 2, 0, px, far, room);
+                Line(front, apart / 2, 0, px, far, room);
+            }
+            else Line([.. Around(back, front)], 0, front.Any(s => s.Thing.Body.IsSlab) ? far * 0.2f : 0, px, far, room);
+            cam = Fit(all, two ? high : front.Any(s => s.Thing.Body.IsSlab) ? 11 : 8, room);
+            px = (px + (float)cam.ScaleAt(new V3(cam.At.X, 1, 0), _size)) / 2;
+            var d = cam.From - cam.At;
+            far = (far + MathF.Sqrt(d.Dot(d))) / 2;
+        }
+        return cam;
+    }
+
+    /// <summary>A computer with its case, up close: turned a little, the case half in front of the monitor's side.</summary>
+    DeskCamera Together(List<Stand> own)
+    {
+        const float turn = -0.30f;
+        var row = own.OrderBy(s => s.Thing.Order ?? 0).ToList();
+        var x = 0f;
+        foreach (var s in row)
+        {
+            var w = s.Thing.Body.Half * 2;
+            if (s.Thing.Body.HasGlass) { (s.X, s.Z) = (x + w / 2, 0); x += w + 0.35f; }
+            else (s.X, s.Z) = (x - 0.35f - w * 0.1f, 1.9f);
+        }
+        float mid = x / 2, c = MathF.Cos(turn), n = MathF.Sin(turn);
+        foreach (var s in row) (s.X, s.Z, s.Turn) = ((s.X - mid) * c + s.Z * n, -(s.X - mid) * n + s.Z * c, turn);
+        return Fit(own, 7.4f, _safe, 34);
     }
 
     static bool Front(Stand s) => s.Thing.Body.IsSlab || s.Thing.Body.IsLaptop;
 
-    Stand[] Row(Func<Stand, bool> which) => _stands.Select((s, i) => (s, i)).Where(p => which(p.s))
+    Stand[] Row(List<Stand> from, Func<Stand, bool> which) => from.Select((s, i) => (s, i)).Where(p => which(p.s))
         .OrderBy(p => p.s.Thing.Order ?? _stands.Where(o => o.Thing.Device == p.s.Thing.Device).Select(o => o.Thing.Order).FirstOrDefault(o => o is not null) ?? double.MaxValue).ThenBy(p => p.i).Select(p => p.s).ToArray();
 
-    /// <summary>The big ones where they really are, the others beside what they belong to, phones last.</summary>
-    static IEnumerable<Stand> Around(Stand[] back, Stand[] front)
+    /// <summary>The big ones where they really are, laptops beside what they belong to, phones between two computers near the middle.</summary>
+    static List<Stand> Around(Stand[] back, Stand[] front)
     {
         var all = back.ToList();
         foreach (var s in front.Where(s => s.Thing.Body.IsLaptop))
@@ -153,31 +211,53 @@ public sealed class DeskScene
             var at = own >= 0 ? own : s.Thing.Order is { } x ? all.FindIndex(o => o.Thing.Order > x) : 0;
             all.Insert(at < 0 ? all.Count : at, s);
         }
-        return all.Concat(front.Where(s => !s.Thing.Body.IsLaptop));
+        float Width(Stand s) => s.Thing.Body.Half * 2 + 0.8f;
+        float half = all.Sum(Width) / 2, gone = 0, best = float.MaxValue;
+        var place = all.Count;
+        for (var i = 1; i < all.Count; i++)
+        {
+            gone += Width(all[i - 1]);
+            if (all[i - 1].Thing.Device == all[i].Thing.Device || MathF.Abs(gone - half) >= best) continue;
+            (best, place) = (MathF.Abs(gone - half), i);
+        }
+        all.InsertRange(place, front.Where(s => !s.Thing.Body.IsLaptop));
+        return all;
     }
 
-    static void Line(Stand[] row, float z)
+    /// <param name="before">How far in front of the row the phones stand.</param>
+    void Line(IReadOnlyList<Stand> row, float z, float before, float px, float far, Rect room)
     {
         const float gap = 0.8f;
-        float Slot(Stand s) => MathF.Max(s.Thing.Body.Half * 2 + gap + (s.Thing.Body.IsLaptop ? 0.8f : 0), 1.9f);
+        float Nearer(float at) => far / MathF.Max(1, far - at);
+        // Names never take more than there is.
+        var most = room.Width / row.Count(s => NameOf(s).Width > 0) * 0.94;
+        float Slot(Stand s)
+        {
+            var at = s.Thing.Body.IsSlab ? z + before : z;
+            var body = (s.Thing.Body.Half * 2 + (s.Thing.Body.IsLaptop ? 1.1f : 0)) * Nearer(at) / Nearer(z) + gap;
+            var name = NameOf(s).Width is > 0 and var w ? (float)Math.Min(w + 26, most) / (px * Nearer(z)) : 0;
+            return MathF.Max(MathF.Max(body, name), 1.9f);
+        }
         var x = -row.Sum(Slot) / 2;
         foreach (var s in row)
         {
-            s.X = x + Slot(s) / 2;
-            s.Z = z;
+            var front = s.Thing.Body.IsSlab ? before : 0;
+            // What stands nearer is seen further out: it's put as much further in.
+            s.X = (x + Slot(s) / 2) * Nearer(z) / Nearer(z + front);
+            s.Z = z + front;
             x += Slot(s);
             s.Turn = Math.Clamp(-s.X * 2.1f, -14, 14) * MathF.PI / 180;
         }
     }
 
     /// <summary>The nearest place from which all of these are inside <paramref name="room"/>.</summary>
-    DeskCamera Fit(IReadOnlyList<Stand> stands, float up, Rect room)
+    DeskCamera Fit(IReadOnlyList<Stand> stands, float up, Rect room, float lens = 24)
     {
         var points = stands.SelectMany(s => Corners(s, s.Turn)).ToArray();
         var mid = new V3((points.Min(p => p.X) + points.Max(p => p.X)) / 2, points.Max(p => p.Y) / 2, (points.Min(p => p.Z) + points.Max(p => p.Z)) / 2);
         var dir = new V3(0, MathF.Sin(up * MathF.PI / 180), MathF.Cos(up * MathF.PI / 180));
         // A very wide window looks through a longer lens: nothing at its ends is pulled out of shape.
-        var fov = MathF.Min(24, 2 * MathF.Atan(0.55f / (float)(_size.Width / _size.Height)) * 180 / MathF.PI);
+        var fov = MathF.Min(lens, 2 * MathF.Atan(0.55f / (float)(_size.Width / _size.Height)) * 180 / MathF.PI);
         DeskCamera From(float d) => new(mid + dir * d, mid, fov);
         Rect Seen(DeskCamera c) => Around(points.Select(p => c.Spot(p, _size)));
         float near = 4, far = 400;
@@ -206,7 +286,7 @@ public sealed class DeskScene
     static IEnumerable<V3> Corners(Stand s, float turn)
     {
         var b = s.Thing.Body;
-        float back = b.IsLaptop ? -1.5f : -0.45f, near = b.IsSlab ? 0.35f : b.Model == "tower" ? 1.05f : b.IsLaptop ? 1.1f : 0.75f, c = MathF.Cos(turn), n = MathF.Sin(turn);
+        float back = b.IsLaptop ? -1.5f : -0.45f, near = b.IsSlab ? 0.35f : b.Model == "tower" ? 1.05f : b.IsLaptop ? 1.1f : MathF.Max(0.75f, b.Sag), c = MathF.Cos(turn), n = MathF.Sin(turn);
         foreach (var x in new[] { -b.Half, b.Half })
             foreach (var y in new[] { 0, b.Tall })
                 foreach (var z in new[] { back, near })
@@ -261,7 +341,7 @@ public sealed class DeskScene
         || MathF.Abs(Goal(s).Light - s.Light) > 0.002f || MathF.Abs(Goal(s).Seen - s.Seen) > 0.002f || MathF.Abs(Goal(s).Lean - s.Lean) > 0.002f || MathF.Abs(s.Rise - 1) > 0.002f);
 
     (float Light, float Seen, float Lean) Goal(Stand s) =>
-        (s.Thing.On ? 1 : 0.0f, _at is null || s.Thing.Device == _at ? 1 : 0, _hover is not null && _at is null && Find(_hover)?.Thing.Device == s.Thing.Device ? 1 : 0);
+        (s.Thing.On ? 1 : 0.0f, (_at is null ? Among(s) : s.Thing.Device == _at) ? 1 : 0, _hover is not null && _at is null && Find(_hover)?.Thing.Device == s.Thing.Device ? 1 : 0);
 
     /// <summary>Lets <paramref name="dt"/> seconds go by.</summary>
     public void Step(double dt)
@@ -381,7 +461,9 @@ public sealed class DeskScene
     public Point Above(string thing)
     {
         if (Find(thing) is not { } s) return default;
-        return Camera.Spot(new V3(s.X, s.Thing.Body.Tall + s.Lean * 0.09f, s.Z), _size);
+        // A laptop's lid stands at its back edge.
+        var back = s.Thing.Body.IsLaptop ? 1.35f : 0;
+        return Camera.Spot(new V3(s.X - MathF.Sin(s.Turn) * back, s.Thing.Body.Tall + s.Lean * 0.09f, s.Z - MathF.Cos(s.Turn) * back), _size);
     }
 
     /// <summary>The glass of a device that is looked at straight on, for what lies on it.</summary>

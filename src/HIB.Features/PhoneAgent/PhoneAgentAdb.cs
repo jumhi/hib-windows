@@ -24,7 +24,7 @@ public sealed class PhoneAgentAdbException : Exception
     public PhoneAgentAdbException(string message) : base(message) { }
 
     public static PhoneAgentAdbException NotConnected() =>
-        new("The phone isn't connected over ADB. Turn on Wireless Debugging (or plug in the cable) and connect from H.I.B.");
+        new("The phone's screen isn't connected. Connect it from the phone's page in H.I.B.");
     public static PhoneAgentAdbException AdbMissing() => new("adb isn't installed on this PC.");
 }
 

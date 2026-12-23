@@ -115,7 +115,7 @@ public class RoomUiTests
     public async Task Arrange_opens_your_desk_with_true_proportions_and_the_crossing_glows()
     {
         await using var d = await StartAsync();
-        d.Main.Navigate("devices");
+        d.Main.Navigate("device:" + MacName);
         await RoamUiTests.PumpUntil(() => d.Main.Devices.CanArrange);
         Assert.True(d.Main.Devices.CanArrange);
         var text = string.Join("\n", d.Window.GetVisualDescendantsText());

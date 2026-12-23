@@ -280,7 +280,8 @@ public sealed partial class DeskView : Panel
         var stand = _main.Stand;
         var room = DeskLayout.Room(Bounds.Size, stand, _foot);
         _scene.Room(Bounds.Size, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room);
-        _scene.Go(stand == Stand.Beside ? _main.AtDevice : null, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room);
+        _scene.Go(stand == Stand.Beside ? _main.AtDevice : null, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room,
+            _main.Place == "pair" ? [DeskViewModel.Self, HIB.Core.Space.SpaceIds.Phone] : null); // beside the code only the two it is about
         _names.IsVisible = stand != Stand.Wide;
         PlaceGlass();
         Wake();
@@ -316,6 +317,9 @@ public sealed partial class DeskView : Panel
     {
         if (_main is null || Bounds.Width < 10) return;
         var beside = _main.Stand == Stand.Beside;
+        // In steps, so a battery going from 9 to 10 doesn't move the desk.
+        foreach (var c in _labels.Values) if (c.DesiredSize.Width < 1) { c.IsVisible = true; c.Measure(Size.Infinity); }
+        _scene.Names = _labels.Where(l => l.Value.DesiredSize.Width > 1).ToDictionary(l => l.Key, l => new Size(Math.Ceiling(l.Value.DesiredSize.Width / 24) * 24, Math.Ceiling(l.Value.DesiredSize.Height / 12) * 12));
         var at = new List<(Control C, double X, double Y, double W, double H)>();
         foreach (var (thing, c) in _labels)
         {
@@ -337,7 +341,7 @@ public sealed partial class DeskView : Panel
     }
 
     /// <summary>Moves boxes at about the same height apart until none touch, and keeps them inside.</summary>
-    public static IReadOnlyList<(T Item, double X, double Y)> Spread<T>(IReadOnlyList<(T Item, Rect R)> boxes, Rect room, double gap = 6)
+    public static IReadOnlyList<(T Item, double X, double Y)> Spread<T>(IReadOnlyList<(T Item, Rect R)> boxes, Rect room, double gap = 12)
     {
         var x = boxes.Select(b => b.R.X).ToArray();
         for (var round = 0; round < 40; round++)

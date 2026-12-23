@@ -98,10 +98,10 @@ public partial class WebcamViewModel : ViewModelBase
         UsbStatus = Camera.Support switch
         {
             UsbWebcamSupport.Checking => "Checking the phone…",
-            UsbWebcamSupport.NoAdb => "ADB isn't connected.",
+            UsbWebcamSupport.NoAdb => "The phone's screen isn't connected.",
             UsbWebcamSupport.Supported => active ? "Webcam mode is ON." : $"Supported. USB is currently: {string.Join(", ", Camera.Functions)}",
             UsbWebcamSupport.Unsupported => "This phone doesn't offer Android's USB webcam mode (ro.usb.uvc.enabled is off). Use the wireless camera below.",
-            _ => Adb.IsConnected ? "Not checked yet." : "Connect ADB (Wireless debugging) to check.",
+            _ => Adb.IsConnected ? "Not checked yet." : "Connect the phone's screen to check.",
         };
         UsbCanStart = !Camera.UsbBusy && Camera.Support == UsbWebcamSupport.Supported && !active;
         UsbCanStop = !Camera.UsbBusy && active;

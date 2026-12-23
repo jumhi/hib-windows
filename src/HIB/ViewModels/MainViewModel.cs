@@ -220,8 +220,8 @@ public partial class MainViewModel : ViewModelBase
         else switch (key)
         {
             case "desk": stand = Stand.Desk; break;
-            case "notifications": (content, title, device, stand) = (Notifications, null, Phone, Stand.Beside); break;
-            case "apps": (content, title, device, stand) = (Apps, null, Phone, Stand.Beside); break;
+            case "notifications": (content, title, device, stand) = (Notifications, "Notifications", Phone, Stand.Beside); break;
+            case "apps": (content, title, device, stand) = (Apps, "Apps", Phone, Stand.Beside); break;
             case "files": (content, title) = (Page(key, () => new FilesViewModel(_app)), "Files"); break;
             case "agent" or "agent.key" when _app.Features is { } f:
                 var agent = Page("agent", () => new PhoneAgentViewModel(_app, f));
@@ -258,7 +258,7 @@ public partial class MainViewModel : ViewModelBase
         if (content is NotificationsViewModel n) n.MarkSeen();
         var tab = IsSettings ? "settings" : key == "agent.key" ? "agent" : Tabs.Any(t => t.Key == key) ? key : "desk";
         foreach (var t in Tabs) t.IsSelected = t.Key == tab;
-        foreach (var name in new[] { nameof(Place), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(Place), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass), nameof(BackTitle), nameof(BackSpoken) }) OnPropertyChanged(name);
         if (stand == Stand.Desk && _app.Desk.HintUses < 12) _app.Desk.HintUses++;
         RefreshPage();
         Moved?.Invoke();
@@ -271,13 +271,31 @@ public partial class MainViewModel : ViewModelBase
 
     string? Phone => _app.Core.Space.Devices.FirstOrDefault(d => d.IsPhone)?.Id;
 
+    string Out()
+    {
+        var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == _place);
+        return _place == "agent.key" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
+    }
+
+    /// <summary>Where Back leads: "Desk", "Galaxy S26 Ultra", "General".</summary>
+    public string BackTitle
+    {
+        get
+        {
+            var to = Out();
+            if (SettingsQuery.Length > 0) return Areas.FirstOrDefault(a => a.IsSelected)?.Title ?? "Settings";
+            if (to.StartsWith("device:")) return to["device:".Length..].Split('#')[0] is var id && id == DeskViewModel.Self ? "This PC" : _app.Core.Space.Find(id)?.Name ?? "Desk";
+            return ViewModels.Area.All.FirstOrDefault(a => a.Key == to)?.Title ?? Tabs.FirstOrDefault(t => t.Key == to)?.Title ?? "Desk";
+        }
+    }
+    public string BackSpoken => "Back to " + BackTitle;
+
     /// <summary>One step out, and in the end the desk.</summary>
     [RelayCommand]
     public void Back()
     {
         if (SettingsQuery.Length > 0) { SettingsQuery = ""; return; }
-        var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == _place);
-        var to = _place == "agent.key" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
+        var to = Out();
         _from = null;
         Navigate(to);
     }
@@ -288,6 +306,7 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnSettingsQueryChanged(string value)
     {
+        OnPropertyChanged(nameof(BackTitle));
         if (!IsSettings) return;
         var area = Areas.FirstOrDefault(a => a.IsSelected)?.Area ?? ViewModels.Area.All[0];
         if (value.Trim().Length == 0)

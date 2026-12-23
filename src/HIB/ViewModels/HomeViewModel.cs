@@ -114,12 +114,12 @@ public partial class HomeViewModel : ViewModelBase
     [ObservableProperty] public partial bool IsAdbWired { get; set; }
     [ObservableProperty] public partial bool IsAudioHere { get; set; }
     [ObservableProperty] public partial bool IsMirroring { get; set; }
-    [ObservableProperty] public partial string AdbText { get; set; } = "ADB isn't connected";
+    [ObservableProperty] public partial string AdbText { get; set; } = "Its screen isn't connected";
     /// <summary>Mirror / Desktop show "Starting…" from the click until scrcpy is launched.</summary>
     [ObservableProperty] public partial string MirrorLabel { get; set; } = "Mirror";
     [ObservableProperty] public partial string DesktopLabel { get; set; } = "Desktop";
     public string AdbModeIcon => IsAdbWired ? Icons.Cable : Icons.Radio;
-    public string AdbModeText => IsAdbWired ? "Wired ADB" : "Wireless ADB";
+    public string AdbModeText => IsAdbWired ? "By cable" : "Over Wi-Fi";
     public string LinkText => IsConnected ? $"Connected over Wi-Fi · {_app.Core.Link.Device?.IpAddress}" : "Not connected";
 
     // ---- quick actions ----
@@ -191,7 +191,7 @@ public partial class HomeViewModel : ViewModelBase
             DeviceDetail = "";
             Battery = -1;
             HintText = _app.Core.Settings.LastPhoneName is null
-                ? "Scan the QR code with H.I.B on your phone."
+                ? "Point your phone at the code."
                 : $"Open H.I.B on {_app.Core.Settings.LastPhoneName} or press Reconnect.";
             return;
         }
@@ -215,9 +215,9 @@ public partial class HomeViewModel : ViewModelBase
         IsAudioHere = f.Audio.IsActive;
         IsMirroring = f.Mirror.IsMirroring;
         // SPACE.md §13: the keeper's quiet line ("ADB · connected" / "ADB · reconnecting…").
-        AdbText = f.Adb.IsConnected ? $"ADB · connected ({(IsAdbWired ? "USB" : "Wi-Fi")})"
+        AdbText = f.Adb.IsConnected ? $"Its screen is connected ({(IsAdbWired ? "cable" : "Wi-Fi")})"
             : f.Keeper.State == HIB.Features.Adb.AdbKeeperState.Reconnecting ? f.Keeper.Status
-            : f.Adb.IsConnecting ? "Connecting ADB…" : "ADB isn't connected";
+            : f.Adb.IsConnecting ? "Connecting its screen…" : "Its screen isn't connected";
         var starting = f.Launcher.StartingKind;
         MirrorLabel = starting is MirrorKind.Mirror or MirrorKind.App ? "Starting…" : "Mirror";
         DesktopLabel = starting is MirrorKind.Desktop ? "Starting…" : "Desktop";

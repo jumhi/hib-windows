@@ -18,7 +18,7 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
               <TextBlock Text="Throw things between your devices" Classes="headline"/>
               <TextBlock Classes="caption" TextWrapping="Wrap"
-                         Text="On the phone, share a photo, video, file or link to Flick and throw it up toward a device. It flies onto that device's screen. From this PC, drop files on a device in the Devices tab."/>
+                         Text="On the phone, share a photo, video, file or link to Flick and throw it up toward a device. It flies onto that device's screen. From this PC, drop files on a device on your desk."/>
             </StackPanel>
           </Grid>
           <Border Classes="divider"/>

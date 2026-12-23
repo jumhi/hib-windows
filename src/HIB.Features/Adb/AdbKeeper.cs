@@ -111,13 +111,13 @@ public sealed class AdbKeeper : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The quiet line for the UI: "ADB · connected", "ADB · reconnecting…", or empty when there's nothing to keep.</summary>
+    /// <summary>The quiet line for the UI: "Its screen is connected", "Connecting its screen again…", or empty when there's nothing to keep.</summary>
     public string Status => StatusFor(State);
 
     public static string StatusFor(AdbKeeperState state) => state switch
     {
-        AdbKeeperState.Connected => "ADB · connected",
-        AdbKeeperState.Reconnecting => "ADB · reconnecting…",
+        AdbKeeperState.Connected => "Its screen is connected",
+        AdbKeeperState.Reconnecting => "Connecting its screen again…",
         _ => "",
     };
 

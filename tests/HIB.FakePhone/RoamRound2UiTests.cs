@@ -7,7 +7,7 @@ using HIB.Views.Roam;
 
 namespace HIB.FakePhone;
 
-/// <summary>Roam round 2 in the app (SPACE.md §12): the Devices row's speeds, latency and "Get log", the pills, and Settings.</summary>
+/// <summary>Roam round 2 in the app (SPACE.md §12): the Devices row's speeds, latency and "Get its log", the pills, and Settings.</summary>
 public class RoamRound2UiTests
 {
     const string MacName = RoamUiTests.MacName;
@@ -18,7 +18,7 @@ public class RoamRound2UiTests
     public async Task Devices_row_sets_speeds_and_natural_scrolling_shows_latency_and_gets_the_macs_log()
     {
         await using var s = await RoamUiTests.Setup.StartAsync();
-        s.Main.Navigate("devices");
+        s.Main.Navigate($"device:{MacName}#settings");
         await PumpUntil(() => s.MacCard?.HasRoam == true);
         var card = s.MacCard!;
         Assert.Equal(1, card.RoamPointerSpeed);
@@ -37,14 +37,14 @@ public class RoamRound2UiTests
         // §12.3 a slow Wi-Fi link: the latency and the tip.
         var link = s.Host.Core.SpaceEngine.Network.Get(MacName)!;
         for (var i = 0; i < LatencyMeter.Samples; i++) link.Latency.Add(38);
-        await PumpUntil(() => s.MacCard!.RoamLatencyText == "Latency 38 ms");
+        await PumpUntil(() => s.MacCard!.RoamLatencyText == "Answers in 38 ms");
         Assert.True(s.MacCard!.RoamSlowLink);
         await PumpUntil(() => string.Join("\n", s.Window.GetVisualDescendantsText()).Contains("5 GHz"), 1500);
         var text = string.Join("\n", s.Window.GetVisualDescendantsText());
         Assert.Contains("Wi-Fi is adding delay — 5 GHz or a cable to one computer helps", text);
-        Assert.Contains("Pointer speed", text);
-        Assert.Contains("Natural scrolling", text);
-        Assert.Contains("Get log", text);
+        Assert.Contains("Scroll speed there", text);
+        Assert.Contains("Turn the wheel around there", text);
+        Assert.Contains("Get its log", text);
 
         // §12.2 Get log: peerDiag over the link, saved by name next to this PC's logs, shown in its folder.
         var dir = Path.Combine(s.Host.Root, "logs");
@@ -112,11 +112,11 @@ public class RoamRound2UiTests
     public async Task Settings_turn_game_mode_and_lock_together_off_and_on()
     {
         await using var s = await RoamUiTests.Setup.StartAsync();
-        s.Main.Navigate("general");
-        await PumpUntil(() => string.Join("\n", s.Window.GetVisualDescendantsText()).Contains("Lock together"), 2000);
+        s.Main.Navigate("s.computers");
+        await PumpUntil(() => string.Join("\n", s.Window.GetVisualDescendantsText()).Contains("Lock them together"), 2000);
         var text = string.Join("\n", s.Window.GetVisualDescendantsText());
-        Assert.Contains("Game mode · automatic", text);
-        Assert.Contains("Ctrl+Alt+Shift+arrows", text);
+        Assert.Contains("Games keep the mouse", text);
+        Assert.Contains("Keyboard shortcuts", text);
         Assert.True(s.Main.Settings.RoamGameMode);
         Assert.True(s.Main.Settings.RoamLockTogether);
         s.Main.Settings.RoamGameMode = false;

@@ -74,13 +74,13 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
         HibFeatures.Log?.Invoke($"[mirror] {Capitalized(what)} requested for {phone}");
         try
         {
-            Progress($"Starting {what}…", _f.Adb.IsConnected ? "Opening the phone screen…" : $"Connecting to {phone} over ADB…");
+            Progress($"Starting {what}…", _f.Adb.IsConnected ? "Opening the phone screen…" : $"Connecting to {phone}…");
             var adbProblem = await EnsureAdbAsync();
             if (adbProblem is { } p)
             {
                 if (!p.Setup)
                 {
-                    Problem("Couldn't connect to the phone over ADB", p.Reason);
+                    Problem("Couldn't connect your phone's screen", p.Reason);
                     return null;
                 }
                 // Not a dead end: the "Set up mirroring" card takes it from here and offers this same action when ready.
@@ -98,11 +98,11 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
                 if (!_f.Adb.IsConnected && _f.Adb.HasAdb)
                 {
                     CloseCard();
-                    LastProblem = _f.Mirror.LastError ?? "ADB isn't connected.";
+                    LastProblem = _f.Mirror.LastError ?? "The phone's screen isn't connected.";
                     _f.Setup.Show(LastProblem, request);
                     return null;
                 }
-                Problem($"Couldn't start {what}", _f.Mirror.LastError ?? "scrcpy didn't start.");
+                Problem($"Couldn't start {what}", _f.Mirror.LastError ?? "The window didn't open.");
                 return null;
             }
             _waitingFor = session.Id;
@@ -138,7 +138,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
         {
             if (await adb.VerifyConnectedAsync()) return null;
             stale = true;
-            Progress("Reconnecting ADB…", "The phone's Wireless debugging port changed. Getting the new one…");
+            Progress("Connecting again…", "Your phone changed its connection. Getting the new one…");
         }
         if (adb.WiredAdbEnabled && await adb.ResolveWiredSerialAsync() is not null) return null;
 
@@ -180,7 +180,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
             }
             return (AdbService.Explain(r), true);
         }
-        return adb.IsConnected ? null : ("ADB is still busy connecting to the phone.", true);
+        return adb.IsConnected ? null : ("It's still connecting to the phone.", true);
     }
 
     /// <summary>Asks the phone to re-send its ADB ports and waits (≤ 3 s) for the updated device message.</summary>
@@ -209,7 +209,7 @@ public sealed partial class MirrorLauncher : CommunityToolkit.Mvvm.ComponentMode
 
     void OnSlow(MirrorSlow e)
     {
-        var last = string.IsNullOrWhiteSpace(e.LastLine) ? "scrcpy hasn't printed anything yet." : "Last message: " + e.LastLine;
+        var last = string.IsNullOrWhiteSpace(e.LastLine) ? "Nothing has come from the phone yet." : "Last message: " + e.LastLine;
         var vm = NewCard("Mirroring is taking long", $"The window hasn't opened yet. {last}", seconds: 25);
         var session = e.Session;
         vm.Buttons.Add(new ToastButton("Stop", () => { _f.Mirror.Stop(session); vm.Close(); }, "danger"));

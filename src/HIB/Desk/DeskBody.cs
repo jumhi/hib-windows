@@ -33,6 +33,8 @@ public sealed record DeskBody(string Model, Color Side, Color Back, float Monito
     public bool HasGlass => Model is not ("tower" or "mini" or "studio");
     public string Keys => Model == "laptop" ? "keys_pc.png" : "keys_apple.png";
     public float Half => IsMonitor ? MonitorW * Unit / 2 : Sizes[Model].Half;
+    /// <summary>How far the ends of a curved screen come forward.</summary>
+    public float Sag => IsMonitor && Round > 0 ? Half * Half / (2 * Round * Unit) : 0;
     public float Tall => IsMonitor ? 0.66f + MonitorH * Unit : Sizes[Model].Tall;
     /// <summary>How far it reaches towards you.</summary>
     public float Near => IsLaptop ? 1.25f : 0.9f;

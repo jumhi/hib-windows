@@ -198,17 +198,17 @@ public sealed class MirrorService : ObservableObject, IDisposable
         var error = ScrcpyOutput.ExtractError(output);
         var last = ScrcpyOutput.LastMeaningfulLine(output);
         if (code != 0 && ScrcpyOutput.IndicatesPairing(output))
-            return new(true, "The phone needs to be paired for ADB",
-                error ?? "This computer isn't authorized to debug the phone. Pair it with the ADB QR code or adb pair.", true);
+            return new(true, "The phone doesn't know this PC yet",
+                error ?? "Press Connect its screen on the phone's page and follow the steps.", true);
         if (code == 0)
         {
             if (windowShown) return new(false, "", "", false); // the user closed the window
-            return new(true, "Mirroring closed before its window opened",
-                error ?? (last is null ? "scrcpy ended without showing a window." : "scrcpy said: " + last), false);
+            return new(true, "The phone's screen closed before it opened",
+                error ?? (last is null ? "It ended without a reason." : "It said: " + last), false);
         }
         if (code == 2)
-            return new(true, "The phone disconnected", error ?? "The ADB connection to the phone dropped.", false);
-        var title = windowShown ? "Mirroring stopped" : "Mirroring couldn't start";
+            return new(true, "The phone disconnected", error ?? "The connection to its screen dropped.", false);
+        var title = windowShown ? "The phone's screen closed" : "The phone's screen couldn't open";
         var reason = error ?? (last is null ? $"scrcpy exited with code {code} and printed nothing." : $"scrcpy exited with code {code}: {last}");
         return new(true, title, reason, false);
     }
@@ -220,7 +220,7 @@ public sealed class MirrorService : ObservableObject, IDisposable
         if (scrcpy is null)
         {
             LastError = OperatingSystem.IsWindows()
-                ? "H.I.B couldn't find scrcpy.exe. Reinstall H.I.B (it ships in its tools folder)."
+                ? "A part of H.I.B is missing. Install H.I.B again."
                 : "H.I.B couldn't find the scrcpy binary.";
             _adb.AppendLog("\nscrcpy not found.");
             return null;
@@ -233,8 +233,8 @@ public sealed class MirrorService : ObservableObject, IDisposable
         if (wiredSerial is null && (string.IsNullOrEmpty(_adb.ConnectedIp) || _adb.Port <= 0))
         {
             LastError = _adb.WiredAdbEnabled
-                ? "Wired ADB is on but no phone is plugged in, and the phone isn't connected over Wi-Fi ADB."
-                : "Connect the phone over ADB first.";
+                ? "No phone is plugged in, and its screen isn't connected over Wi-Fi either."
+                : "Connect the phone's screen first.";
             return null;
         }
 

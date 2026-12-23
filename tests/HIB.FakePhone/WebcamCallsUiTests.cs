@@ -40,7 +40,7 @@ public class WebcamCallsUiTests
         Assert.Null(features.Calls.Status);  // invalid numbers never reach the service
         calls.Number = "+966 50 123 4567";
         await calls.CallCommand.ExecuteAsync(null);
-        Assert.Contains("ADB", features.Calls.Status);
+        Assert.Contains("connect the phone's screen", features.Calls.Status);
 
         window.AllowClose = true;
         window.Close();

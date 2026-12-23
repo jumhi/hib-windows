@@ -191,7 +191,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
             Tile("ring", ringing ? "Stop ringing" : "Ring phone", Icons.BellRing, () => home.RingCommand.Execute(null), ringing);
             if (F is { } g)
             {
-                Tile("browse", "Look through its files", Icons.Search, () => _main.Navigate("search"));
+                Tile("browse", "Its files", Icons.Search, () => _main.Navigate("search"));
                 Tile("apps", "Open an app", Icons.LayoutGrid, () => _main.Navigate("apps"));
                 Tile("map", "Find on map", Icons.MapPin, () => _main.Navigate("findmy"));
                 Tile("call", "Call someone", Icons.Phone, () => _main.Navigate("calls"));

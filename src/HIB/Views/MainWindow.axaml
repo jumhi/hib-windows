@@ -15,7 +15,8 @@
     <Border x:Name="TitleStrip" Height="66" VerticalAlignment="Top" Background="Transparent"/>
 
     <!-- ===== the page ===== -->
-    <Border x:Name="Page" Classes="panel page" CornerRadius="22" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding HasPage}" ClipToBounds="True">
+    <Panel x:Name="PageRoom" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding HasPage}">
+    <Border x:Name="Page" Classes="panel page" CornerRadius="22" VerticalAlignment="Center" ClipToBounds="True">
       <Grid ColumnDefinitions="Auto,*">
         <!-- Settings' nine pages, all in sight -->
         <Border Width="238" IsVisible="{Binding IsSettings}" Background="#14000000" BorderBrush="#1AFFFFFF" BorderThickness="0,0,1,0">
@@ -44,6 +45,7 @@
         </Grid>
       </Grid>
     </Border>
+    </Panel>
 
     <!-- ===== on the desk: what it asks, and what you can ask ===== -->
     <StackPanel x:Name="Foot" Spacing="10" Margin="18,0,18,20" MaxWidth="660" VerticalAlignment="Bottom" IsVisible="{Binding IsDesk}">
@@ -57,7 +59,23 @@
             </StackPanel>
             <Button Grid.Column="2" Content="Not now" Command="{Binding Anywhere.NotNowCommand}" VerticalAlignment="Center"/>
           </Grid>
-          <c:AnywhereList DataContext="{Binding Anywhere}" MaxHeight="170" Margin="0,0,0,6"/>
+          <ScrollViewer MaxHeight="84" Margin="12,0,6,10">
+            <ItemsControl ItemsSource="{Binding Anywhere.Items}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AnywhereItem">
+                  <Border Height="34" CornerRadius="17" Background="#14FFFFFF" Padding="13,0,5,0" Margin="0,0,6,6">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                      <TextBlock Text="{Binding Name}" MaxWidth="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13"/>
+                      <c:Icon Data="{x:Static vm:Icons.Check}" Size="15" StrokeThickness="2.8" Foreground="{StaticResource HibLime}" IsVisible="{Binding IsReady}" Margin="0,0,7,0" AutomationProperties.Name="Ready"/>
+                      <TextBlock Text="{Binding State}" IsVisible="{Binding HasState}" Classes="muted" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <Button Classes="primary" Padding="11,3" FontSize="12.5" CornerRadius="12" Content="{Binding Button}" Command="{Binding SetUpCommand}" IsVisible="{Binding HasButton}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}"/>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
         </StackPanel>
       </Border>
       <Grid ColumnDefinitions="*,Auto">
@@ -86,8 +104,8 @@
 
     <!-- ===== the bar ===== -->
     <Button x:Name="BackButton" Classes="small" CornerRadius="19" Height="38" Padding="11,0,16,0" Margin="18,14,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Command="{Binding BackCommand}"
-            IsVisible="{Binding CanGoBack}" VerticalContentAlignment="Center" AutomationProperties.Name="Back" ToolTip.Tip="Back (Esc)">
-      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Data="{x:Static vm:Icons.ChevronLeft}" Size="17"/><TextBlock Text="Back"/></StackPanel>
+            IsVisible="{Binding CanGoBack}" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding BackSpoken}" ToolTip.Tip="Back (Esc)">
+      <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Data="{x:Static vm:Icons.ChevronLeft}" Size="17"/><TextBlock Text="{Binding BackTitle}" MaxWidth="150" TextTrimming="CharacterEllipsis"/></StackPanel>
     </Button>
     <Border x:Name="Bar" Classes="bar" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0">
       <ItemsControl ItemsSource="{Binding Tabs}">

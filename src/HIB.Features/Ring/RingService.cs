@@ -58,7 +58,7 @@ public sealed class RingService : ObservableObject, IDisposable
         if (!sentOverLink && (_adb.CurrentSerial is null || _adb.AdbPath is null))
         {
             // (The Mac sets this error and then flips the button on anyway; we don't.)
-            LastError = "Phone isn't connected over Wi-Fi, Bluetooth or ADB.";
+            LastError = "Your phone can't be reached right now.";
             SetRinging(false);
             return;
         }
@@ -107,7 +107,7 @@ public sealed class RingService : ObservableObject, IDisposable
         {
             if (start && !_link.IsConnected)
             {
-                LastError = "Phone isn't connected over Wi-Fi, Bluetooth or ADB.";
+                LastError = "Your phone can't be reached right now.";
                 IsRinging = false;
             }
             return;

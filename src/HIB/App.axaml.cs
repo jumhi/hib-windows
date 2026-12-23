@@ -71,7 +71,7 @@ public partial class App : Application
                 controller.Toasts.Show(new ToastViewModel
                 {
                     Caption = "H.I.B",
-                    Title = $"Port {core.Link.Port} is busy",
+                    Title = "H.I.B is already running, or another app is in its place",
                     Body = "Another app (or another copy of H.I.B) is using it. Close it and restart H.I.B.",
                     Icon = ImageUtil.AppIcon(),
                     Seconds = 20,

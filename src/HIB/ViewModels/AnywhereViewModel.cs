@@ -46,7 +46,7 @@ public sealed partial class AnywhereViewModel(AppController app, MainViewModel m
             var online = d.Id == DeskViewModel.Self || app.Core.Space.Find(d.Id) is { CanReceive: true };
             item.Name = d.Name;
             item.IsReady = d.Reach == Reach.Yes;
-            item.State = d.Reach == Reach.Off ? "Switched off there" : d.Reach == Reach.No && !online ? "Away now" : "";
+            item.State = d.Reach == Reach.Off ? "Off there" : d.Reach == Reach.No && !online ? "It's off" : "";
             item.Button = d.Reach == Reach.No && online ? app.Anywhere.Waiting == d.Id ? "Open again" : "Set up" : null;
         }
         IsKnown = Items.Count > 0;

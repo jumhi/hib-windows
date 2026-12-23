@@ -110,7 +110,7 @@ public partial class AppsViewModel : ViewModelBase
         if (_app.Features is not { } f) { Status = "Opening apps needs the mirroring tools."; return; }
         Touch(item.Package, launched: true);
         item.IsLaunching = true;
-        Status = f.Adb.IsConnected ? "" : "Connecting ADB…";
+        Status = f.Adb.IsConnected ? "" : "Connecting the phone's screen…";
         var s = await f.Launcher.AppAsync(item.Package, item.Name);
         Status = s is null ? (f.Launcher.LastProblem is { Length: > 0 } why ? why : $"Couldn't open {item.Name}.") : "";
         await Task.Delay(2500);
@@ -508,7 +508,7 @@ public partial class DevicesViewModel : ViewModelBase
             if (on) f.Audio.Start(); else f.Audio.Stop();
             ok = true;
         }
-        if (!ok) ThisPc.Status = "Phone audio needs ADB (Settings › Mirroring & ADB).";
+        if (!ok) ThisPc.Status = "To hear the phone here, connect its screen first.";
         else if (!on) ThisPc.Status = "";
         Refresh();
     }

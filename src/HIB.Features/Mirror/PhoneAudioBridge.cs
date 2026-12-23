@@ -99,12 +99,12 @@ public sealed class PhoneAudioBridge : ObservableObject, IDisposable
         lock (_lock) { if (_process != null) return; }
         LastError = null;
         var serial = _adb.CurrentSerial;
-        if (serial is null) { Fail("Connect the phone with ADB first (Wireless Debugging)."); return; }
+        if (serial is null) { Fail("Connect the phone's screen first."); return; }
         var scrcpy = _adb.Locator.ScrcpyPath;
         if (scrcpy is null)
         {
             Fail(OperatingSystem.IsWindows()
-                ? "scrcpy isn't installed. Put it in the tools folder or install it with: winget install Genymobile.scrcpy"
+                ? "A part of H.I.B is missing. Install H.I.B again."
                 : "scrcpy isn't installed. Install it with: brew install scrcpy");
             return;
         }

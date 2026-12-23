@@ -96,7 +96,7 @@ public class RoamUiTests
     public async Task Devices_row_asks_where_the_mac_is_and_shares_the_answer()
     {
         await using var s = await Setup.StartAsync();
-        s.Main.Navigate("devices");
+        s.Main.Navigate($"device:{MacName}#settings");
         await PumpUntil(() => s.MacCard?.HasRoam == true);
         var card = s.MacCard!;
         Assert.True(card.HasRoam);
@@ -109,10 +109,10 @@ public class RoamUiTests
         Assert.True(card.RoamCmdAsCtrl);
         Assert.Equal($"Move the cursor off the right edge to go to {MacName}", card.RoamStatus);
         Assert.Contains("admin", card.RoamInfo);
-        await PumpUntil(() => string.Join("\n", s.Window.GetVisualDescendantsText()).Contains("Mouse & keyboard"), 1500);
+        await PumpUntil(() => string.Join("\n", s.Window.GetVisualDescendantsText()).Contains("Share mouse and keyboard with it"), 1500);
         var text = string.Join("\n", s.Window.GetVisualDescendantsText());
-        Assert.True(text.Contains("Mouse & keyboard"), text);
-        Assert.Contains("⌘ works as Ctrl on the PC", text);
+        Assert.True(text.Contains("Share mouse and keyboard with it"), text);
+        Assert.Contains("⌘ works as Ctrl", text);
 
         // ← Left: ctlHello carries this PC's view ("the Mac is on my left"); the Mac applies the mirror.
         card.RoamLeftCommand.Execute(null);

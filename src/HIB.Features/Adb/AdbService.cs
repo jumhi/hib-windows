@@ -254,7 +254,7 @@ public sealed class AdbService : ObservableObject
 
     private static readonly string[] FailureSuggestions =
     [
-        "Open Set up mirroring in H.I.B and pair this PC (a QR code or a 6-digit code)",
+        "Press Connect its screen on the phone's page in H.I.B and follow the steps",
         "Make sure Wireless debugging is on in the phone's Developer options",
         "Keep the phone and the PC on networks that can reach each other",
     ];
@@ -273,11 +273,11 @@ public sealed class AdbService : ObservableObject
     public static string Explain(AdbConnectResult r)
     {
         if (r.Success) return "";
-        if (r.Output == BusyOutput) return "Another ADB connection attempt is still running. Try again in a moment.";
+        if (r.Output == BusyOutput) return "It's still busy connecting. Try again in a moment.";
         var raw = r.Output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
         if (r.Diagnosis is { Length: > 0 } d)
             return raw is null || raw == d || d.Contains(raw, StringComparison.Ordinal) ? d : d + "\nadb said: " + raw;
-        return raw ?? r.FailureText ?? "ADB connection failed.";
+        return raw ?? r.FailureText ?? "The phone's screen didn't connect.";
     }
 
     internal static string? Diagnosis(IEnumerable<string> outputs)
@@ -362,7 +362,7 @@ public sealed class AdbService : ObservableObject
                 ports = reportedPorts.Select(p => int.TryParse(p, out var v) && v is > 0 and <= 65535 ? v : -1)
                                      .Where(v => v > 0).ToList();
                 if (ports.Count == 0)
-                    return Fail("Device reported ADB ports but none could be parsed as valid port numbers.");
+                    return Fail("The phone's answer couldn't be read.");
             }
 
             Log($"Proceeding with ADB connection attempts to {ip}...");

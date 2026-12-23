@@ -129,12 +129,25 @@ public sealed class PaintRow : Row
     public override void Refresh() { base.Refresh(); foreach (var d in Dots) d.Refresh(); }
 }
 
+/// <summary>A line that opens to show more lines under it: things almost nobody needs.</summary>
+public sealed partial class FoldRow : Row
+{
+    public required IReadOnlyList<Row> Inside { get; init; }
+    [ObservableProperty] public partial bool IsOpen { get; set; }
+    public string Turn => IsOpen ? Icons.ChevronUp : Icons.ChevronDown;
+    partial void OnIsOpenChanged(bool value) => OnPropertyChanged(nameof(Turn));
+    [RelayCommand] void Fold() => IsOpen = !IsOpen;
+    public override void Refresh() { base.Refresh(); foreach (var r in Inside) { r.HasLine = true; r.Refresh(); } }
+}
+
 public sealed class RowGroup : ObservableObject
 {
     public string? Title { get; init; }
     public bool HasTitle => Title is not null;
     public required IReadOnlyList<Row> Rows { get; init; }
     public bool IsShown => Rows.Any(r => r.IsShown);
+    /// <summary>Every line, also those inside a line that opens.</summary>
+    public IEnumerable<Row> All => Rows.SelectMany(r => r is FoldRow f ? f.Inside.Prepend(r) : [r]);
 
     public void Refresh()
     {

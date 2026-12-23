@@ -294,8 +294,8 @@ public partial class PairViewModel : ViewModelBase
         var addrs = NetworkInfo.GetLocalIPv4();
         Addresses = addrs.Count == 0 ? "No network connection" : string.Join("\n", addrs.Select(a => $"{a.Address}   ({a.InterfaceName})"));
         DiscoveryMode = core.Mdns is null && core.Udp is null
-            ? "Discovery off"
-            : $"mDNS: {core.Mdns?.Mode ?? "off"} · UDP presence: {(core.Udp is null ? "off" : "on")}";
+            ? "Phones have to be added with the code"
+            : "Phones near you can find this PC";
         RefreshStatus();
     }
 
@@ -338,7 +338,7 @@ public partial class PairViewModel : ViewModelBase
         ConfirmReset = false;
         _app.Core.ResetPairing();
         Refresh();
-        Status = "New pairing key created. Scan the new code on your phone.";
+        Status = "This is the new code. Point your phone at it.";
     }
 
     [RelayCommand] void ToggleQrText() => ShowQrText = !ShowQrText;
@@ -359,7 +359,7 @@ public partial class PairViewModel : ViewModelBase
         var cb = _app.MainWindow?.Clipboard;
         if (cb is null) return;
         await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(cb, QrText);
-        Status = "Pairing code copied.";
+        Status = "Copied";
     }
 
     [RelayCommand]
@@ -500,7 +500,7 @@ public partial class SettingsViewModel : ViewModelBase
         var name = NewName.Trim();
         if (name.Length == 0) return;
         _app.Core.Rename(name);
-        NameStatus = "Renamed. Re-scan the QR on the phone so it reconnects automatically under the new name.";
+        NameStatus = "Renamed. Add your phone once more so it knows the new name.";
     }
 
     void RefreshFlick()
@@ -681,7 +681,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     [RelayCommand]
     void UninstallFromThisPc()
-        => InstallStatus = HIB.Core.Install.SetupLauncher.StartUninstall() ? "" : "Couldn't open the uninstaller. Use Settings › Apps › H.I.B.";
+        => InstallStatus = HIB.Core.Install.SetupLauncher.StartUninstall() ? "" : "Couldn't open the uninstaller. Open Windows Settings, Apps, H.I.B.";
 }
 
 // =====================================================================

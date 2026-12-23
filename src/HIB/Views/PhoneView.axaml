@@ -7,14 +7,14 @@
   <!-- Settings › Mirroring & ADB -->
   <ScrollViewer Padding="22,0,22,24">
     <StackPanel Spacing="14" MaxWidth="760">
-      <c:SectionHeader Title="Mirroring &amp; ADB" IconData="{x:Static vm:Icons.Cast}"/>
+      <c:SectionHeader Title="Connection details" IconData="{x:Static vm:Icons.Cast}"/>
 
       <!-- tools missing -->
       <Border Classes="card warn" IsVisible="{Binding ToolsMissing}">
         <StackPanel Spacing="8">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <c:Icon Data="{x:Static vm:Icons.TriangleAlert}" Foreground="{StaticResource HibWarning}"/>
-            <TextBlock Text="Mirroring tools are missing" FontWeight="SemiBold" Foreground="{StaticResource HibWarning}"/>
+            <TextBlock Text="A part of H.I.B is missing" FontWeight="SemiBold" Foreground="{StaticResource HibWarning}"/>
           </StackPanel>
           <TextBlock Text="{Binding ToolsText}" Classes="caption" TextWrapping="Wrap"/>
           <Button Content="Check again" HorizontalAlignment="Left" Command="{Binding CheckToolsCommand}"/>
@@ -34,7 +34,7 @@
                         VerticalAlignment="Center" IsVisible="{Binding Adb.IsConnected}"/>
                 <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource HibFaint}" VerticalAlignment="Center"
                         IsVisible="{Binding !Adb.IsConnected}"/>
-                <TextBlock Text="ADB (Wireless debugging)" Classes="headline"/>
+                <TextBlock Text="Your phone's screen" Classes="headline"/>
               </StackPanel>
               <TextBlock Text="{Binding AdbStatus}" Classes="caption" TextWrapping="Wrap"/>
             </StackPanel>
@@ -46,16 +46,16 @@
           <Border Classes="divider"/>
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.RefreshCw}" Classes="muted" Margin="0,0,10,0"/>
-            <TextBlock Grid.Column="1" Text="Keep ADB connected (reconnects by itself after a network change)" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <TextBlock Grid.Column="1" Text="Keep it connected" VerticalAlignment="Center" TextWrapping="Wrap"/>
             <ToggleSwitch Grid.Column="2" IsChecked="{Binding AutoConnect}"/>
           </Grid>
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.QrCode}" Classes="muted" Margin="0,0,10,0"/>
             <StackPanel Grid.Column="1">
               <TextBlock Text="First time on this PC?"/>
-              <TextBlock Text="H.I.B walks you through it on your phone: no terminal, nothing to install." Classes="faint" TextWrapping="Wrap"/>
+              <TextBlock Text="H.I.B shows you each step on your phone." Classes="faint" TextWrapping="Wrap"/>
             </StackPanel>
-            <Button Grid.Column="2" Classes="primary" Content="Set up mirroring" Command="{Binding SetUpMirroringCommand}" VerticalAlignment="Center"/>
+            <Button Grid.Column="2" Classes="primary" Content="Show me how" Command="{Binding SetUpMirroringCommand}" VerticalAlignment="Center"/>
           </Grid>
         </StackPanel>
       </Border>
@@ -67,20 +67,20 @@
             <c:Icon Data="{x:Static vm:Icons.Cast}" Classes="muted" Margin="0,0,10,0" VerticalAlignment="Top"/>
             <StackPanel Grid.Column="1" Spacing="2">
               <TextBlock Text="Phone screen" FontWeight="SemiBold"/>
-              <TextBlock Text="A window you control with mouse and keyboard. Open single apps from the Apps tab." Classes="caption" TextWrapping="Wrap"/>
+              <TextBlock Text="A window you control with mouse and keyboard. Single apps open from Apps." Classes="caption" TextWrapping="Wrap"/>
             </StackPanel>
           </Grid>
           <WrapPanel>
             <Button Classes="primary" Margin="0,0,8,0" Command="{Binding MirrorScreenCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <c:Icon Data="{x:Static vm:Icons.Smartphone}" Size="14" StrokeThickness="2.2"/>
-                <TextBlock Text="Mirror" VerticalAlignment="Center"/>
+                <TextBlock Text="Open it" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Margin="0,0,8,0" Command="{Binding DesktopModeCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <c:Icon Data="{x:Static vm:Icons.Monitor}" Size="14"/>
-                <TextBlock Text="Desktop" VerticalAlignment="Center"/>
+                <TextBlock Text="Desktop mode" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button Content="Close windows" Command="{Binding StopMirroringCommand}" IsVisible="{Binding Mirror.IsMirroring}"/>
@@ -112,7 +112,7 @@
           <Expander.Header>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <c:Icon Data="{x:Static vm:Icons.Terminal}" Classes="muted"/>
-              <TextBlock Text="ADB console" VerticalAlignment="Center"/>
+              <TextBlock Text="What it did, line by line" VerticalAlignment="Center"/>
             </StackPanel>
           </Expander.Header>
           <Border Background="{StaticResource HibFieldFill}" CornerRadius="12" Padding="12" Margin="0,4,0,10">

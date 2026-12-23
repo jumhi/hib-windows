@@ -113,6 +113,18 @@
         </StackPanel>
       </StackPanel>
     </DataTemplate>
+    <DataTemplate x:DataType="vm:FoldRow">
+      <StackPanel IsVisible="{Binding IsShown}">
+        <Border Classes="rule" IsVisible="{Binding HasLine}"/>
+        <Button Classes="line" Command="{Binding FoldCommand}" AutomationProperties.Name="{Binding Title}">
+          <Grid Classes="line" ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+            <c:Icon Grid.Column="1" Data="{Binding Turn}" Size="15" Foreground="{StaticResource HibFaint}"/>
+          </Grid>
+        </Button>
+        <ItemsControl ItemsSource="{Binding Inside}" IsVisible="{Binding IsOpen}"/>
+      </StackPanel>
+    </DataTemplate>
     <DataTemplate x:DataType="vm:PaintRow">
       <StackPanel IsVisible="{Binding IsShown}">
         <Border Classes="rule" IsVisible="{Binding HasLine}"/>

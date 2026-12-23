@@ -44,7 +44,7 @@
           <StackPanel Spacing="8">
             <TextBlock Text="Current call" Classes="h2"/>
             <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
-                       Text="Uses the H.I.B link when it's connected, otherwise ADB. &quot;Answer here&quot; answers and plays the call on this PC."/>
+                       Text="&quot;Answer here&quot; answers and plays the call on this PC."/>
             <WrapPanel IsEnabled="{Binding CanControl}">
               <Button Classes="primary" Content="Answer here" Margin="0,0,8,8" Command="{Binding AnswerHereCommand}"/>
               <Button Content="Answer" Margin="0,0,8,8" Command="{Binding AnswerCommand}"/>
@@ -73,10 +73,10 @@
         <StackPanel Spacing="6">
           <TextBlock Text="Talking" FontWeight="SemiBold"/>
           <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
-                     Text="Speak into the phone: the call uses the phone's microphone. Android has no way to switch a call to speakerphone from a computer without root, so tap Speaker on the phone for hands-free."/>
+                     Text="Speak into the phone: the call uses the phone's microphone. For hands-free, tap Speaker on the phone."/>
           <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
-                     Text="For a full two-way call through this PC's microphone and speakers, pair the PC with the phone over Bluetooth and use Windows Phone Link (Calls), which uses the Bluetooth hands-free profile."/>
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="Placing calls and call audio need ADB (Wireless debugging)."/>
+                     Text="For a full two-way call through this PC's microphone and speakers, pair the PC with the phone over Bluetooth and use Windows Phone Link (Calls)."/>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="To call from here and hear calls here, connect the phone's screen first."/>
         </StackPanel>
       </Border>
     </StackPanel>

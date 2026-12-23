@@ -28,7 +28,7 @@
             </WrapPanel>
             <TextBlock Text="{Binding Camera.UsbMessage}" IsVisible="{Binding Camera.UsbMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap"/>
             <TextBlock Classes="caption" TextWrapping="Wrap"
-                       Text="• Plug the phone into this PC with a USB cable first. H.I.B switches it over Wireless debugging, so keep that connected to stop it from here.&#10;• While it's on, the phone shows a Webcam notification. Tap it for a preview where you switch front/back camera, zoom, and turn the phone for landscape or portrait.&#10;• In your video app, pick the phone (often called &quot;Android Webcam&quot;) as the camera.&#10;• Stop webcam puts USB back to file transfer or charging. You can also change it from the phone's USB notification."/>
+                       Text="• Plug the phone into this PC with a USB cable first. Keep its screen connected, so you can stop it from here.&#10;• While it's on, the phone shows a Webcam notification. Tap it for a preview where you switch front/back camera, zoom, and turn the phone for landscape or portrait.&#10;• In your video app, pick the phone (often called &quot;Android Webcam&quot;) as the camera.&#10;• Stop webcam puts USB back to file transfer or charging. You can also change it from the phone's USB notification."/>
           </StackPanel>
         </Grid>
       </Border>
@@ -65,9 +65,9 @@
       <!-- virtual camera -->
       <Border Classes="card">
         <StackPanel Spacing="8">
-          <TextBlock Text="As a camera in other apps (virtual camera)" FontWeight="SemiBold"/>
+          <TextBlock Text="As a camera in other apps" FontWeight="SemiBold"/>
           <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
-                     Text="Windows 11 can add virtual cameras, but only through a native media-source component registered with the system camera service. H.I.B doesn't install one. Use the USB webcam above, share the H.I.B Camera window, or use OBS's virtual camera:"/>
+                     Text="Use the cable above, share the H.I.B Camera window, or use the free app OBS:"/>
           <StackPanel Spacing="6" IsVisible="{Binding ObsInstalled}">
             <TextBlock TextWrapping="Wrap" FontSize="12"
                        Text="1. In OBS, add a source: Window Capture → &quot;[scrcpy.exe]: H.I.B Camera&quot;.&#10;2. Click Start Virtual Camera.&#10;3. In Zoom, Teams or Meet, choose &quot;OBS Virtual Camera&quot;."/>

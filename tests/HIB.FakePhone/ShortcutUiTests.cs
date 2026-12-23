@@ -45,8 +45,8 @@ public class ShortcutUiTests
     {
         await using var s = await Setup.StartAsync(renderScale: 2);
         s.Window.Height = 1040;
-        s.Main.Navigate("general");
-        await PumpUntil(() => Text(s.Window).Contains("Shortcuts"), 2000);
+        s.Main.Navigate("keys");
+        await PumpUntil(() => Text(s.Window).Contains("Jump left"), 2000);
         var settings = s.Main.Settings;
         var rows = settings.Shortcuts;
         Assert.Equal(new[] { "Lock to this computer", "Jump left", "Jump right", "Jump up", "Jump down", "Switch the monitor" }, rows.Select(r => r.Title));
@@ -151,7 +151,7 @@ public class ShortcutUiTests
         // Leaving the page while recording keeps the old shortcut and the keyboard working.
         rows[1].ChangeCommand.Execute(null);
         Assert.True(s.Input.HotkeysPaused);
-        s.Main.Navigate("devices");
+        s.Main.Navigate("device:self");
         await PumpUntil(() => !s.Input.HotkeysPaused, 2000);
         Assert.False(rows[1].IsRecording);
         Assert.Equal("Ctrl+Alt+Shift+←", rows[1].Text);

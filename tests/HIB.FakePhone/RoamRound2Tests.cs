@@ -312,7 +312,7 @@ public class RoamRound2Tests
         for (var i = 0; i < 30; i++) m.Add(i < 25 ? 100 : 2);
         Assert.Equal(20, m.Count);
         Assert.Equal(100, m.MedianMs); // 15 × 100 ms, 5 × 2 ms
-        Assert.Equal("Latency 3 ms", LatencyMeter.Text(3));
+        Assert.Equal("Answers in 3 ms", LatencyMeter.Text(3));
     }
 
     // ---------------- §12.4 game mode ----------------

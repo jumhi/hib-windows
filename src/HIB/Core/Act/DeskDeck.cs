@@ -297,7 +297,7 @@ public sealed class DeskDeck : IDisposable
             case "phone_audio":
             {
                 var audio = Audio();
-                if (audio is null || (!audio.CanStart && !audio.IsActive)) return (false, "Connect the phone with ADB first.");
+                if (audio is null || (!audio.CanStart && !audio.IsActive)) return (false, "Connect the phone's screen first.");
                 if (audio.IsActive || audio.IsStarting) audio.Stop();
                 else audio.Start();
                 return (true, null);

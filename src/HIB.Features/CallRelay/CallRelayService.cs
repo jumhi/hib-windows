@@ -58,7 +58,7 @@ public sealed class CallRelayService : ObservableObject, IDisposable
         if (number is null) { Status = "That doesn't look like a phone number."; return; }
         var serial = _adb.CurrentSerial;
         var args = serial is null ? null : DialNumber.CallArguments(serial, number);
-        if (args is null) { Status = "Placing calls needs ADB (Wireless debugging) connected."; return; }
+        if (args is null) { Status = "To call from here, connect the phone's screen first."; return; }
         IsDialing = true;
         try
         {
@@ -84,7 +84,7 @@ public sealed class CallRelayService : ObservableObject, IDisposable
             return;
         }
         var serial = _adb.CurrentSerial;
-        if (serial is null) { Status = "The phone isn't connected (H.I.B link or ADB)."; return; }
+        if (serial is null) { Status = "Your phone isn't connected."; return; }
         var state = await RefreshCallStateAsync().ConfigureAwait(false);
         if (state is not { } s || !CallKeys.IsAllowed(action, s))
         {
@@ -147,7 +147,7 @@ public sealed class CallRelayService : ObservableObject, IDisposable
     {
         if (DateTime.UtcNow - _adbContactsLoaded > TimeSpan.FromMinutes(10))
         {
-            if (_adb.CurrentSerial is null) { Status = "Contacts need the H.I.B link or ADB."; return; }
+            if (_adb.CurrentSerial is null) { Status = "Your contacts show when your phone is connected."; return; }
             IsLoadingContacts = true;
             var r = await _adb.RunOnDeviceAsync(ContactsQuery.AdbArguments, TimeSpan.FromSeconds(20)).ConfigureAwait(false);
             if (r.Success)
@@ -155,7 +155,7 @@ public sealed class CallRelayService : ObservableObject, IDisposable
                 _adbContacts = ContactsQuery.Parse(r.StdOutText);
                 _adbContactsLoaded = DateTime.UtcNow;
             }
-            else Status = "Couldn't read contacts over ADB.";
+            else Status = "Couldn't read your contacts.";
             IsLoadingContacts = false;
         }
         if (gen == Volatile.Read(ref _searchGen)) Contacts = ContactsQuery.Filter(_adbContacts, q);
@@ -303,9 +303,9 @@ public sealed class CallAudioRelay : ObservableObject, IDisposable
         lock (_lock) { if (_process != null || attempt >= CallAudioArgs.Sources.Length) return; }
         LastError = null;
         var serial = _adb.CurrentSerial;
-        if (serial is null) { LastError = "Call audio needs ADB (Wireless debugging) connected."; return; }
+        if (serial is null) { LastError = "To hear calls here, connect the phone's screen first."; return; }
         var scrcpy = _adb.Locator.ScrcpyPath;
-        if (scrcpy is null) { LastError = "scrcpy isn't installed (it ships in the tools folder)."; return; }
+        if (scrcpy is null) { LastError = "A part of H.I.B is missing. Install H.I.B again."; return; }
         var adbPath = _adb.AdbPath;
         if (adbPath is null) { LastError = "adb isn't installed."; return; }
 

@@ -137,7 +137,7 @@ public partial class PhoneViewModel : ViewModelBase
         PhoneConnected = _app.Core.Link.IsConnected;
         // SPACE.md §13: quiet — "ADB · connected" / "ADB · reconnecting…", with the last reason, never a toast.
         var keeper = _f.Keeper;
-        AdbStatus = Adb.IsConnected ? $"ADB · connected · {(Adb.Mode == AdbConnectionMode.Wired ? Adb.CurrentSerial : $"{Adb.ConnectedIp}:{Adb.Port}")}"
+        AdbStatus = Adb.IsConnected ? $"Connected · {(Adb.Mode == AdbConnectionMode.Wired ? Adb.CurrentSerial : $"{Adb.ConnectedIp}:{Adb.Port}")}"
             : keeper.State == AdbKeeperState.Reconnecting ? keeper.Status + (keeper.Detail is { Length: > 0 } why ? " · " + why.Split('\n')[0] : "")
             : Adb.IsConnecting ? "Connecting…"
             : Adb.LastResult is { Length: > 0 } r ? $"Not connected · {r}" : "Not connected";
@@ -168,7 +168,7 @@ public partial class PhoneViewModel : ViewModelBase
         if (_app.Core.Link.Device is null) { _f.Setup.Show(); return; }
         Status = "Connecting…";
         var r = await _f.AutoConnectAdbAsync(silent: false, notify: false);
-        if (r is { Success: true }) { Status = "ADB connected."; return; }
+        if (r is { Success: true }) { Status = "Its screen is connected."; return; }
         // Not a dead end: the setup card shows what the phone still needs (or pairs this PC).
         Status = r is null ? "" : AdbService.Explain(r);
         _f.Setup.Show(Status);
@@ -246,7 +246,7 @@ public partial class FindMyViewModel : ViewModelBase
         RouteText = FindMy.NearbyRoute switch
         {
             FindMyRoute.Nearby => "Phone is nearby (connected to H.I.B)",
-            FindMyRoute.Adb => "Phone reachable over ADB",
+            FindMyRoute.Adb => "Your phone can be reached",
             FindMyRoute.Internet => "Phone is away — commands go over the internet relay",
             _ => "Phone can't be reached right now",
         };
@@ -315,7 +315,7 @@ public partial class PhoneAgentViewModel : ViewModelBase
     }
 
     public PhoneAgentController Agent => _f.Agent;
-    public string[] ProviderOptions { get; } = { "Gemini (free tier)", "Claude" };
+    public string[] ProviderOptions { get; } = { "Gemini (free)", "Claude" };
     public string[] ModelOptions { get; }
     public bool HasSteps => Agent.Steps.Count > 0;
     public bool AdbReady => _f.Adb.IsConnected;
@@ -324,8 +324,8 @@ public partial class PhoneAgentViewModel : ViewModelBase
     public bool HasQuestion => Agent.PendingQuestion is not null;
     public bool HasConfirmation => Agent.PendingConfirmation is not null;
     public string UsageText => Agent.Usage.Free || IsGemini
-        ? $"{Agent.ActionCount} actions · {Agent.Usage.Input + Agent.Usage.Output:N0} tokens (free tier)"
-        : $"{Agent.ActionCount} actions · ${Agent.Usage.CostUsd:0.000}";
+        ? $"{Agent.ActionCount} steps, free"
+        : $"{Agent.ActionCount} steps, ${Agent.Usage.CostUsd:0.000}";
 
     [ObservableProperty] public partial int ProviderIndex { get; set; }
     [ObservableProperty] public partial int ModelIndex { get; set; }

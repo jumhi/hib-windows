@@ -12,7 +12,7 @@ public static class PhoneAgentProviderInfo
 {
     public static string Raw(this PhoneAgentProvider p) => p == PhoneAgentProvider.Gemini ? "gemini" : "claude";
     public static string Label(this PhoneAgentProvider p) => p == PhoneAgentProvider.Gemini ? "Gemini" : "Claude";
-    public static string KeyName(this PhoneAgentProvider p) => p == PhoneAgentProvider.Gemini ? "Gemini API key" : "Claude API key";
+    public static string KeyName(this PhoneAgentProvider p) => p == PhoneAgentProvider.Gemini ? "Gemini key" : "Claude key";
     public static string Company(this PhoneAgentProvider p) => p == PhoneAgentProvider.Gemini ? "Google" : "Anthropic";
     public static string Raw(this PhoneAgentEffort e) => e switch { PhoneAgentEffort.Low => "low", PhoneAgentEffort.High => "high", _ => "medium" };
 }
@@ -150,7 +150,7 @@ public sealed class PhoneAgentApiException : Exception
 
     private static string Describe(PhoneAgentApiErrorKind kind, string provider, string detail, int status) => kind switch
     {
-        PhoneAgentApiErrorKind.InvalidKey => $"{provider} API key invalid. Check it in Settings → Assistant.",
+        PhoneAgentApiErrorKind.InvalidKey => $"{provider} doesn't accept this key. Check it in Settings, Assistant.",
         PhoneAgentApiErrorKind.BadRequest => $"{provider} API rejected the request: {detail}",
         PhoneAgentApiErrorKind.Http => $"{provider} API error {status}: {detail}",
         PhoneAgentApiErrorKind.Network => $"Network error: {detail}",

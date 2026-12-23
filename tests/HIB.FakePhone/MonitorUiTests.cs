@@ -106,7 +106,7 @@ public class MonitorUiTests
             && s.ValueKind == System.Text.Json.JsonValueKind.True && h.GetProperty("screens")[0].GetProperty("input").GetInt32() == 1)));
 
         // Devices: "DELL P2419H · shared with Haitham’s MacBook Pro", Show this PC | Show Haitham’s MacBook Pro.
-        d.Main.Navigate("devices");
+        d.Main.Navigate("device:" + MacName);
         var card = d.Main.Devices.Devices.First(c => c.Id == MacName);
         await RoamUiTests.PumpUntil(() => card.HasSharedMonitor);
         Assert.Equal($"DELL P2419H · shared with {MacName}", card.MonitorTitle);
@@ -115,11 +115,11 @@ public class MonitorUiTests
         Assert.False(card.MonitorShowsThere);
         Assert.False(card.HasMonitorHint);
         string Text() => string.Join("\n", d.Window.GetVisualDescendantsText());
-        await RoamUiTests.PumpUntil(() => Text().Contains("Show this PC"), 2000);
+        await RoamUiTests.PumpUntil(() => Text().Contains($"Show {MacName}"), 2000);
         var text = Text();
-        Assert.True(text.Contains("Show this PC"), text);
+        Assert.Contains("DELL P2419H", text);
+        Assert.Contains("Shows this PC", text); // one button: the computer it doesn't show
         Assert.Contains($"Show {MacName}", text);
-        Assert.Contains("Showing this PC · VGA 1", text);
         Save(d.Window, "windows-devices-shared-monitor");
 
         // The Room: the Dell is drawn once (this PC's copy, it shows this PC), glued where the Mac has it, with its chip.

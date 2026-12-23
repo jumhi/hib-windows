@@ -4,7 +4,7 @@
         xmlns:c="using:HIB.Views.Controls"
         x:Class="HIB.Views.AdbSetupWindow"
         x:DataType="vm:AdbSetupViewModel"
-        Title="Set up mirroring"
+        Title="Connect your phone's screen"
         Width="560" SizeToContent="Height" CanResize="False"
         Background="{StaticResource HibInk}"
         ExtendClientAreaToDecorationsHint="True"
@@ -49,7 +49,7 @@
           <c:Icon Data="{x:Static vm:Icons.Cast}"/>
         </Border>
         <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="4">
-          <TextBlock Text="SET UP MIRRORING" Classes="label"/>
+          <TextBlock Text="CONNECT YOUR PHONE'S SCREEN" Classes="label"/>
           <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap"/>
         </StackPanel>
       </Grid>

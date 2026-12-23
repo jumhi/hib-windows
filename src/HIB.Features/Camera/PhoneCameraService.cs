@@ -71,7 +71,7 @@ public sealed class PhoneCameraService : ObservableObject, IDisposable
     public async Task StartUsbWebcamAsync()
     {
         var serial = _adb.CurrentSerial;
-        if (serial is null) { UsbMessage = "Connect the phone with ADB first."; return; }
+        if (serial is null) { UsbMessage = "Connect the phone's screen first."; return; }
         UsbBusy = true;
         try
         {
@@ -95,7 +95,7 @@ public sealed class PhoneCameraService : ObservableObject, IDisposable
     public async Task StopUsbWebcamAsync()
     {
         var serial = _adb.CurrentSerial;
-        if (serial is null) { UsbMessage = "ADB isn't connected. On the phone, tap the USB notification and choose File transfer."; return; }
+        if (serial is null) { UsbMessage = "The phone's screen isn't connected. On the phone, tap the USB notification and choose File transfer."; return; }
         UsbBusy = true;
         try
         {
@@ -124,9 +124,9 @@ public sealed class PhoneCameraService : ObservableObject, IDisposable
         Stop();
         LastError = null;
         var serial = _adb.CurrentSerial;
-        if (serial is null) { LastError = "Connect the phone with ADB first (Wireless debugging)."; return; }
+        if (serial is null) { LastError = "Connect the phone's screen first."; return; }
         var scrcpy = _adb.Locator.ScrcpyPath;
-        if (scrcpy is null) { LastError = "scrcpy isn't installed (it ships in the tools folder)."; return; }
+        if (scrcpy is null) { LastError = "A part of H.I.B is missing. Install H.I.B again."; return; }
         var env = _adb.AdbPath is { } adbPath ? AdbLocator.AdbEnvironment(adbPath, scrcpy) : null;
         var process = new Process { StartInfo = ProcessRunner.CreateStartInfo(scrcpy, Options.Arguments(serial), env), EnableRaisingEvents = true };
         lock (_tail) _tail.Clear();
@@ -151,7 +151,7 @@ public sealed class PhoneCameraService : ObservableObject, IDisposable
             {
                 string tail;
                 lock (_tail) tail = _tail.ToString();
-                LastError = tail.Split('\n').LastOrDefault(l => l.Contains("ERROR")) ?? $"scrcpy stopped (code {code}).";
+                LastError = tail.Split('\n').LastOrDefault(l => l.Contains("ERROR")) ?? "The camera window closed by itself.";
             }
             process.Dispose();
         };
@@ -168,7 +168,7 @@ public sealed class PhoneCameraService : ObservableObject, IDisposable
         catch (Exception ex)
         {
             process.Dispose();
-            LastError = "Failed to start scrcpy: " + ex.Message;
+            LastError = "Couldn't open the camera window: " + ex.Message;
         }
     }
 
@@ -187,7 +187,7 @@ public sealed class PhoneCameraService : ObservableObject, IDisposable
     {
         var serial = _adb.CurrentSerial;
         var scrcpy = _adb.Locator.ScrcpyPath;
-        if (serial is null || scrcpy is null) { CameraList = "Connect the phone with ADB first."; return; }
+        if (serial is null || scrcpy is null) { CameraList = "Connect the phone's screen first."; return; }
         IsListing = true;
         try
         {

@@ -40,7 +40,7 @@ public class AdbParsingTests
         Assert.Contains("refused", AdbService.Diagnosis(["1.2.3.4:5555: failed to connect to '1.2.3.4:5555': connection refused"])!);
         var text = AdbService.BuildFailureText(["x: failed to authenticate to x"]);
         Assert.StartsWith("What happened:\nYour PC isn't authorized", text);
-        Assert.Contains("• Open Set up mirroring", text);
+        Assert.Contains("• Press Connect its screen", text);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class MirrorDiagnosticsTests
     {
         var fail = MirrorService.DescribeExit(1, "INFO: Connecting to 1.2.3.4:5...\nERROR: Could not connect to 1.2.3.4:5\nERROR: Server connection failed", false, false);
         Assert.True(fail.IsProblem);
-        Assert.Equal("Mirroring couldn't start", fail.Title);
+        Assert.Equal("The phone's screen couldn't open", fail.Title);
         Assert.Equal("Could not connect to 1.2.3.4:5", fail.Reason);
 
         var silent = MirrorService.DescribeExit(1, "", false, false);
@@ -520,7 +520,7 @@ public class MirrorProcessTests : IDisposable
 
         Assert.True(exit.IsProblem);
         Assert.Equal(1, exit.ExitCode);
-        Assert.Equal("Mirroring couldn't start", exit.Title);
+        Assert.Equal("The phone's screen couldn't open", exit.Title);
         Assert.Equal("Could not connect to 10.0.0.5:41000", exit.Reason);
         Assert.Equal(exit.Reason, mirror.LastError);
         Assert.Contains("INFO: Connecting to 10.0.0.5:41000...", exit.Output);

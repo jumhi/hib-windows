@@ -131,9 +131,11 @@ public sealed class SettingsCatalog
             Do("disconnect", "Disconnect the phone", "It comes back when you open H.I.B on it", "unlink", "Disconnect", () => _ = _app.Core.Hub.DisconnectPhoneAsync(), shown: () => Linked),
             On("find", "Let the phone find this PC", "So it comes back by itself", "discovery mdns broadcast reconnect", () => _s.Discovery, v => _s.Discovery = v)),
         Group(null, Open("anywhere", "At home or away, with Tailscale", "tailscale vpn outside away internet travel remote", "Reach your devices from anywhere")),
-        F is { } g ? Group("When its screen won't connect",
+        F is { } g ? Group(null, new FoldRow { Id = "stuck", Title = "If its screen won't connect", Words = "problem help stuck", Inside =
+        [
             On("mdns", "Look for it on the network", "When the phone's own answer doesn't work", "port adb mdns discover", () => g.Adb.FallbackToMdns, v => g.Adb.FallbackToMdns = v),
-            On("fresh", "Start fresh each time", "Slower, but gets past a stuck connection", "restart kill server adb", () => g.Adb.AlwaysKillAdbBeforeConnect, v => g.Adb.AlwaysKillAdbBeforeConnect = v)) : null!,
+            On("fresh", "Start fresh each time", "Slower, but gets past a stuck connection", "restart kill server adb", () => g.Adb.AlwaysKillAdbBeforeConnect, v => g.Adb.AlwaysKillAdbBeforeConnect = v),
+        ] }) : null!,
     ];
 
     IReadOnlyList<RowGroup> Messages() =>
@@ -264,8 +266,8 @@ public sealed class SettingsCatalog
     {
         var words = text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 0) return [];
-        var all = Area.All.SelectMany(a => Rows(a.Id).SelectMany(g => g.Rows).Where(r => r.IsShown).Select(r => (Area: a, Row: r))).ToList();
-        all.AddRange(Picture().SelectMany(g => g.Rows).Select(r => (Area.Of(AreaId.Screen), r)));
+        var all = Area.All.SelectMany(a => Rows(a.Id).SelectMany(g => g.All).Where(r => r is not FoldRow && r.IsShown).Select(r => (Area: a, Row: r))).ToList();
+        all.AddRange(Picture().SelectMany(g => g.All).Select(r => (Area.Of(AreaId.Screen), r)));
         return all.Where(x => x.Row.Matches(words) || words.All(w => x.Area.Title.Contains(w, StringComparison.OrdinalIgnoreCase)))
             .DistinctBy(x => x.Row.Id).OrderByDescending(x => words.All(w => x.Row.Title.Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
     }

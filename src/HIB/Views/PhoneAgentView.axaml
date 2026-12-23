@@ -11,22 +11,22 @@
         <c:SectionHeader Title="Assistant" IconData="{x:Static vm:Icons.Bot}"/>
         <TextBlock Text="Tell it what to do. It uses your phone, this PC and your other computers, step by step." Classes="caption" Margin="8,6,0,0"/>
       </StackPanel>
-      <Button Grid.Column="1" Content="Model &amp; key" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
+      <Button Grid.Column="1" Content="Change its key" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
     </Grid>
 
     <!-- provider / model / key -->
     <Border Grid.Row="1" Classes="card" Margin="0,14,0,0" IsVisible="{Binding ShowSettings}">
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
-          <TextBlock Text="Provider" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <TextBlock Text="Who thinks" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <ComboBox Grid.Column="1" ItemsSource="{Binding ProviderOptions}" SelectedIndex="{Binding ProviderIndex}" HorizontalAlignment="Stretch"/>
-          <TextBlock Grid.Column="2" Text="Model" VerticalAlignment="Center" Margin="16,0,10,0" IsVisible="{Binding IsGemini}"/>
+          <TextBlock Grid.Column="2" Text="Which one" VerticalAlignment="Center" Margin="16,0,10,0" IsVisible="{Binding IsGemini}"/>
           <ComboBox Grid.Column="3" ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding ModelIndex}" HorizontalAlignment="Stretch" IsVisible="{Binding IsGemini}"/>
           <TextBox Grid.Row="1" Grid.Column="3" Margin="0,8,0,0" Text="{Binding CustomModel}" PlaceholderText="e.g. gemini-3.8-flash" IsVisible="{Binding IsCustomModel}"/>
-          <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="Claude Opus · paid API" Classes="muted" VerticalAlignment="Center" Margin="16,0,0,0" IsVisible="{Binding !IsGemini}"/>
+          <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="Claude Opus, you pay for what it uses" Classes="muted" VerticalAlignment="Center" Margin="16,0,0,0" IsVisible="{Binding !IsGemini}"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-          <TextBox Text="{Binding ApiKey}" PasswordChar="•" PlaceholderText="Paste API key"/>
+          <TextBox Text="{Binding ApiKey}" PasswordChar="•" PlaceholderText="Paste your key"/>
           <Button Grid.Column="1" Classes="primary" Content="Save" Margin="8,0,0,0" Command="{Binding SaveKeyCommand}"/>
           <Button Grid.Column="2" Content="Test" Margin="8,0,0,0" Command="{Binding TestKeyCommand}"/>
           <Button Grid.Column="3" Content="Remove" Margin="8,0,0,0" Command="{Binding RemoveKeyCommand}"/>
@@ -49,7 +49,7 @@
             </TextBox.KeyBindings>
           </TextBox>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Top">
-            <Button Classes="primary" Content="Run" Command="{Binding RunCommand}" IsEnabled="{Binding Agent.CanRun}" IsVisible="{Binding !Agent.IsRunning}" MinHeight="40"/>
+            <Button Classes="primary" Content="Go" Command="{Binding RunCommand}" IsEnabled="{Binding Agent.CanRun}" IsVisible="{Binding !Agent.IsRunning}" MinHeight="40"/>
             <Button Classes="danger" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding Agent.IsRunning}" MinHeight="40"/>
           </StackPanel>
         </Grid>
@@ -58,14 +58,14 @@
           <TextBlock Grid.Column="1" Text="{Binding Agent.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           <TextBlock Grid.Column="2" Text="{Binding UsageText}" Classes="caption" VerticalAlignment="Center"/>
         </Grid>
-        <TextBlock Text="It can't use the phone right now: ADB isn't connected (Settings › Mirroring &amp; ADB). Your computers work." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !AdbReady}"/>
-        <TextBlock Text="Add an API key under Model &amp; key (Gemini has a free tier)." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !Agent.HasApiKey}"/>
+        <TextBlock Text="It can use your computers now. For the phone, connect its screen first." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !AdbReady}"/>
+        <TextBlock Text="It needs a key to think with. A Gemini key is free." Foreground="{StaticResource HibWarning}" FontSize="12" IsVisible="{Binding !Agent.HasApiKey}"/>
       </StackPanel>
     </Border>
 
     <!-- timeline -->
     <Panel Grid.Row="3" Margin="0,14,0,0">
-      <TextBlock Text="Steps will appear here with a screenshot after each action." Classes="muted" IsVisible="{Binding !HasSteps}"/>
+      <TextBlock Text="What it does shows here, with a picture of each step." Classes="muted" IsVisible="{Binding !HasSteps}"/>
       <ScrollViewer IsVisible="{Binding HasSteps}">
         <ItemsControl ItemsSource="{Binding Agent.Steps}" Margin="0,0,8,0">
           <ItemsControl.ItemTemplate>

@@ -83,7 +83,7 @@ public class AdbKeeperTests
         Assert.Equal(["connect 10.0.0.5:42789"], r.Connects);
         Assert.True(r.Adb.IsConnected);
         Assert.Equal(AdbKeeperState.Connected, r.Keeper.State);
-        Assert.Equal("ADB · connected", r.Keeper.Status);
+        Assert.Equal("Its screen is connected", r.Keeper.Status);
         Assert.True(r.Keeper.EverWorked);
         Assert.Equal([42789], r.Keeper.Remembered);
         Assert.Equal(0, toasts);
@@ -98,7 +98,7 @@ public class AdbKeeperTests
         await r.Keeper.TriggerAsync(AdbKeeperTrigger.ConnectPort);
         Assert.Single(r.Connects);
         Assert.Equal(AdbKeeperState.Reconnecting, r.Keeper.State);
-        Assert.Equal("ADB · reconnecting…", r.Keeper.Status);
+        Assert.Equal("Connecting its screen again…", r.Keeper.Status);
 
         // The gaps between attempts: 10, 20, 40, 60, 60 s.
         foreach (var gap in new[] { 10, 20, 40, 60, 60 })

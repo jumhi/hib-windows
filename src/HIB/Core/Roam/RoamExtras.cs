@@ -188,5 +188,5 @@ public sealed class LatencyMeter
         }
     }
 
-    public static string Text(int ms) => $"Latency {ms} ms";
+    public static string Text(int ms) => $"Answers in {ms} ms";
 }

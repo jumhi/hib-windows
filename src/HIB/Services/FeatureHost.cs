@@ -231,8 +231,8 @@ public sealed class FeatureHost : IDisposable
         {
             var vm = new ToastViewModel
             {
-                Caption = "ADB",
-                Title = "Couldn't connect to the phone over ADB",
+                Caption = "Your phone",
+                Title = "Couldn't connect your phone's screen",
                 Body = AdbService.Explain(r) is { Length: > 0 } why ? why : "Turn on Wireless debugging on the phone.",
                 Icon = ImageUtil.AppIcon(),
                 Seconds = 12,

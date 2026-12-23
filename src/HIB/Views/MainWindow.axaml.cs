@@ -61,7 +61,10 @@ public partial class MainWindow : Window
         var size = ClientSize;
         Classes.Set("narrow", size.Width < 1120);
         var r = DeskLayout.Page(size, main.Stand, main.IsSettings);
-        (Page.Width, Page.Height, Page.Margin) = (r.Width, r.Height, new Thickness(r.X, r.Y, 0, 0));
+        (PageRoom.Width, PageRoom.Height, PageRoom.Margin) = (r.Width, r.Height, new Thickness(r.X, r.Y, 0, 0));
+        // A page ends where its content ends, at the height of the device. Settings stays the same size from page to page.
+        Page.Height = main.IsSettings ? r.Height : double.NaN;
+        Page.MinHeight = main.IsWide ? Math.Min(r.Height, 440) : 0;
         Desk.Foot = Foot.Bounds.Height > 10 ? Foot.Bounds.Height + 34 : 96;
         NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? Desk.Foot - 4 : 24);
     }

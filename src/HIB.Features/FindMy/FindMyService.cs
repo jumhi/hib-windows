@@ -281,11 +281,11 @@ public sealed class FindMyService : ObservableObject, IDisposable
     {
         if (_adb?.CurrentSerial is null || _adb.AdbPath is null)
         {
-            Status = "Couldn't lock: no accessibility service on the phone and no ADB connection.";
+            Status = "Couldn't lock it: turn on H.I.B under Accessibility on the phone, or connect its screen.";
             return;
         }
         var ok = await _adb.LockPhoneAsync().ConfigureAwait(false);
-        Status = ok ? "Phone locked (via ADB)." : "ADB couldn't lock the phone.";
+        Status = ok ? "Phone locked." : "Couldn't lock the phone.";
     }
 
     /// <summary>Tell the phone whether this PC's alarm is ringing (after a findRingMac request).</summary>

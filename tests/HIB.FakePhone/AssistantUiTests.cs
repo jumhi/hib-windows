@@ -92,7 +92,7 @@ public class AssistantUiTests
         await using var s = Setup.Start();
         await s.Do("begin");
         await PumpUntil(() => s.Controller.Assistant.Pill is not null);
-        s.Main.Navigate("general");
+        s.Main.Navigate("s.assistant");
         await PumpUntil(() => s.Text.Contains("Let my assistant use this computer"));
         Assert.Contains("Let my assistant use this computer", s.Text);
         Shot(s.Window, "assistant-switch");
