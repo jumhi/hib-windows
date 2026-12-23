@@ -234,6 +234,7 @@ public sealed class DeskDeck : IDisposable
             SetOpen(false);
             return;
         }
+        if (_link.PhoneIdle) return; // §17: a sleeping phone shows no deck; the next tick after it wakes goes out
         DeckStats s;
         try { s = _stats.Sample(); }
         catch (Exception ex)

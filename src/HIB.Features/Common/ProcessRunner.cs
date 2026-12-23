@@ -16,6 +16,13 @@ public sealed record ProcessResult(int ExitCode, byte[] StdOut, string StdErr, b
 /// handled by <see cref="ProcessStartInfo.ArgumentList"/>.</summary>
 public static class ProcessRunner
 {
+    /// <summary>
+    /// adb's server sends the phone a TCP keep-alive every second by default (adb's socket_spec.cpp), 3600 an hour, which
+    /// keeps a phone with wireless debugging awake all night. Once a minute is enough: the app link notices a phone that is gone.
+    /// </summary>
+    public const string AdbKeepAliveVariable = "ADB_TCP_KEEPALIVE_INTERVAL";
+    public const string AdbKeepAliveSeconds = "60";
+
     public static ProcessStartInfo CreateStartInfo(string fileName, IEnumerable<string> args,
                                                    IDictionary<string, string>? environment = null)
     {
@@ -31,6 +38,8 @@ public static class ProcessRunner
             StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        // Whichever of these commands starts the adb server gives it this (SPACE.md §17).
+        psi.Environment.TryAdd(AdbKeepAliveVariable, AdbKeepAliveSeconds);
         if (environment != null)
             foreach (var (k, v) in environment) psi.Environment[k] = v;
         return psi;

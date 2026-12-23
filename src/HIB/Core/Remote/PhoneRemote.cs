@@ -163,6 +163,13 @@ public sealed class PhoneRemote : IDisposable
         await _link.SendAsync("remoteHello", hello).ConfigureAwait(false);
     }
 
+    /// <summary>A change nobody asked about waits while the phone sleeps (§17), and is the current one when it goes out.</summary>
+    Task SendHelloStateAsync(string sig)
+    {
+        lock (_gate) _lastHello = sig;
+        return _link.SendStateAsync("remoteHello", BuildHello);
+    }
+
     /// <summary>"remoteHello is sent on request and whenever any field changes" (once the phone asked for one).</summary>
     async Task SendHelloIfChangedAsync()
     {
@@ -172,7 +179,7 @@ public sealed class PhoneRemote : IDisposable
         {
             if (_lastHello is null || _lastHello == sig) return;
         }
-        await SendHelloAsync().ConfigureAwait(false);
+        await SendHelloStateAsync(sig).ConfigureAwait(false);
     }
 
     void OnMessage(object? sender, LinkMessageEventArgs e)
@@ -207,7 +214,7 @@ public sealed class PhoneRemote : IDisposable
             active = _active;
         }
         Write(locked ? "[remote] computer locked" : "[remote] computer unlocked");
-        if (_link.IsConnected) _ = _link.SendAsync("remoteLockState", new Dictionary<string, object?> { ["locked"] = locked });
+        if (_link.IsConnected) _ = _link.SendStateAsync("remoteLockState", () => new Dictionary<string, object?> { ["locked"] = IsLocked });
         active?.SetOsLocked(locked);
         UpdateAwake();
         _ = SendHelloIfChangedAsync();

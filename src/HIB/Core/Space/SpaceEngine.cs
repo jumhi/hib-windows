@@ -536,7 +536,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
 
     void SendActivityToPhone(ActivitySample a)
     {
-        if (Link.IsConnected) _ = Link.SendAsync("desktopActivity", ActivityData(a));
+        if (Link.IsConnected) _ = Link.SendStateAsync("desktopActivity", () => ActivityData(OwnActivity));
     }
 
     async Task ActivityLoopAsync(CancellationToken ct)
@@ -611,7 +611,8 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         if (_phoneLook is { } sent && (sent.Stamp == stamp || DateTime.UtcNow - sent.At < _options.LookGap)) return;
         if (JsonSerializer.SerializeToUtf8Bytes(look.ToWire()).Length > DeviceLook.MaxMessageBytes) return;
         _phoneLook = (stamp, DateTime.UtcNow);
-        await Link.SendAsync("look", new { look = look.ToWire(), can = Can }).ConfigureAwait(false);
+        // While the phone sleeps it waits, and what goes out on waking is how this computer looks by then (§17).
+        await Link.SendStateAsync("look", () => OwnLook is { } now ? new { look = now.ToWire(), can = Can } : null).ConfigureAwait(false);
     }
 
     /// <summary>This computer's monitors (Point &amp; Flick knows them).</summary>

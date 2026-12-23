@@ -8,6 +8,7 @@ namespace HIB.Core.Link;
 /// A phone link that lets the phone sleep (SPACE.md §17). The phone says <c>{"type":"phonePower","data":{"idle":bool}}</c>;
 /// while its link is idle the computer pings every 60 s (not 4.5 s) and drops the link only after 150 s of silence.
 /// Awake (and on a new link, or when no <c>phonePower</c> ever came) everything is as before. Pure rules, no clock of its own.
+/// What the computer says by itself waits too: <see cref="ILinkSession.SendStateAsync"/>.
 /// </summary>
 public static class PhonePower
 {
@@ -46,6 +47,12 @@ public static class PhonePower
     /// <summary>The log line for a change: <c>[phone] idle: pings every 60 s</c> / <c>[phone] awake: pings every 4.5 s</c>.</summary>
     public static string LogLine(bool idle, TimeSpan awakeInterval, TimeSpan idleInterval)
         => idle ? $"[phone] idle: pings every {Seconds(idleInterval)} s" : $"[phone] awake: pings every {Seconds(awakeInterval)} s";
+
+    /// <summary>The computers' beacon while the phone sleeps: a broadcast reaches the phone's Wi-Fi too (SPACE.md §17).</summary>
+    public static readonly TimeSpan IdleBeaconInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>How often a broadcast that isn't for the phone goes out: as usual, or rarely while the phone is idle.</summary>
+    public static TimeSpan BeaconInterval(bool idle, TimeSpan usual) => idle && IdleBeaconInterval > usual ? IdleBeaconInterval : usual;
 
     static string Seconds(TimeSpan t) => t.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
 }

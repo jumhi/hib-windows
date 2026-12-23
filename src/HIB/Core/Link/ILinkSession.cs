@@ -53,6 +53,21 @@ public interface ILinkSession
     /// Null-valued properties are omitted. Returns false when no phone is connected or the send failed.
     /// </summary>
     Task<bool> SendAsync(string type, object? data = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The phone sleeps: it said <c>phonePower {idle:true}</c> on its link (SPACE.md §17).</summary>
+    bool PhoneIdle => false;
+
+    /// <summary>Raised when <see cref="PhoneIdle"/> changes (also when an idle link goes away).</summary>
+    event Action<bool>? PhoneIdleChanged { add { } remove { } }
+
+    /// <summary>
+    /// Something this computer says by itself (what it is doing, how it looks, whether it is locked), not something a person
+    /// did. Awake: sent now. While the phone is idle nothing is sent; only the newest of each type is kept, and
+    /// <paramref name="build"/> is asked for it the moment the phone says it is awake (null then: nothing to say).
+    /// True when it was sent or kept.
+    /// </summary>
+    Task<bool> SendStateAsync(string type, Func<object?> build)
+        => build() is { } data ? SendAsync(type, data) : Task.FromResult(false);
 }
 
 /// <summary>A message received from the phone.</summary>

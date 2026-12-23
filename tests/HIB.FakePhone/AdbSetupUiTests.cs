@@ -105,7 +105,7 @@ public class AdbSetupUiTests
 
         // Parsed and stored for this link.
         await phone.SendAsync("adbSetupState", State(dev: false, wifi: false));
-        await UntilAsync(() => host.Core.Hub.AdbSetup is { DeveloperOptions: false });
+        await UntilAsync(() => host.Core.Hub.AdbSetup is { DeveloperOptions: false } && features.Pairing.SetupState is not null); // the event follows the value
         Assert.Equal(new AdbSetupState(false, false, null, null, null), features.Pairing.SetupState);
         Assert.Equal("192.168.1.33", features.Pairing.PhoneIp);
 

@@ -57,6 +57,9 @@ public sealed class UdpPresence : IDisposable
     /// <summary>The Space engine, for the peer beacon (SPACE.md §3.3.1). Set before <see cref="Start"/>; null: no beacon.</summary>
     public IPeerBeaconHost? Beacon { get; set; }
 
+    /// <summary>The phone is linked and asleep (SPACE.md §17): broadcasts reach its Wi-Fi too, so the periodic beacon goes out rarely.</summary>
+    public Func<bool> PhoneIdle { get; set; } = () => false;
+
     public IReadOnlyList<DiscoveredPhone> Phones
         => _phones.Values.Where(p => DateTime.UtcNow - p.LastSeenUtc < TimeSpan.FromSeconds(35)).OrderBy(p => p.Name).ToList();
 
@@ -193,7 +196,7 @@ public sealed class UdpPresence : IDisposable
     }
 
     /// <summary>
-    /// The periodic beacon: every 10 s while a known peer has no live link (independent of the phone, unlike presence).
+    /// The periodic beacon: every 10 s while a known peer has no live link (every 5 minutes while the linked phone sleeps).
     /// A tick that comes far too late means this computer slept: a burst goes out on wake.
     /// </summary>
     async Task BeaconLoopAsync(CancellationToken ct)
@@ -219,7 +222,7 @@ public sealed class UdpPresence : IDisposable
                             _ = BeaconBurstAsync();
                         }
                     }
-                    else if (now - lastSent >= PeerBeacon.PeriodicInterval || now < lastSent)
+                    else if (now - lastSent >= PhonePower.BeaconInterval(PhoneIdle(), PeerBeacon.PeriodicInterval) || now < lastSent)
                     {
                         lastSent = now;
                         if (Beacon is { ShouldBeacon: true }) SendBeacon();

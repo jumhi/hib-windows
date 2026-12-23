@@ -50,6 +50,9 @@ public sealed class MdnsAdvertiser : IDisposable
         ["type"] = "mac",
     };
 
+    /// <summary>The phone is linked and asleep (SPACE.md §17): no announcements by itself, questions are still answered.</summary>
+    public Func<bool> PhoneIdle { get; set; } = () => false;
+
     public void Start()
     {
         var hostLabel = "HIB-" + new string(_stableId.Where(char.IsLetterOrDigit).Take(8).ToArray());
@@ -78,6 +81,7 @@ public sealed class MdnsAdvertiser : IDisposable
         {
             _managed = new ManagedMdnsResponder(InstanceName, hostLabel, (ushort)_port, Txt);
             _managed.Log += s => Log?.Invoke(s);
+            _managed.Quiet = () => PhoneIdle();
             _managed.Start();
             Log?.Invoke($"mDNS: advertising {InstanceName} (built-in responder)");
         }
@@ -129,6 +133,8 @@ internal sealed class ManagedMdnsResponder : IDisposable
     }
 
     public event Action<string>? Log;
+    /// <summary>True: skip the periodic announcement (a multicast wakes a sleeping phone).</summary>
+    public Func<bool> Quiet { get; set; } = () => false;
 
     public void Start()
     {
@@ -169,7 +175,7 @@ internal sealed class ManagedMdnsResponder : IDisposable
             while (!ct.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-                SendMulticast(BuildResponse(0, announce: true));
+                if (!Quiet()) SendMulticast(BuildResponse(0, announce: true));
             }
         }
         catch (OperationCanceledException) { }

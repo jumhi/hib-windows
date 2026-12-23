@@ -300,14 +300,14 @@ public sealed class PointAim : IDisposable
 
     public async System.Threading.Tasks.Task<bool> SendScreensInfoAsync()
     {
-        IReadOnlyList<DisplayScreen> screens;
         lock (_gate)
         {
-            screens = _tracker.Screens;
+            var screens = _tracker.Screens;
             if (screens.Count == 0) return false;
             _lastSentSignature = Signature(screens);
         }
-        return await _link.SendAsync("screensInfo", BuildScreensInfo(screens, MonitorState)).ConfigureAwait(false);
+        // A monitor that switches or sleeps at night waits for the phone to wake (§17).
+        return await _link.SendStateAsync("screensInfo", () => Screens is { Count: > 0 } now ? BuildScreensInfo(now, MonitorState) : null).ConfigureAwait(false);
     }
 
     /// <summary>§18.1: this computer's input or shown changed on a monitor — the phone hears screensInfo again.</summary>

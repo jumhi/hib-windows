@@ -16,6 +16,7 @@ public class AdbKeeperTests
         public DateTime Now = new(2026, 11, 24, 9, 0, 0, DateTimeKind.Utc);
         public bool Link = true;
         public bool Enabled = true;
+        public bool Idle;
         public AdbSetupState? Setup = new(true, true, 42789, null, null);
         public List<string> DevicePorts = new();
         public int AskedForPorts;
@@ -43,6 +44,7 @@ public class AdbKeeperTests
             {
                 Enabled = () => Enabled,
                 LinkUp = () => Link,
+                PhoneIdle = () => Idle,
                 PhoneIp = () => Ip,
                 PhoneKey = () => "Haitham's S26 Ultra",
                 Setup = () => Setup,
@@ -337,5 +339,71 @@ public class AdbKeeperTests
             after(args);
             return result;
         };
+    }
+
+    // ---------------- while the phone sleeps (SPACE.md §17) ----------------
+
+    /// <summary>Every adb command in one hour of the keeper's one-second ticks.</summary>
+    static async Task<int> HourAsync(Rig r)
+    {
+        var before = r.Fake.Commands.Count;
+        for (var i = 0; i < 3600; i++) await r.At(1);
+        return r.Fake.Commands.Count - before;
+    }
+
+    [Fact]
+    public async Task An_hour_with_a_sleeping_phone_runs_no_adb_command()
+    {
+        var r = new Rig();
+        r.Open.Add(42789);
+        await r.Keeper.TriggerAsync(AdbKeeperTrigger.ConnectPort);
+        Assert.InRange(await HourAsync(r), 58, 60); // awake: a check a minute
+        r.Idle = true;
+        Assert.Equal(0, await HourAsync(r));
+        Assert.Equal(AdbKeeperState.Connected, r.Keeper.State);
+
+        // Awake again: it looks at once, and carries on.
+        r.Idle = false;
+        var before = r.Fake.Commands.Count;
+        await r.At(1);
+        Assert.Equal("-s 10.0.0.5:42789 get-state", Assert.Single(r.Fake.Commands.Skip(before)));
+    }
+
+    [Fact]
+    public async Task A_lost_connection_waits_for_the_phone_to_wake_and_a_press_does_not()
+    {
+        var r = new Rig();
+        r.Open.Add(42789);
+        await r.Keeper.TriggerAsync(AdbKeeperTrigger.ConnectPort);
+        r.Open.Clear();
+        r.Adb.MarkLost("test");
+        Assert.InRange(await HourAsync(r), 55, 70); // awake: a try a minute
+        r.Idle = true;
+        r.Keeper.NetworkChanged();
+        Assert.Equal(0, await HourAsync(r));
+        await r.Keeper.TriggerAsync(AdbKeeperTrigger.LinkUp); // the sleeping phone's link came back
+        Assert.Equal(0, await HourAsync(r));
+        Assert.Equal(AdbKeeperState.Reconnecting, r.Keeper.State);
+
+        // The user presses Connect: now, asleep or not.
+        r.Open.Add(42789);
+        Assert.True((await r.Keeper.ConnectNowAsync())!.Success);
+
+        r.Adb.MarkLost("test");
+        await r.At(5);
+        Assert.False(r.Adb.IsConnected);
+        r.Idle = false;
+        await r.At(1);
+        Assert.True(r.Adb.IsConnected);
+    }
+
+    [Fact]
+    public void Whatever_starts_the_adb_server_tells_it_to_keep_alive_once_a_minute()
+    {
+        Assert.Equal("60", ProcessRunner.CreateStartInfo("adb", ["devices"]).Environment["ADB_TCP_KEEPALIVE_INTERVAL"]);
+        Assert.Equal("60", ProcessRunner.CreateStartInfo("scrcpy", [], AdbLocator.AdbEnvironment("/tools/adb")).Environment["ADB_TCP_KEEPALIVE_INTERVAL"]);
+        // Someone who set their own keeps it.
+        var own = new Dictionary<string, string> { ["ADB_TCP_KEEPALIVE_INTERVAL"] = "5" };
+        Assert.Equal("5", ProcessRunner.CreateStartInfo("adb", [], own).Environment["ADB_TCP_KEEPALIVE_INTERVAL"]);
     }
 }

@@ -229,4 +229,29 @@ public class ClipboardLogWatcherTests
         Assert.Empty(r.Log);
         r.Watcher.Dispose();
     }
+
+    [Fact]
+    public async Task The_reader_rests_while_the_phone_sleeps()
+    {
+        var r = new Rig();
+        var idle = false;
+        r.Watcher.PhoneIdle = () => idle;
+        r.Watcher.Start();
+        r.Adb.MarkConnected("10.0.0.5", 41000, "ok");
+        await Until(() => r.Live == 1);
+
+        idle = true;
+        r.Watcher.PhoneIdleChanged();
+        await Until(() => r.Live == 0);
+        Assert.Null(r.Watcher.WatchingSerial);
+        await Task.Delay(100);
+        Assert.Equal(1, r.RunCount); // and no restarts
+
+        idle = false;
+        r.Watcher.PhoneIdleChanged();
+        await Until(() => r.Live == 1);
+        Assert.Equal(2, r.RunCount);
+        r.Watcher.Dispose();
+        await Until(() => r.Live == 0);
+    }
 }

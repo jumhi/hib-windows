@@ -76,7 +76,7 @@ All JSON is the normal envelope `{"type": "...", "data": {...}}`, encrypted as i
 - When to send:
   - right after the handshake
   - whenever `inUse` flips (check every 2 s)
-  - every 30 s as a heartbeat
+  - every 30 s as a heartbeat (not while the phone sleeps, §17)
 - The phone stores `inUse` and `lastActiveAt = now - idleSeconds` for each computer.
 - Old phones ignore it.
 
@@ -189,7 +189,7 @@ two computers on the same network never linked.
     has a space key (a computer may skip the burst while every known peer is linked). Where there is no
     wake event, a 10 s tick that arrives late counts as a wake;
   - then one every **10 s** while this computer has a space key and at least one known peer with no live
-    link. Silent otherwise.
+    link (every 5 minutes while the linked phone sleeps, §17). Silent otherwise.
 - **Receiving** runs all the time, whether or not the phone is connected:
   - Ignore your own id, and ids that aren't known peers (new computers still come from the phone). Ids
     compare case-insensitively, as everywhere else; use the peer's id as stored.
@@ -1086,8 +1086,28 @@ with two computers the phone could barely sleep (battery data: awake 61% of scre
     `idle:true` (a screen that was off for less than 30 s changes nothing).
   - Also sent right after each link's handshake with the current state.
 - **Computer, while that phone link is idle:** ping the phone every **60 s** (instead of 4.5 s) and drop the
-  link only after **150 s** with no frame from the phone (instead of the awake timeout). Everything else (notifications,
-  clipboard, files, replies) is sent as before.
+  link only after **150 s** with no frame from the phone (instead of the awake timeout).
+- **Computer, while idle, says nothing by itself** (2026-12-23; his phone lost 13 % in three hours lying still, and every
+  message wakes it). What a *person* does goes out at once, asleep or not: a clip, a file, a flick, ring, a camera request,
+  a call's answer, a reply, an answer to something the phone asked. What the computer says *by itself* waits:
+  `desktopActivity` (no heartbeat either), `status`, the album picture, `look`, `screensInfo`, `remoteLockState`,
+  `remoteHello` after a change, and `deckState` if the deck was left open.
+  - Only the **newest** of each type is kept, and it goes out once, the moment the phone says `idle:false`, as things are
+    *then* (not as they were). `deckState` isn't kept: the next one follows within 2 s.
+  - A link that goes away takes what waited with it; a new link starts awake and tells everything as usual.
+  - Other computers are not affected: `peerActivity` and `peerLook` go on.
+- **Computer, awake:** `status` at most every **3 s**, always the newest; the album picture only when it changed (the
+  phone keeps the one it has when `albumArt` is missing or null). H.I.B for Windows sends no `status`.
+- **adb while idle:** no connection check, no reconnect attempt, no `refreshAdbPorts`, and the clipboard log reader (§16.5)
+  is stopped. All of it looks again at once on `idle:false`. A press (Connect, its screen) works at any time.
+- **adb's own keep-alive:** adb's server sends a wirelessly connected phone a TCP keep-alive **every second** unless
+  `ADB_TCP_KEEPALIVE_INTERVAL` (seconds) says otherwise. Start every adb and scrcpy with it at **60**; it counts for the
+  process that starts the server, so a server that already runs keeps its own.
+- **Broadcasts** reach a sleeping phone too (it holds a multicast lock): while its link is idle the periodic peer beacon
+  (§3.3.1) goes out every **5 minutes**, not 10 s, and a built-in mDNS responder makes no announcements by itself. Bursts
+  (start, network change, wake), answers and replies stay.
+- **The measure:** a linked phone that sleeps while nothing happens gets about 60 pings an hour and nothing else, and no adb
+  command runs.
 - **Computer, on `idle:false`, on a new link, or if it never got `phonePower`:** the awake behaviour (4.5 s pings,
   its usual timeout). A computer that doesn't know `phonePower` ignores it, which is safe.
 - **Phone:** its own WebSocket-level ping (OkHttp) goes from 5 s to **30 s** on every link; computers' pings and

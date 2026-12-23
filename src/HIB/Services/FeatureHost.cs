@@ -149,6 +149,8 @@ public sealed class FeatureHost : IDisposable
         // SPACE.md §16.5: while ADB is up, the phone's "Denying clipboard access" log line → clipPoke.
         ClipWatch = new ClipboardLogWatcher(Adb, Link);
         ClipWatch.Log += core.AddLog;
+        ClipWatch.PhoneIdle = () => core.Link.PhoneIdle;
+        core.Link.PhoneIdleChanged += _ => ClipWatch.PhoneIdleChanged();
         ClipWatch.Start();
         Mirror = new MirrorService(Adb, Settings);
         Audio = new PhoneAudioBridge(Adb, Link, Settings);
@@ -176,6 +178,7 @@ public sealed class FeatureHost : IDisposable
         {
             Enabled = () => AdbAutoConnect,
             LinkUp = () => core.Link.IsConnected,
+            PhoneIdle = () => core.Link.PhoneIdle,
             PhoneIp = () => PhoneIp,
             PhoneKey = () => core.Link.Device is { } d ? (d.Id is { Length: > 0 } id ? id : d.Name) : null,
             Setup = () => core.Hub.AdbSetup,

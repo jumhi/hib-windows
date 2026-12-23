@@ -112,6 +112,12 @@ public sealed class ClipboardLogWatcher : IDisposable
     /// <summary><c>[clip] poke from adb</c>, at most once a minute.</summary>
     public event Action<string>? Log;
 
+    /// <summary>The phone sleeps (SPACE.md §17): nobody copies on it, so the reader rests. After a change call <see cref="PhoneIdleChanged"/>.</summary>
+    public Func<bool> PhoneIdle { get; set; } = () => false;
+
+    /// <summary>Stops the reader for a sleeping phone, starts it again for one that woke up.</summary>
+    public void PhoneIdleChanged() => Evaluate();
+
     /// <summary>The serial the reader is watching, or null when it isn't running.</summary>
     public string? WatchingSerial { get { lock (_gate) return _serial; } }
 
@@ -139,10 +145,10 @@ public sealed class ClipboardLogWatcher : IDisposable
         Evaluate();
     }
 
-    /// <summary>Starts the reader for the connected phone, restarts it for a new serial, or stops it when ADB is gone.</summary>
+    /// <summary>Starts the reader for the connected phone, restarts it for a new serial, or stops it when ADB is gone or the phone sleeps.</summary>
     void Evaluate()
     {
-        var want = _adb.IsConnected && _adb.HasAdb ? _adb.CurrentSerial : null;
+        var want = _adb.IsConnected && _adb.HasAdb && !PhoneIdle() ? _adb.CurrentSerial : null;
         CancellationTokenSource? old;
         CancellationTokenSource? fresh = null;
         lock (_gate)

@@ -43,6 +43,8 @@ public sealed class AdbKeeperContext
     public Func<IReadOnlyList<string>> DevicePorts { get; init; } = () => [];
     /// <summary>Someone else is connecting right now (the setup card pairing): stand back.</summary>
     public Func<bool> Paused { get; init; } = () => false;
+    /// <summary>The phone sleeps (SPACE.md §17): the keeper rests, and looks again as soon as it is awake.</summary>
+    public Func<bool> PhoneIdle { get; init; } = () => false;
     /// <summary>Asks an older phone app to re-send its ports (<c>refreshAdbPorts</c>).</summary>
     public Func<Task>? AskForPorts { get; init; }
 }
@@ -53,7 +55,7 @@ public sealed class AdbKeeperContext
 /// phone's <c>connectPort</c> changes, right after a network change, and every 10 s while down (doubling to 60 s; any
 /// trigger resets it). Uses the phone's reported port first, then the ports that worked before. When adb answers
 /// "no route to host" / "refused" while the phone answers on the app link, restarts the adb server from H.I.B once,
-/// then retries. Never toasts: <see cref="Status"/> is the quiet "ADB · connected" / "ADB · reconnecting…".
+/// then retries. While the phone sleeps (SPACE.md §17) it does nothing at all. Never toasts: <see cref="Status"/> is the quiet "ADB · connected" / "ADB · reconnecting…".
 /// UI-free and clock-injected, so the whole state machine is testable; the app calls <see cref="TickAsync"/> every
 /// second (<see cref="Start"/>).
 /// </summary>
@@ -87,6 +89,7 @@ public sealed class AdbKeeper : ObservableObject, IDisposable
     bool _running;
     bool _again;
     bool _verifyNow;
+    bool _rested;
     bool _restarted;
     bool _disposed;
 
@@ -261,6 +264,20 @@ public sealed class AdbKeeper : ObservableObject, IDisposable
                 _verifyNow = false;
                 State = AdbKeeperState.Off;
                 return;
+            }
+            if (_ctx.PhoneIdle())
+            {
+                // §17: no check, no attempt. What the user presses (ConnectNowAsync) doesn't come through here.
+                State = _adb.IsConnected ? AdbKeeperState.Connected : AdbKeeperState.Reconnecting;
+                _rested = true;
+                return;
+            }
+            if (_rested)
+            {
+                _rested = false;
+                _delay = FirstRetry;
+                _nextAt = now;
+                _verifyNow = true;
             }
             if (_adb.IsConnected)
             {

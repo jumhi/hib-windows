@@ -103,6 +103,22 @@ public sealed class LinkServer : ILinkSession, IDisposable
     /// <summary>The primary link's phone said it is idle (phonePower, SPACE.md §17): slow pings, long timeout.</summary>
     public bool PhoneIdle { get { lock (_gate) return _primary?.Idle ?? false; } }
 
+    public event Action<bool>? PhoneIdleChanged;
+    bool _toldIdle;
+
+    /// <summary>Tells the listeners when <see cref="PhoneIdle"/> is no longer what they last heard.</summary>
+    void TellIdle()
+    {
+        bool idle;
+        lock (_gate)
+        {
+            idle = _primary?.Idle ?? false;
+            if (idle == _toldIdle) return;
+            _toldIdle = idle;
+        }
+        foreach (Action<bool> h in PhoneIdleChanged?.GetInvocationList() ?? []) SafeInvoke(() => h(idle));
+    }
+
     /// <summary>
     /// Handles an upgraded <c>/peer</c> WebSocket (SPACE.md §3.3). Runs for the whole life of the
     /// peer session; the TCP client is disposed when it returns. Null = peer links off.
@@ -161,6 +177,27 @@ public sealed class LinkServer : ILinkSession, IDisposable
         lock (_gate) target = _primary;
         if (target is null) return false;
         return await SendToAsync(target, type, data, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> SendStateAsync(string type, Func<object?> build)
+    {
+        LinkConnection? target;
+        lock (_gate) target = _primary;
+        if (target is null) return false;
+        if (target.Hold(type, build)) return true;
+        return build() is { } data && await SendToAsync(target, type, data, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>The phone woke up: the newest of everything that waited, once each.</summary>
+    async Task SendHeldAsync(LinkConnection conn, IReadOnlyList<KeyValuePair<string, Func<object?>>> held)
+    {
+        foreach (var (type, build) in held)
+        {
+            object? data;
+            try { data = build(); }
+            catch (Exception ex) { WriteLog($"Building {type} failed: {ex.GetType().Name}"); continue; }
+            if (data is not null) await SendToAsync(conn, type, data, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     public static string BuildEnvelope(string type, object? data)
@@ -430,8 +467,10 @@ public sealed class LinkServer : ILinkSession, IDisposable
                 // SPACE.md §17: link-level only — nothing else sees it.
                 if (PhonePower.ParseIdle(data) is { } idle && conn.Idle != idle)
                 {
-                    conn.Idle = idle;
+                    var held = conn.SetIdle(idle);
                     WriteLog(PhonePower.LogLine(idle, _options.PingInterval, _options.IdlePingInterval));
+                    if (held.Count > 0) _ = SendHeldAsync(conn, held);
+                    TellIdle();
                 }
                 return;
             case "userDisconnected":
@@ -548,6 +587,7 @@ public sealed class LinkServer : ILinkSession, IDisposable
         catch (Exception ex) { WriteLog("After-macInfo message failed: " + ex.Message); }
         if (after is { } extra) _ = SendToAsync(conn, extra.Type, extra.Data, CancellationToken.None);
 
+        TellIdle(); // a new link starts awake
         if (becameConnected) SafeInvoke(() => ConnectionChanged?.Invoke(this, true));
         SafeInvoke(() => DeviceUpdated?.Invoke(this, info));
         Raise("device", data);
@@ -606,10 +646,10 @@ public sealed class LinkServer : ILinkSession, IDisposable
             if (promoted is not null)
             {
                 _primary = promoted;
-                return;
             }
         }
-        SetPrimary(null, raise: true);
+        if (promoted is not null) TellIdle();
+        else SetPrimary(null, raise: true);
     }
 
     void SetPrimary(LinkConnection? conn, bool raise)
@@ -621,6 +661,7 @@ public sealed class LinkServer : ILinkSession, IDisposable
             changed = _connected && conn is null;
             if (conn is null) _connected = false;
         }
+        TellIdle();
         if (changed && raise)
         {
             WriteLog("Phone disconnected");
@@ -693,8 +734,36 @@ public sealed class LinkServer : ILinkSession, IDisposable
         public string RemoteIp { get; }
         public bool SentDevice { get; set; }
         /// <summary>The phone said idle on this link (phonePower, SPACE.md §17). A new link starts awake.</summary>
-        public bool Idle { get => Volatile.Read(ref _idle); set => Volatile.Write(ref _idle, value); }
+        public bool Idle => Volatile.Read(ref _idle);
         bool _idle;
+        /// <summary>What waits for the phone to wake up: the newest of each type, in the order they first came.</summary>
+        readonly List<KeyValuePair<string, Func<object?>>> _held = new();
+
+        /// <summary>Keeps a state message while the phone is idle (instead of an older one of its type); false when awake: send it.</summary>
+        public bool Hold(string type, Func<object?> build)
+        {
+            lock (_held)
+            {
+                if (!_idle) return false;
+                var at = _held.FindIndex(h => h.Key == type);
+                if (at >= 0) _held[at] = new(type, build);
+                else _held.Add(new(type, build));
+                return true;
+            }
+        }
+
+        /// <summary>Sets the state; on waking up returns what waited, which is then the caller's to send.</summary>
+        public IReadOnlyList<KeyValuePair<string, Func<object?>>> SetIdle(bool idle)
+        {
+            lock (_held)
+            {
+                Volatile.Write(ref _idle, idle);
+                if (idle || _held.Count == 0) return [];
+                var held = _held.ToArray();
+                _held.Clear();
+                return held;
+            }
+        }
         /// <summary>When the keep-alive last pinged this link (only the keep-alive loop touches it).</summary>
         public DateTime? LastPing { get; set; }
         public DateTime LastActivity => new(Interlocked.Read(ref _lastActivityTicks), DateTimeKind.Utc);
