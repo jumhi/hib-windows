@@ -1670,3 +1670,34 @@ Input from that window goes over the peer link as `remoteControl` (only from the
 - **Windows** reads whether the adapter may wake it (`powercfg /devicequery wake_armed`, the driver's "Wake on Magic Packet"), the elevated set-up offers to switch it on, and says honestly when only the BIOS can. "Stay
   reachable when plugged in" (§15.4) is on by default with the guard: a PC that doesn't sleep needs no waking. **Test it** puts the PC to sleep and lets the other device wake it, after a yes.
 - **Mac:** the packet works with "Wake for network access" on; H.I.B only reads that and shows where it is.
+
+## 24. One AI key for all of a person's devices (2026-12-23)
+Haitham: "the AI should be able to run from everywhere … all the devices are sharing the same API key, with different memory of course."
+The key is typed in once. That device (the **giver**) copies it to the person's other devices, over the encrypted links they have already. Each one then runs the
+assistant by itself, also when the giver is off. What the assistant remembers stays on each device; only the key travels.
+
+### 24.1 Messages (main link `/socket` and peer link `/peer`, both ways)
+- `{"type":"aiKeyState","data":{"v":1,"managed":false,"keys":{"gemini":{"has":"none|own|shared","from":"<id of the giver>","mark":"<12 hex>"},"claude":{…}}}}` at link-up and on every change.
+  `mark` = the first 12 hex digits of SHA-256 over the UTF-8 bytes of `hib-ai-key|` + the key. `from` and `mark` only with `shared`. A device that never sent this is never given a key.
+- `{"type":"aiKeyGive","data":{"provider":"gemini|claude","key":"…","from":"<giver's id>"}}` giver → device. Answered by a new `aiKeyState`.
+- `{"type":"aiKeyTake","data":{"provider":"…"}}` giver → device: forget the copy.
+
+### 24.2 Rules
+- **An own key always wins.** A device where one was typed in keeps it. A copy is never passed on, and only the device it came from may replace it or take it back.
+- The giver decides again at every `aiKeyState` and whenever its key or its switches change (`KeyShareRules`, same cases on every platform):
+  theirs is `own`, or `shared` from someone else → nothing; sharing is off for it, or the giver has no own key → take back what came from the giver; `none`, or a copy with another `mark` → give.
+- **A computer that belongs to a company or school** (`managed`, the test of §23) gets no key by itself. The person can switch it on for that one computer, and reads first that whoever runs it could read the key.
+- "Use this key on all my devices" with a switch for each device. Removing the key takes the copies back; from a device that is away, at its next link-up.
+- Kept like an own key: Keychain, DPAPI, Android Keystore. Never in a log, a setting, a backup or a notification. The log says `[key] gemini given to <name>` and no more.
+- The daily limits belong to the Google project, so all devices share them.
+
+### 24.3 Asking from the phone
+The phone has no assistant of its own, sends no `aiKeyState` and so never gets a key: what is asked there is done by the assistant of one of the computers, with its tools, its checks and its questions. The phone shows what it does and answers for the person.
+`aiKeyState` gains `"ask":true` when that computer has a key for the AI it uses and takes requests. The phone picks the computer whose name is in the request, else the one in use, else any with `ask`.
+Main link `/socket` only; the asker is always the phone at the other end.
+- P→C `{"type":"aiAsk","data":{"id":"<uuid>","text":"…"}}` (≤ 4000 characters)
+- C→P `{"type":"aiAskState","data":{"id":"…","state":"working|done|failed|stopped|busy|noKey","status":"Thinking…","steps":[{"k":"thought|action|info|question|confirm|done|error","t":"…"}],"question":"…","choices":["…"],"confirm":"…","always":false}}`
+  on every change, at most four times a second; the last 40 steps, 600 characters each. `question` and `confirm` only while one waits. Sent again when the phone links up while a request of its goes on.
+- P→C `{"type":"aiAnswer","data":{"id":"…","text":"…"}}` (no `text`: skipped) · `{"type":"aiYes","data":{"id":"…","ask":"<the words of confirm>","yes":true,"always":false}}` · `{"type":"aiStop","data":{"id":"…"}}`
+- **A yes is for the question the person read**: `ask` has to be the one that still waits, or nothing happens. Paying never has `always`.
+- One task at a time per computer: `busy`. Only the phone's own request can be answered or stopped from there. The question also shows on the computer; whoever answers first, answers.

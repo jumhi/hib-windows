@@ -38,6 +38,26 @@
           <TextBlock Text="{Binding KeyStatus}" IsVisible="{Binding KeyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
           <Button Grid.Column="1" Classes="link" Foreground="{StaticResource HibCyan}" Content="{Binding KeyLinkText}" Command="{Binding GetKeyCommand}"/>
         </Grid>
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Margin="0,0,14,0">
+            <TextBlock Text="Use my key on all my devices"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Then you can ask from any of them, also when this PC is off. They share the key's daily limits."/>
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Use my key on all my devices" IsChecked="{Binding ShareAll}" VerticalAlignment="Top"/>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding ShareWith}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:KeyShareRow">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                <StackPanel Margin="0,0,14,0">
+                  <TextBlock Text="{Binding Name}"/>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Says}"/>
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsOn}" VerticalAlignment="Top"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </StackPanel>
     </Border>
 

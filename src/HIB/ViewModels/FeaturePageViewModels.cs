@@ -292,6 +292,31 @@ public partial class FindMyViewModel : ViewModelBase
 // Phone Agent
 // =====================================================================
 
+/// <summary>One device under "Use my key on all my devices".</summary>
+public sealed class KeyShareRow
+{
+    readonly HIB.Core.Assistant.KeyShare _keys;
+    public KeyShareRow(HIB.Core.Assistant.KeyShare keys, string id, string name, PhoneAgentProvider provider)
+    {
+        (_keys, Id, Name) = (keys, id, name);
+        var on = keys.IsOn(id);
+        var held = keys.Of(id)?.Of(provider.Raw());
+        Says = keys.Of(id) is not { } state ? "Needs the newest H.I.B"
+            : held is { Has: HIB.Core.Assistant.KeyHas.Own } ? "Has its own key"
+            : held is { Has: HIB.Core.Assistant.KeyHas.Shared } ? "Uses a key from your devices"
+            : state.Managed && !on ? "Managed by a company or school, who could read the key there. So it's off."
+            : on ? "No key yet" : "Off";
+        Same = $"{id}|{name}|{on}|{Says}";
+        _on = on;
+    }
+    bool _on;
+    public string Id { get; }
+    public string Name { get; }
+    public string Says { get; }
+    internal string Same { get; }
+    public bool IsOn { get => _on; set { if (_on == value) return; _on = value; _keys.Set(Id, value); } }
+}
+
 public partial class PhoneAgentViewModel : ViewModelBase
 {
     readonly AppController _app;
@@ -310,6 +335,7 @@ public partial class PhoneAgentViewModel : ViewModelBase
         Agent.PropertyChanged += (_, e) => Ui.Post(() => OnAgentChanged(e));
         Agent.Steps.CollectionChanged += (_, _) => Ui.Post(() => OnPropertyChanged(nameof(HasSteps)));
         app.Features!.Adb.PropertyChanged += (_, _) => Ui.Post(() => OnPropertyChanged(nameof(AdbReady)));
+        _f.Keys.Changed += () => Ui.Post(UpdateKeyText);
         Agent.RefreshKeyState();
         UpdateKeyText();
     }
@@ -358,7 +384,8 @@ public partial class PhoneAgentViewModel : ViewModelBase
 
     partial void OnProviderIndexChanged(int value)
     {
-        Agent.Settings.Provider = value == 1 ? PhoneAgentProvider.Claude : PhoneAgentProvider.Gemini;
+        var chosen = value == 1 ? PhoneAgentProvider.Claude : PhoneAgentProvider.Gemini;
+        if (Agent.Settings.Provider != chosen) { Agent.Settings.Provider = chosen; _f.Keys.Tell(); }
         Agent.RefreshKeyState();
         OnPropertyChanged(nameof(IsGemini));
         OnPropertyChanged(nameof(IsCustomModel));
@@ -383,9 +410,25 @@ public partial class PhoneAgentViewModel : ViewModelBase
     {
         KeyButtons();
         var provider = Agent.Settings.Provider;
-        KeyStatus = Agent.Keys.HasKey(provider)
+        ShareRows();
+        KeyStatus = _f.Keys.From(provider) is { } giver && Agent.Keys.HasKey(provider)
+            ? $"It uses the key you typed in on {_f.Keys.Name(giver)}. Paste one here to use another on this PC."
+            : Agent.Keys.HasKey(provider)
             ? $"{provider.KeyName()} saved on this PC (encrypted for your Windows account)."
             : $"No {provider.KeyName()} yet.";
+    }
+
+    /// <summary>"Use my key on all my devices" (SPACE.md §24), with a switch for each that is linked.</summary>
+    public bool ShareAll { get => _f.Keys.All; set { if (_f.Keys.All != value) { _f.Keys.All = value; OnPropertyChanged(); ShareRows(); } } }
+    public System.Collections.ObjectModel.ObservableCollection<KeyShareRow> ShareWith { get; } = [];
+
+    void ShareRows()
+    {
+        OnPropertyChanged(nameof(ShareAll));
+        var rows = !_f.Keys.All ? [] : _f.Keys.Devices.Select(d => new KeyShareRow(_f.Keys, d.Id, d.Name, Agent.Settings.Provider)).ToList();
+        if (rows.Select(r => r.Same).SequenceEqual(ShareWith.Select(r => r.Same))) return;
+        ShareWith.Clear();
+        foreach (var r in rows) ShareWith.Add(r);
     }
 
     /// <summary>The user gave it something to do while a part was missing: only now is that worth a warning.</summary>
@@ -413,16 +456,19 @@ public partial class PhoneAgentViewModel : ViewModelBase
         var key = ApiKey.Trim();
         if (key.Length == 0) return;
         var provider = Agent.Settings.Provider;
-        KeyStatus = Agent.Keys.Save(key, provider) ? "Saved." : "Couldn't save the key.";
+        var kept = Agent.Keys.Save(key, provider);
+        if (kept) _f.Keys.Typed(provider);
         ApiKey = "";
         Agent.RefreshKeyState();
         UpdateKeyText();
+        if (!kept) KeyStatus = "Couldn't save the key.";
     }
 
     [RelayCommand]
     void RemoveKey()
     {
         Agent.Keys.Delete(Agent.Settings.Provider);
+        _f.Keys.Typed(Agent.Settings.Provider);
         Agent.RefreshKeyState();
         UpdateKeyText();
     }

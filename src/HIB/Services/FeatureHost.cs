@@ -163,6 +163,13 @@ public sealed class FeatureHost : IDisposable
             Computers = app.Assistant,
             DownloadsDirectory = core.Options.DownloadsDir,
         };
+        // SPACE.md §24: the AI key typed in on one device works on all of them.
+        Keys = new HIB.Core.Assistant.KeyShare(core.Bus, () => core.SpaceEngine.ThisDeviceName, Agent.Keys, Settings,
+            () => OperatingSystem.IsWindows() && HIB.Core.Guard.Windows.ManagedPc.Now());
+        Keys.TakesRequests = () => Agent.Keys.HasKey(Agent.Settings.Provider);
+        Keys.Log += core.AddLog;
+        Keys.Changed += () => Ui.Post(Agent.RefreshKeyState);
+        Asks = new HIB.Core.Assistant.AskRelay(core.Bus, Agent, a => Ui.Post(a));
         Search = new PhoneSearchClient(Link, Adb);
         Camera = new PhoneCameraService(Adb, Settings);
         Calls = new CallRelayService(Adb, Link, Search, Settings);
@@ -256,6 +263,7 @@ public sealed class FeatureHost : IDisposable
         }));
         Agent.AttentionRequested += critical => Ui.Post(() =>
         {
+            if (Asks.IsOn) return; // the phone asks its person
             app.ShowMainWindow("agent");
             if (critical)
                 app.Toasts.Show(new ToastViewModel { Caption = "Assistant", Title = "Your assistant needs you", Body = Agent.PendingConfirmation ?? Agent.PendingQuestion ?? Agent.Status, Icon = ImageUtil.AppIcon(), Seconds = 15, OnClick = () => app.ShowMainWindow("agent") });
@@ -278,6 +286,9 @@ public sealed class FeatureHost : IDisposable
     public FindMyService FindMy { get; }
     public RingService Ring { get; }
     public PhoneAgentController Agent { get; }
+    public HIB.Core.Assistant.KeyShare Keys { get; }
+    /// <summary>Requests from the phone (SPACE.md §24.3).</summary>
+    public HIB.Core.Assistant.AskRelay Asks { get; }
     public PhoneSearchClient Search { get; }
     public PhoneCameraService Camera { get; }
     public CallRelayService Calls { get; }
