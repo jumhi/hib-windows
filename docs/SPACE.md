@@ -1446,6 +1446,25 @@ The app's check asks the computer with the op `what` `{x,y}` (or without a point
 title of the window it lands in, and with `x2`,`y2` as well (a drag) the same of its end as `to`, `toTitle`, `toLabel`, `toRole`; and `search` when the field with the focus only looks something up. What is written in a field is never told. It
 needs a `begin`, waits for nobody's hands, and every part may be missing: then the last `look` counts.
 
+### 20.5 Folders, documents, pictures, scripts (2026-12-23; Mac done, Windows to come)
+Six more `agentDo` ops, like §20.4 without `begin`, pill or hands; `locked` while the computer is locked. `file` is always an id from a list, `path` a
+folder's id or a path ("" = home, "Desktop/Work", "Documents"). A computer that doesn't know an op answers `failed` without `text`.
+| op | fields | reply (besides ok) |
+|---|---|---|
+| `folder` | `path` | `count`, `files` (as in §20.4, ≤ 80, newest first; `size` is `folder` for a folder) |
+| `read` | `file` | `text` (PDF, Word, text; ≤ 20 000 letters) |
+| `write` | `path` ("" = desktop), `name`, `text` | `files` with the new one |
+| `arrange` | `do` = `move` `copy` `rename` `zip` `trash` `new_folder`, `file`, `path`, `name` | `files` with the result |
+| `picture` | `what` = `wallpaper` `screen` `window` `clipboard`, `name` | `files` with the new one, in Pictures/H.I.B |
+| `script` | `lang` = `applescript` `shell` (Mac), `code` | `text` (≤ 8000 letters) or `failed` with `text`; 60 s; `end` with the same `run` stops it |
+- **The computer itself keeps these, whatever the asking side allowed:** only the user's own folders and connected disks; never hidden folders, app data, the
+  system. Links are resolved first. Main folders are never moved. Nothing is ever replaced ("name (2)"). `trash` is the Trash/Recycle Bin, never a real delete.
+  Files that look like keys or password lists aren't read. It writes words, never something that runs, and a rename keeps the extension.
+- **Scripts** run fenced in: no internet, no keys or app data, writing only in the user's folders. Apps that open the system (terminal, password managers,
+  system settings, H.I.B) are closed to them; so are key presses, clicks and code inside pages, because those have to pass the money rule.
+- The asking side asks before a script (whole text shown), a sending script and `trash`, unless the user allowed that kind once and for all. `read` and `script`
+  need the same one-time yes as pictures of the screen: what they say goes to the model's maker.
+
 ## 21. What a device looks like (2026-12-22)
 So that an app can draw the exact device (its shape, its screen, its wallpaper), each device tells the user's own other devices
 what it physically is.
