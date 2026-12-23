@@ -97,7 +97,8 @@ public sealed class AvaloniaClipboardBridge : IClipboardBridge
     {
         if (_topLevel()?.StorageProvider is not { } storage) return false;
         var data = new DataTransfer();
-        foreach (var p in paths) if (await storage.TryGetFileFromPathAsync(new Uri(p)) is { } f) data.Add(DataTransferItem.CreateFile(f));
+        foreach (var p in paths)
+            if ((System.IO.Directory.Exists(p) ? (Avalonia.Platform.Storage.IStorageItem?)await storage.TryGetFolderFromPathAsync(new Uri(p)) : await storage.TryGetFileFromPathAsync(new Uri(p))) is { } f) data.Add(DataTransferItem.CreateFile(f));
         if (data.Items.Count == 0) return false;
         await RequireClipboard().SetDataAsync(data);
         return true;

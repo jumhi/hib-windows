@@ -105,7 +105,7 @@ public class AssistantFilesTests
         Directory.CreateDirectory(Path.Combine(d.Disk.Root, "elsewhere", "folder"));
         d.Disk.Chosen = [plan, Path.Combine(d.Disk.Root, "elsewhere", "folder"), "::{645FF040-5081-101B-9F08-00AA002F954E}"];
         d.Disk.Copies = [d.Disk.Add("elsewhere/Song.mp3")];
-        Assert.Equal(("Plan.pdf", "chosen here"), (await d.Find(new { place = "selected" })).Select(f => (f.Name, f.Place)).Single());
+        Assert.Equal([("folder", "a folder, chosen here"), ("Plan.pdf", "chosen here")], (await d.Find(new { place = "selected" })).Select(f => (f.Name, f.Place)));
         Assert.Equal(("Song.mp3", "copied"), (await d.Find(new { place = "clipboard" })).Select(f => (f.Name, f.Place)).Single());
         d.Disk.Chosen = [];
         Assert.Empty(await d.Find(new { place = "selected" }));
@@ -189,6 +189,25 @@ public class AssistantFilesTests
         Assert.False(give.IsCompleted);
         arrives.SetResult(null);
         Assert.True((await give)["ok"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_chosen_folder_goes_as_one_zip()
+    {
+        using var disk = new FakeFiles();
+        disk.Add("documents/Trip/a.txt", 0, 5000);
+        disk.Add("documents/Trip/days/b.txt", 0, 5000);
+        disk.Chosen = [Path.Combine(disk.Root, "documents", "Trip")];
+        await using var t = await AssistantLinkTests.TwoComputers.StartAsync(o => o.Files = () => disk);
+        var f = (await t.Do("files", new JsonObject { ["place"] = "selected" }))["files"]![0]!;
+        Assert.Equal(("Trip", "a folder, chosen here"), (S(f, "name"), S(f, "place")));
+        Assert.Equal(AssistantFiles.NotToOpen, S(await t.Do("openFile", new JsonObject { ["file"] = S(f, "id") }), "text"));
+        var gave = await t.Do("give", new JsonObject { ["file"] = S(f, "id"), ["to"] = "" });
+        Assert.True(gave["ok"]!.GetValue<bool>(), gave.ToJsonString());
+        using var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(t.A.Downloads, "Trip.zip"));
+        Assert.Equal(["a.txt", "days/b.txt"], zip.Entries.Select(e => e.FullName.Replace('\\', '/')).Order());
+        Assert.Empty(Directory.GetFiles(disk.Root, "*.zip", SearchOption.AllDirectories)); // nothing is left behind
+        Assert.True((await t.Do("copyFile", new JsonObject { ["file"] = S(f, "id") }))["ok"]!.GetValue<bool>());
     }
 
     [Fact]

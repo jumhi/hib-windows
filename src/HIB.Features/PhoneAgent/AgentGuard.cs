@@ -186,6 +186,10 @@ internal sealed class AgentGuard
         => Regex.IsMatch(tree, "\"(cancel|الغاء|إلغاء)\"", RegexOptions.IgnoreCase) && Regex.IsMatch(tree, "\"(open|choose|upload|select|فتح|اختيار)\"", RegexOptions.IgnoreCase)
            && Has(tree.ToLowerInvariant(), ["\"file name:", "\"new folder\"", "\"favorites\"", "\"favourites\"", "\"icloud drive\"", "\"recents\""]);
 
+    /// <summary>"Open" or "Choose" next to a "Cancel" on a page: the window for choosing a file ends like that, whatever else is in it.</summary>
+    static bool EndsFileWindow(string label, string tree)
+        => string.Join(" ", Split(label)) is "open" or "choose" or "upload" or "select" or "فتح" or "اختيار" && Regex.IsMatch(tree, "\"(cancel|الغاء|إلغاء)\"", RegexOptions.IgnoreCase);
+
     /// <summary>A chat the user named themself, and it is the one in front: what is attached there only goes with the yes for sending.</summary>
     static bool IsNamedChat(string front, string said) => said.ToLowerInvariant() is var s && front.ToLowerInvariant() is var f && ChatBrands.Any(b => f.Contains(b, StringComparison.Ordinal) && s.Contains(b, StringComparison.Ordinal));
     internal static bool IsChat(string front) => Has(front.ToLowerInvariant(), ChatBrands);
@@ -276,11 +280,15 @@ internal sealed class AgentGuard
             AgentKind.Send => own ? AgentKind.None : till ? AgentKind.Pay : AgentKind.Send,
             AgentKind.None or AgentKind.Pay when hands && Split(label) is var f && (FileButtons.Contains(string.Join(" ", f)) || Has(front, Pickers) && FileName.IsMatch(label.Trim())) => AgentKind.Upload,
             AgentKind.None when web && !chatted && Split(label) is { Count: > 0 and <= 4 } h && !Never.Overlaps(h) && Handing.Overlaps(h) => AgentKind.Upload,
+            AgentKind.None when web && !chatted && EndsFileWindow(label, tree) => AgentKind.Upload,
             AgentKind.None when gate && Split(label) is { Count: > 0 and <= 5 } w && !Never.Overlaps(w) && GateWords.Overlaps(w) => AgentKind.Run,
             var k => k,
         };
         if (own && tool is not ("swipe" or "scroll") && (Has(tree.ToLowerInvariant(), OwnPages)
-                                                         || at.Label is { Length: > 0 } mine && Permissions.Contains(string.Join(" ", Split(mine))))) return AgentKind.Own;
+                                                         || (at.Label is { Length: > 0 } said ? said : tool is "click" or "double_click" or "tap" or "long_press" ? Label(tree, N("x"), N("y")) : null) is { } mine
+                                                             && Permissions.Contains(string.Join(" ", Split(mine)))
+                                                         // Which of our own switches has the focus isn't known: not by the keyboard either.
+                                                         || tabbed && at.Label is not { Length: > 0 } && tool is ("press_keys" or "key") && Keys(a).Overlaps(["enter", "return", "space"]))) return AgentKind.Own;
         AgentKind Press(double x, double y)
         {
             if ((at.Label is { Length: > 0 } under ? under : Label(tree, x, y)) is { } label) return Named(label);

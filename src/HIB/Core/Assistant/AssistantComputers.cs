@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -115,7 +116,15 @@ public sealed class AssistantComputers : IDisposable
         if (string.Equals(to, _space.ThisDevice.Id, StringComparison.OrdinalIgnoreCase)) return AssistantFiles.AlreadyHere;
         // The asker's name for a device is this computer's too; one it only knows by another id goes by its name.
         var device = _space.Find(to) ?? _space.Devices.FirstOrDefault(d => string.Equals(d.Name, to, StringComparison.OrdinalIgnoreCase));
-        var r = (await _space.SendFilesAsync(device?.Id ?? to, [path], ct).ConfigureAwait(false)).FirstOrDefault();
+        var zip = Directory.Exists(path) ? await Task.Run(() => _space.ZipFolder(path), ct).ConfigureAwait(false) : null;
+        if (zip is null && Directory.Exists(path)) return AssistantFiles.DidNotPack;
+        HIB.Core.Phone.SendResult? r;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            r = (await _space.SendFilesAsync(device?.Id ?? to, [zip ?? path], ct).ConfigureAwait(false)).FirstOrDefault();
+        }
+        finally { if (zip is not null) try { Directory.Delete(Path.GetDirectoryName(zip)!, true); } catch { } }
         return r is { Ok: true } ? null : r?.Error ?? AssistantFiles.DidNotArrive;
     }
 

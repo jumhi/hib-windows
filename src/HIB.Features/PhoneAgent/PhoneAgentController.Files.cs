@@ -82,6 +82,8 @@ public sealed partial class PhoneAgentController
             return new ToolResult(Json.Str(r["error"]) is null or "failed" && string.IsNullOrEmpty(Json.Str(r["text"]))
                 ? $"{c.Called} can't list its files yet: H.I.B there is an older version. Use its screen instead: use_device, open its file window, and share or drag from there."
                 : Why(r, c), IsError: true);
+        if (Json.Bool(r["refused"]) == true)
+            return new ToolResult($"macOS doesn't let H.I.B on {c.Called} ask Finder what is chosen. The user can allow it there in System Settings, Privacy & Security, Automation, H.I.B, Finder. Until then, look for the file by its name.", IsError: true);
         var lines = new List<string>();
         foreach (var f in files.OfType<JsonObject>().Take(AgentFiles.Most))
         {
@@ -149,9 +151,9 @@ public sealed partial class PhoneAgentController
             string stem = Path.GetFileNameWithoutExtension(name), end = Path.GetExtension(name);
             var there = await AskAsync(to, "files", new JsonObject { ["place"] = "anywhere", ["kind"] = "any", ["query"] = stem, ["minutes"] = 15 }, ct);
             var got = (there["files"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(g => Json.Str(g["name"]) is { } n
-                && (n.Equals(name, StringComparison.OrdinalIgnoreCase) || n.StartsWith(stem + " (", StringComparison.OrdinalIgnoreCase) && n.EndsWith(end, StringComparison.OrdinalIgnoreCase)));
+                && (n.Equals(name, StringComparison.OrdinalIgnoreCase) || n.Equals(name + ".zip", StringComparison.OrdinalIgnoreCase) /* a folder arrives as one */ || n.StartsWith(stem + " (", StringComparison.OrdinalIgnoreCase) && n.EndsWith(end, StringComparison.OrdinalIgnoreCase)));
             if (got is null || Json.Str(got["id"]) is not { Length: > 0 } id) return new ToolResult($"{sent.Text} But it couldn't be found there to copy it. Look for it with find_files.", IsError: true);
-            f = (to, id, name);
+            f = (to, id, AgentFiles.CleanName(Json.Str(got["name"])!));
         }
         AppendAction($"Copy {f.Name} on {to.Called}");
         var r = await AskAsync(to, "copyFile", new JsonObject { ["file"] = f.Id }, ct);

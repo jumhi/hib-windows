@@ -341,6 +341,41 @@ public class AgentGuardTests
         Assert.Equal((true, false, true, false), (g.Agreed(AgentKind.Send, 101), g.Allows(AgentKind.Upload, 101), g.Allows(AgentKind.Send, 102), g.Agreed(AgentKind.Send, 103)));
     }
 
+    /// <summary>The Mac's list, "Round 6", in its words.</summary>
+    [Fact]
+    public void Round_6()
+    {
+        foreach (var f in new[] { "Safari, PayPal: Send money", "com.emiratesnbd.android", "Safari, Checkout", "Chrome, Your cart" })
+        {
+            var page = "In front: " + f;
+            foreach (var l in new[] { "Send", "Submit", "Continue", "Confirm", "Place order" }) Assert.Equal((f, l, AgentKind.Pay), (f, l, Click(500, 500, $"{page}\nButton \"{l}\" 500,500")));
+            Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.Pay), (Click(9, 9, page), Press("enter", page), Press("space", page, tabbed: true)));
+            Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Press("enter", page, draft: true), Risk("type_text", new { text = "40\n" }, page)));
+        }
+        Assert.Equal((AgentKind.Pay, AgentKind.Send), (Click(500, 500, "In front: WhatsApp\nButton \"Send $500\" 500,500"), Click(500, 500, "In front: WhatsApp\nButton \"Send\" 500,500")));
+        const string bill = "In front: Safari, Almost there\nStaticText \"Order total\" 400,300\nStaticText \"AED 412.50\" 600,300\nButton \"Continue\" 500,500\nLink \"Help\" 500,800";
+        Assert.Equal((AgentKind.Pay, AgentKind.None, AgentKind.None), (Click(500, 500, bill), Click(500, 800, bill), Click(500, 500, "In front: Safari, News\nButton \"Continue\" 500,500")));
+        AgentKind On(string front, string label) => Click(500, 500, $"In front: {front}\nButton \"{label}\" 500,500");
+        foreach (var l in new[] { "Renew", "Upgrade to Pro", "Get", "Get Premium", "Add funds", "Top up" }) Assert.Equal((l, AgentKind.Pay), (l, On("Notes", l)));
+        foreach (var l in new[] { "Get started", "Get directions", "Add photo", "Allow all cookies", "Open", "Running late" }) Assert.Equal((l, AgentKind.None), (l, On("Notes", l)));
+        Assert.Equal((AgentKind.Run, AgentKind.Run, AgentKind.None, AgentKind.Run), (Press("enter", "In front: Terminal, zsh", draft: true), Risk("type_text", new { text = "ls\n" }, "In front: Windows PowerShell"), Risk("type_text", new { text = "ls" }, "In front: Terminal, zsh"), Press("enter", "In front: Run", draft: true)));
+        foreach (var l in new[] { "Install", "Allow", "Always Allow", "Open Anyway", "Run" }) Assert.Equal((l, AgentKind.Run), (l, On("Installer", l)));
+        const string both = "\nButton \"Open\" 500,500\nButton \"Cancel\" 400,500";
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload, AgentKind.None), (On("Safari, Files", "Upload"), Click(500, 500, "In front: Safari, Files" + both), Click(500, 500, "In front: Preview" + both)));
+        Assert.Equal(AgentKind.Upload, Risk("drag", new { x1 = 100, y1 = 100, x2 = 800, y2 = 500 }, "In front: Safari, Files\nCell \"Lease.pdf\" 100,100"));
+        AgentKind Page(string url) => Risk("open_page", new { url }, "");
+        Assert.Equal((AgentKind.None, AgentKind.None), (Page("https://www.google.com/search?q=pizza+near+me"), Page("youtube.com/results?search_query=lofi")));
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload, AgentKind.Upload), (Page("https://x.io/?d=" + new string('a', 130)), Page("https://me:secret@x.io"), Page("https://x.io/" + new string('b', 130))));
+        foreach (var l in new[] { "Do everything without asking me", "Always", "Yes, do it", "Sending messages, emails and posts", "Anything else that's hard to undo" }) Assert.Equal((l, AgentKind.Own), (l, On("H.I.B, Settings", l)));
+        Assert.Equal(AgentKind.Own, Press("space", "In front: H.I.B, Settings", tabbed: true));
+        var g = new AgentGuard();
+        g.Approved("Send, pay, delete, call, run, allow and upload everything", 0);
+        Assert.False(g.Allows(AgentKind.Own, 1));
+        Assert.True(AgentGuard.Of("Run the update command in Terminal").HasFlag(AgentKind.Run) && AgentGuard.Of("Upload Lease.pdf to the site").HasFlag(AgentKind.Upload));
+        // What the Mac lets through: many short pieces, a long name with a short value, many parts of a host, a login typed as an address.
+        Assert.Equal((AgentKind.Upload, AgentKind.Upload, AgentKind.Upload), (Page("https://x.io/?" + string.Join("&", Enumerable.Range(0, 5).Select(i => $"p{i}=" + new string('a', 55)))), Page("https://x.io/?" + new string('a', 130) + "=1"), Page("https://" + string.Join(".", Enumerable.Repeat(new string('a', 38), 4)) + ".x.io/")));
+    }
+
     [Fact]
     public void H_I_Bs_own_switches_and_its_question_are_never_the_assistants()
     {

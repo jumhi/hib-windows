@@ -76,6 +76,20 @@ public partial class AssistantTests
     }
 
     [Fact]
+    public async Task What_macOS_refuses_is_said_and_a_folder_arrives_as_a_zip()
+    {
+        var c = new Computers { Answer = (id, op) => op != "files" ? null : id.Length == 0 ? List(("aa", "Trip photos")) : new JsonObject { ["ok"] = true, ["refused"] = true, ["files"] = new JsonArray() } };
+        var r = Make(null, c, [Call("find_files", new { place = "selected", device = "mac" }), Call("find_files", new { place = "selected" })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("x");
+        Assert.Contains("Privacy & Security, Automation, H.I.B, Finder", r.Model.Replies[0].Text);
+
+        c = new Computers { Answer = (id, op) => op != "files" ? null : id.Length == 0 ? List(("aa", "Trip photos")) : List(("bb", "Trip photos.zip")) };
+        r = Make(null, c, [Call("find_files", new { place = "selected" })], [Call("copy_file", new { file = "c1", device = "mac" })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("x");
+        Assert.StartsWith("Trip photos.zip is on the clipboard", r.Model.Replies[1].Text);
+    }
+
+    [Fact]
     public async Task A_file_that_cant_go_says_why()
     {
         var c = new Computers

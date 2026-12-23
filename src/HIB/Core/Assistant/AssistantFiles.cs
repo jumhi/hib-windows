@@ -18,7 +18,7 @@ namespace HIB.Core.Assistant;
 /// <summary>What it needs from the operating system.</summary>
 public interface IAssistantFileSource
 {
-    /// <summary>The files chosen in the front Explorer window, or on the desktop.</summary>
+    /// <summary>The files and folders chosen in the front Explorer window, or on the desktop.</summary>
     IReadOnlyList<string> Selected();
     /// <summary>The files on the clipboard.</summary>
     IReadOnlyList<string> Copied();
@@ -36,6 +36,7 @@ public sealed class AssistantFiles(IAssistantFileSource source)
     public const string AlreadyHere = "That file is already on this PC.";
     public const string DidNotOpen = "It couldn't be opened.";
     public const string DidNotCopy = "It couldn't be copied.";
+    public const string DidNotPack = "The folder couldn't be packed.";
     public const string DidNotArrive = "It didn't arrive.";
     public static readonly TimeSpan Longest = TimeSpan.FromSeconds(4);
     public const int Deepest = 5;
@@ -71,8 +72,8 @@ public sealed class AssistantFiles(IAssistantFileSource source)
         }
         string? path;
         lock (_gate) path = _known.GetValueOrDefault(d.Str("file") ?? "");
-        var problem = path is null ? Forgotten : !File.Exists(path) ? Gone
-            : op == "openFile" ? !AgentFiles.MayOpen(path) ? NotToOpen : source.Open(path) ? null : DidNotOpen
+        var problem = path is null ? Forgotten : !File.Exists(path) && !Directory.Exists(path) ? Gone
+            : op == "openFile" ? !AgentFiles.MayOpen(path) || Directory.Exists(path) ? NotToOpen : source.Open(path) ? null : DidNotOpen
             : op == "copyFile" ? Copy is { } copy && await copy(path).ConfigureAwait(false) ? null : DidNotCopy
             : d.Str("to") is not { Length: > 0 } to || Send is not { } send ? DidNotArrive
             : await send(path, to, ct).ConfigureAwait(false);
@@ -104,7 +105,16 @@ public sealed class AssistantFiles(IAssistantFileSource source)
         foreach (var p in paths.Take(50))
         {
             FileInfo f;
-            try { f = new FileInfo(p); if (!f.Exists) continue; } catch { continue; }
+            AgentFile? folder = null;
+            try
+            {
+                f = new FileInfo(p);
+                // A folder the user points at can go too, as one zip.
+                if (Directory.Exists(p) && Path.GetFileName(p.TrimEnd('/', '\\')).Length > 0) folder = new AgentFile(p, 0, Directory.GetLastWriteTimeUtc(p), "a folder, " + place);
+                else if (!f.Exists) continue;
+            }
+            catch { continue; }
+            if (folder is not null) { yield return folder; continue; }
             yield return new AgentFile(f.FullName, f.Length, Newer(f), place);
         }
     }

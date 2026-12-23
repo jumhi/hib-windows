@@ -1400,6 +1400,8 @@ Four more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting f
   `downloads`, `screenshots`, `camera` (= Pictures); anything else = all of those folders and Movies/Videos.
 - `kind`: `document` `photo` `video` `audio` `any`. `query`: words that are all in the name, in any order. `minutes`: 1 to ten years; the newer of
   changed and created counts. `minutes` doesn't apply to `selected` and `clipboard`.
+- A folder is only listed when it is chosen or copied (`selected`, `clipboard`); `give` sends it as one zip. When macOS doesn't let H.I.B ask Finder what is
+  chosen, the reply to `selected` has `"refused":true`.
 - Left out: hidden and system files, folders like `node_modules`, `build`, `.git`. At most 5 folders deep and 4 seconds. Files that are only in
   the cloud are listed but never fetched for it.
 - **A file is only ever named by an id that computer handed out**, never by a path. An id it doesn't know (any more) is `failed` with a `text`.

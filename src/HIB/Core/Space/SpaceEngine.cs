@@ -806,7 +806,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     }
 
     /// <summary>A folder dropped across goes as "&lt;name&gt;.zip" made in the data folder's outgoing area (null when it can't be made).</summary>
-    string? ZipFolder(string dir)
+    internal string? ZipFolder(string dir)
     {
         try
         {
