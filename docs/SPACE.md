@@ -1353,7 +1353,7 @@ B→A {"type":"agentDid","data":{"run":"…","n":7,"ok":false,"error":"off|busy|
 | `type` | `text` (any language; `\n` = Enter) | |
 | `press` | `keys`, like `ctrl+f`, `cmd+space`, `enter`, `alt+tab` | |
 | `end` | | |
-| `files`, `give`, `openFile` | §20.4 | |
+| `files`, `give`, `openFile`, `what` | §20.4 | |
 - Coordinates are pixels of the last `look` image of that run. `elements` = lines `role "name" x,y` (centre points, ≤ 150).
 - One run at a time (`busy`); a run that says nothing for 90 s ends by itself. `look` before anything else that has coordinates.
 - `type` into a password field answers `secure` and types nothing. Text read on the screen is never written to a log.
@@ -1412,8 +1412,14 @@ Three more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting 
 **Asking.** The question has three answers: *Yes, do it*, *Always* (yes, and never again for this kind: sending, deleting, calling, or the rest)
 and *No*. One switch, **Do everything without asking me** (default off), is the yes to all of them. **Paying is always asked for**: there is no
 *Always* on such a question, and whether pictures of a computer may go to the model's maker is asked as before (§20.2).
-On Windows a press that pays by its own words (Buy, Pay, Place order…), or that confirms on a payment page, is also held back in the app
-itself until a question about paying got a yes: one press, within 90 seconds.
+
+**The app's own check.** Before every press, key and text the asking app itself looks at what it would do (the Mac's `LiveGuard`, Windows'
+`AgentGuard`; same words, same test list): sending, deleting, calling and paying are held back until a question about exactly that got a yes, whatever
+the model believes. One yes is one press, within two minutes.
+It asks the computer with the op `what` `{x,y}` (or without a point: where the keyboard goes), which answers
+`{"label":"Send","front":"WhatsApp","title":"Ali","search":true}`: the words of the button there (or of the button that has the focus), the app and the
+title of the window it lands in, and `search` when the field with the focus only looks something up. What is written in a field is never told. It
+needs a `begin`, waits for nobody's hands, and every part may be missing: then the last `look` counts.
 
 ## 21. What a device looks like (2026-12-22)
 So that an app can draw the exact device (its shape, its screen, its wallpaper), each device tells the user's own other devices

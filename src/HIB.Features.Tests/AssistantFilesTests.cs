@@ -178,52 +178,66 @@ public partial class AssistantTests
             [Call("request_confirmation", new { summary = "Pay 210 dirhams to Noon for the shoes" }), Call("click", new { x = 500, y = 500 }), Call("click", new { x = 500, y = 500 }), Call("press_keys", new { keys = "enter" })],
             [Call("done", new { summary = "" })]);
         await r.RunAsync("buy the shoes on this pc");
+        Assert.Equal("com.emiratesnbd.android", PhoneAgentAdb.AppOf("<hierarchy><node package=\"com.android.systemui\"/><node package=\"com.emiratesnbd.android\"/></hierarchy>"));
         Assert.Equal(2, c.Ops.Count(o => o == "pc click")); // Help, and one order
         Assert.DoesNotContain("pc press", c.Ops);
-        Assert.Equal(4, r.Model.Replies.Count(x => x.Text == AgentGuard.Held));
+        Assert.Equal(4, r.Model.Replies.Count(x => x.Text.StartsWith("Not done:")));
         Assert.Equal("Pay 210 dirhams to Noon for the shoes", r.Confirmations[^1]);
     }
 
-    [Theory]
-    [InlineData("Buy now", true)]
-    [InlineData("Pay $1,299.00 now", true)]
-    [InlineData("Pay AED 12,500.50 to Al Futtaim Real Estate Management LLC", true)]
-    [InlineData("تأكيد الدفع", true)]
-    [InlineData("إتمام الشراء", true)]
-    [InlineData("Check out", true)]
-    [InlineData("Order history", false)]
-    [InlineData("Payment methods", false)]
-    [InlineData("Don't buy", false)]
-    [InlineData("Do you want to pay for this with your card or with something else?", false)]
-    [InlineData("Continue", false)]
-    [InlineData("", false)]
-    public void Buttons_that_pay(string label, bool pays) => Assert.Equal(pays, AgentGuard.PaysBy(label, shop: false));
-
-    [Theory]
-    [InlineData("Send Ali “buy milk, 5 dollars”", "Send")]
-    [InlineData("Send Ali: I'll buy it for 500 dirhams", "Send")]
-    [InlineData("Tell mom I will call at 7", "Send")]
-    [InlineData("Send 500 dirhams to Ali", "Send, Pay")]
-    [InlineData("Empty the bin", "Delete")]
-    [InlineData("Appeler Ali", "Call")]
-    [InlineData("احذف الصورة", "Delete")]
-    [InlineData("تأكيد الدفع 210 دولار", "Pay")]
-    [InlineData("Go ahead?", "None")]
-    public void What_a_question_is_about(string question, string kinds) => Assert.Equal(kinds, AgentGuard.Of(question).ToString());
+    /// <summary>A Mac's chat where what is typed waits to be sent.</summary>
+    static Computers Chat(string front = "WhatsApp", string title = "Ali", params string[] elements) => new()
+    {
+        Answer = (_, op) => op == "look" ? new JsonObject { ["ok"] = true, ["image"] = "AQID", ["w"] = 1280, ["h"] = 800, ["front"] = front, ["title"] = title, ["elements"] = new JsonArray(elements.Select(e => (JsonNode)e).ToArray()) } : null,
+    };
 
     [Fact]
-    public void Slide_to_pay_and_a_page_where_one_pays()
+    public async Task Sending_deleting_and_calling_wait_for_a_yes_to_exactly_that_in_the_app_itself()
     {
-        const string phone = "View text=\"Slide to pay\" center=(200,1100) bounds=[100,1050,300,1140]\nButton text=\"Confirm\" center=(500,950) bounds=[400,900,600,1000]";
-        JsonObject At(double x, double y) => new() { ["x"] = x, ["y"] = y, ["x1"] = x, ["y1"] = y };
-        Assert.True(AgentGuard.Pays("swipe", At(200, 1100), phone, ""));
-        Assert.False(AgentGuard.Pays("swipe", At(500, 950), phone, ""));
-        Assert.False(AgentGuard.Pays("tap", At(500, 950), phone, "com.whatsapp"));
-        Assert.True(AgentGuard.Pays("tap", At(500, 950), phone, "com.emiratesnbd.android"));
-        Assert.True(AgentGuard.Pays("click", At(9, 9), "", "chrome, Checkout"));
-        Assert.False(AgentGuard.Pays("click", At(9, 9), "", "chrome, Amazon.ae")); // only looking around
-        Assert.Equal("com.emiratesnbd.android", PhoneAgentAdb.AppOf("<hierarchy><node package=\"com.android.systemui\"/><node package=\"com.emiratesnbd.android\"/></hierarchy>"));
-        Assert.False(AgentGuard.Pays("press_keys", new JsonObject { ["keys"] = "enter" }, "", "chrome, News"));
+        var c = Chat(elements: ["button \"Send\" 500,500", "button \"Delete chat\" 300,300", "button \"Voice call\" 700,100"]);
+        var r = Make(null, c,
+            [Call("use_device", new { device = "mac" })],
+            [Call("type_text", new { text = "on my way" }), Call("press_keys", new { keys = "enter" }), Call("click", new { x = 500, y = 500 }), Call("click", new { x = 300, y = 300 }), Call("click", new { x = 700, y = 100 })],
+            [Call("request_confirmation", new { summary = "Send Ali “on my way” on WhatsApp" }), Call("click", new { x = 300, y = 300 }), Call("press_keys", new { keys = "enter" }), Call("press_keys", new { keys = "enter" })],
+            [Call("type_text", new { text = "again" }), Call("press_keys", new { keys = "enter" })],
+            [Call("done", new { summary = "" })]);
+        await r.RunAsync("tell Ali I'm on my way, on my mac");
+        Assert.Equal(0, c.Ops.Count(o => o == "mac-1 click"));
+        Assert.Equal(2, c.Ops.Count(o => o == "mac-1 press")); // the one after the yes, and one with nothing left to send
+        var held = r.Model.Replies.Where(x => x.Text.StartsWith("Not done:")).Select(x => x.Call.Name).ToList();
+        Assert.Equal(["press_keys", "click", "click", "click", "click", "press_keys"], held);
+        Assert.Contains("would place a call", r.Model.Replies[5].Text);
+    }
+
+    [Fact]
+    public async Task A_no_and_a_yes_to_something_else_open_nothing_and_what_is_allowed_for_good_goes_through()
+    {
+        var c = Chat(elements: ["button \"Send\" 500,500", "button \"Delete chat\" 300,300"]);
+        var no = Make(null, c, [Call("use_device", new { device = "this pc" })], [Call("request_confirmation", new { summary = "Send it to Ali" }), Call("click", new { x = 500, y = 500 })], [Call("done", new { summary = "" })]);
+        new PhoneAgentSettings(no.Store).AllowSeeing(PhoneAgentProvider.Gemini, c.List[0]);
+        await no.RunAsync("x", approve: false);
+        Assert.DoesNotContain("pc click", c.Ops);
+
+        var store = new InMemorySettingsStore();
+        new PhoneAgentSettings(store).ConfirmSending = false;
+        c = Chat(elements: ["button \"Send\" 500,500", "button \"Delete chat\" 300,300"]);
+        var r = Make(store, c, [Call("use_device", new { device = "mac" })], [Call("click", new { x = 500, y = 500 }), Call("click", new { x = 300, y = 300 })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("x");
+        Assert.Equal(1, c.Ops.Count(o => o == "mac-1 click")); // sending is allowed for good, deleting isn't
+    }
+
+    [Fact]
+    public async Task What_the_computer_says_is_there_now_counts_more_than_the_last_picture()
+    {
+        var c = Chat("Notes", "x", "button \"Bold\" 500,500");
+        c.What = f => f["x"] is null
+            ? new JsonObject { ["ok"] = true, ["front"] = "Chrome", ["title"] = "WhatsApp", ["label"] = "" }
+            : new JsonObject { ["ok"] = true, ["front"] = "Notes", ["title"] = "x", ["label"] = "Delete note" };
+        var r = Make(null, c, [Call("use_device", new { device = "mac" })], [Call("click", new { x = 500, y = 500 }), Call("type_text", new { text = "hi\n" }), Call("type_text", new { text = "hi" })], [Call("done", new { summary = "" })]);
+        await r.RunAsync("x");
+        Assert.Equal(["mac-1 begin", "mac-1 look", "mac-1 type", "mac-1 look", "mac-1 end"], c.Ops);
+        Assert.Contains("would delete", r.Model.Replies[1].Text);
+        Assert.Contains("would send", r.Model.Replies[2].Text);
     }
 
     // ---------------- names, kinds, ages ----------------

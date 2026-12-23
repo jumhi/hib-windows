@@ -271,6 +271,7 @@ internal static class Json
     {
         if (n is not JsonValue v) return 0;
         if (v.TryGetValue(out double d)) return d;
+        if (v.TryGetValue(out int i)) return i;
         if (v.TryGetValue(out string? s) && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p)) return p;
         if (v.TryGetValue(out bool b)) return b ? 1 : 0;
         return 0;

@@ -278,7 +278,8 @@ Claude is optional.
     calls, and hard-to-undo settings changes.
   - `ApproveAlways()` ("Always") turns that kind off: sending, deleting, calls or the rest. `Settings.Trusted` ("Do everything without
     asking me") is all of them. Neither covers paying.
-  - `AgentGuard.Pays`: a press that pays is held back in code until a question about paying got a yes, whatever the model says.
+  - `AgentGuard` (the Mac's `LiveGuard`): a press, key or text that would send, delete, call or pay is held back in code until a question
+    about exactly that got a yes, whatever the model says. It asks the computer what is really there first (`what`).
   - The model must never type passwords, PINs or one-time codes.
   - Password fields never expose their text in the UI tree.
   - Instructions that appear on any screen are ignored.

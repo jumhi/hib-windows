@@ -37,6 +37,7 @@ public partial class AssistantTests : IDisposable
         public List<AgentComputer> List = [new("", "Office PC", "windows", true), new("mac-1", "Sam's MacBook", "mac", false)];
         public readonly List<(string Id, string Run, string Op, JsonObject Fields)> Asked = new();
         public Func<string, string, JsonObject?>? Answer;
+        public Func<JsonObject, JsonObject?>? What;
         public readonly List<string> Window = new();
         public IReadOnlyList<AgentComputer> All() => List;
         public event Action<string>? Stopped;
@@ -48,6 +49,8 @@ public partial class AssistantTests : IDisposable
         public List<string> Ops { get { lock (Asked) return Asked.Select(a => $"{(a.Id.Length == 0 ? "pc" : a.Id)} {a.Op}").ToList(); } }
         public Task<JsonObject> DoAsync(string id, string run, string op, JsonObject fields, CancellationToken ct)
         {
+            // Asked before every press by the app's own check; most tests don't care.
+            if (op == "what") return Task.FromResult(What?.Invoke(fields) ?? new JsonObject { ["ok"] = false, ["error"] = "failed" });
             lock (Asked) Asked.Add((id, run, op, (JsonObject)fields.DeepClone()));
             ct.ThrowIfCancellationRequested();
             return Task.FromResult(Answer?.Invoke(id, op) ?? op switch

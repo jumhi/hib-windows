@@ -132,7 +132,8 @@ public sealed partial class PhoneAgentController : ObservableObject
         _using = null;
         _usingPhone = false;
         _opened.Clear();
-        _payUntil = default;
+        _guard.Forget();
+        _tabbed = false;
         ForgetFiles();
         _stopSaid = false;
         ResetSteps(new PhoneAgentStep(PhoneAgentStepKind.User, instruction));
@@ -413,7 +414,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         try
         {
             if (await OnFilesAsync(name, input, ct) is { } file) return file;
-            if (HoldsBack(name, input)) return new ToolResult(AgentGuard.Held, IsError: true);
+            if (await HeldAsync(name, input, ct) is { } held) return held;
             if (await OnComputerAsync(name, input, ct) is { } there) return there;
             if (_adb is not { } adb)
             {
@@ -534,7 +535,6 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     /// <summary>The question on screen is H.I.B's own (may it see this computer?), not one the model wrote.</summary>
     private bool _ownQuestion;
-    private DateTime _payUntil;
 
     /// <summary>Everything but paying can be allowed once and for all.</summary>
     public bool CanAlways => PendingConfirmation is { } q && !_ownQuestion && !AgentGuard.Of(q, all: true).HasFlag(AgentKind.Pay);
@@ -560,20 +560,14 @@ public sealed partial class PhoneAgentController : ObservableObject
         return k == AgentKind.None ? !Settings.ConfirmOther : !(k.HasFlag(AgentKind.Send) && Settings.ConfirmSending) && !(k.HasFlag(AgentKind.Delete) && Settings.ConfirmDeletes) && !(k.HasFlag(AgentKind.Call) && Settings.ConfirmCalls);
     }
 
-    /// <summary>A press that pays goes through only right after a yes to paying, once, whatever the model believes.</summary>
-    private bool HoldsBack(string tool, JsonObject input)
-    {
-        if (_lastScreen is not { } screen || !AgentGuard.Pays(tool, input, screen.UiTree, screen.InFront ?? screen.App ?? "")) return false;
-        var allowed = DateTime.UtcNow < _payUntil;
-        _payUntil = default;
-        if (!allowed) HibFeatures.Trace("[agent] held back: paying, without a yes");
-        return !allowed;
-    }
-
     /// <summary>Asks here, on the PC the task was given to, and waits for the user.</summary>
     private async Task<bool> ApproveAsync(string summary, CancellationToken ct, bool own = false)
     {
-        if (!own && Standing(summary)) return true;
+        if (!own && Standing(summary))
+        {
+            _guard.Approved(summary, Now);
+            return true;
+        }
         _ownQuestion = own;
         Append(PhoneAgentStepKind.Confirmation, summary);
         Status = "Waiting for your approval…";
@@ -584,7 +578,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         bool approved;
         using (ct.Register(() => tcs.TrySetResult(false))) approved = await tcs.Task;
         if (ct.IsCancellationRequested) return false;
-        if (approved && !own && AgentGuard.Of(summary).HasFlag(AgentKind.Pay)) _payUntil = DateTime.UtcNow.AddSeconds(90);
+        if (approved && !own) _guard.Approved(summary, Now);
         Append(PhoneAgentStepKind.Info, approved ? "Approved." : "Cancelled by you.");
         BackToWork();
         return approved;

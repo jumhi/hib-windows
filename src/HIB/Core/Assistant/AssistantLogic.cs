@@ -24,7 +24,7 @@ public static class AssistantError
 public static class AssistantOps
 {
     static readonly HashSet<string> Known = new(StringComparer.Ordinal)
-        { "begin", "look", "apps", "open", "click", "drag", "scroll", "type", "press", "end", "files", "give", "openFile" };
+        { "begin", "look", "apps", "open", "click", "drag", "scroll", "type", "press", "end", "what", "files", "give", "openFile" };
 
     /// <summary>The op for the log line: never what a sender made up.</summary>
     public static string ForLog(string op) => Known.Contains(op) ? op : "?";
@@ -321,6 +321,19 @@ public static class AssistantElements
         50030 => "document", 50020 => "text", 50006 => "image", 50035 => "column",
         _ => null,
     };
+
+    /// <summary>Fields to write in, a document among them: what is written there is never a button's name.</summary>
+    internal static bool IsField(int type) => type is 50004 or 50003 or 50030;
+    /// <summary>The window and its panes: beyond them there's no button to find.</summary>
+    internal static bool IsAround(int type) => type is 50032 or 50033 or 50030 or 50021;
+    /// <summary>Has a name that says what a press on it does. With the focus only real buttons do: Enter in a list opens a line.</summary>
+    internal static bool IsPressed(int type, bool focused)
+        => type is 50000 or 50005 or 50011 or 50031 || !focused && type is 50002 or 50013 or 50007 or 50019 or 50024 or 50029 or 50020 or 50006;
+
+    /// <summary>A search field or an address bar, by its own name.</summary>
+    internal static bool LooksUp(string? name, string? id)
+        => new[] { "search", "address", "url", "omnibox", "query", "بحث" }.Any(w => (name ?? "").Contains(w, StringComparison.OrdinalIgnoreCase) || (id ?? "").Contains(w, StringComparison.OrdinalIgnoreCase))
+           && !(name ?? "").Contains("mail", StringComparison.OrdinalIgnoreCase); // "Email address" isn't one
 
     static bool IsPlain(int type) => type is 50020 or 50006 or 50030;
 

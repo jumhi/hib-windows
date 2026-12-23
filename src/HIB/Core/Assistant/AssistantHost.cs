@@ -191,6 +191,7 @@ public sealed class AssistantHost : IDisposable
                 return o;
             }
             case "look": return await LookAsync(platform, d).ConfigureAwait(false);
+            case "what": return await WhatAsync(platform, d).ConfigureAwait(false);
             case "open":
                 return await HandsAsync(owner, run).ConfigureAwait(false) is { } busy ? No(busy) : await OpenAsync(platform, owner, run, d).ConfigureAwait(false);
             case "click":
@@ -225,6 +226,27 @@ public sealed class AssistantHost : IDisposable
         o["title"] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
         if (window is not null && AssistantElements.Lines(await platform.ElementsAsync(window, _options.ElementsLimit).ConfigureAwait(false), picture) is { } lines)
             o["elements"] = new JsonArray(lines.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
+        return o;
+    }
+
+    /// <summary>What a press there, or a key now, would land on (§20.4). Asked just before it, by the assistant's own check.</summary>
+    async Task<JsonObject> WhatAsync(IAssistantPlatform platform, JsonElement d)
+    {
+        (int X, int Y)? point = null;
+        if (d.Double("x") is { } x && d.Double("y") is { } y)
+        {
+            AssistantPicture? picture;
+            lock (_gate) picture = _picture;
+            if (picture?.ToDesktop(x, y) is not { } p) return No(AssistantError.Failed, LookFirst);
+            point = p;
+        }
+        var window = platform.WindowAt(point);
+        var (label, search) = await platform.UnderAsync(point, _options.UnderLimit).ConfigureAwait(false);
+        var o = Ok();
+        o["front"] = window is null ? "" : AssistantApps.Merge(_installed ?? [], [window]).FirstOrDefault(a => a.Running)?.Name ?? "";
+        o["title"] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
+        o["label"] = AssistantApps.Shorten(label, 200);
+        if (search) o["search"] = true;
         return o;
     }
 

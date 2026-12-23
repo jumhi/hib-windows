@@ -1,7 +1,7 @@
 // H.I.B assistant on Windows: UI Automation, asked with a hard time limit (docs/SPACE.md §20). Plain COM through vtables, the
 // same way as Remote/Windows/UiaFocusWatcher:
-//  - IUIAutomation: slot 6 ElementFromHandle, 8 GetFocusedElement, 18 ControlViewCondition, 20 CreateCacheRequest.
-//  - IUIAutomationCacheRequest: slot 3 AddProperty. IUIAutomationElement: 8 FindAllBuildCache, 10 GetCurrentPropertyValue,
+//  - IUIAutomation: slot 6 ElementFromHandle, 7 ElementFromPoint, 8 GetFocusedElement, 14 ControlViewWalker, 18 ControlViewCondition, 20 CreateCacheRequest.
+//  - IUIAutomationTreeWalker: slot 3 GetParentElement. IUIAutomationCacheRequest: slot 3 AddProperty. IUIAutomationElement: 8 FindAllBuildCache, 10 GetCurrentPropertyValue,
 //    12 GetCachedPropertyValue. IUIAutomationElementArray: 3 Length, 4 GetElement.
 // Each question runs on a thread of its own. An app that doesn't answer in time costs nothing but its answer, and no second
 // question is asked while one still hangs.
@@ -20,11 +20,11 @@ sealed unsafe partial class AssistantUia : IDisposable
 {
     static readonly Guid ClsidCUIAutomation = new("FF48DBA4-60EF-4201-AA87-54103EEF594E");
     static readonly Guid IidIUIAutomation = new("30CBE57D-D9D0-452A-AB13-7AC5AC4825EE");
-    const int BoundingRectangle = 30001, ControlType = 30003, Name = 30005, IsEnabled = 30010, IsPassword = 30019, IsOffscreen = 30022;
+    const int BoundingRectangle = 30001, ControlType = 30003, Name = 30005, IsEnabled = 30010, AutomationId = 30011, IsPassword = 30019, IsOffscreen = 30022;
     const int Descendants = 4;
     const int MostRead = 1500;
 
-    int _elementsBusy, _passwordBusy;
+    int _elementsBusy, _passwordBusy, _underBusy;
 
     static Task<T> Ask<T>(Func<nint, T> question, T otherwise, Action done)
     {
@@ -104,6 +104,52 @@ sealed unsafe partial class AssistantUia : IDisposable
         }
     }
 
+    // ---------------- what a press would land on ----------------
+
+    /// <summary>
+    /// The words of the button at a point, climbing from an icon or a text to the button it sits on; without a point those of the button
+    /// that has the focus, and whether the field that has it is for looking something up.
+    /// </summary>
+    public Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit)
+    {
+        var none = ("", false);
+        if (Interlocked.CompareExchange(ref _underBusy, 1, 0) != 0) return Task.FromResult(none);
+        return InTime.OrAsync(Ask(uia => Under(uia, point), none, () => Volatile.Write(ref _underBusy, 0)), limit, none);
+    }
+
+    static (string Label, bool Search) Under(nint uia, (int X, int Y)? point)
+    {
+        using var physical = WindowsAssistantPlatform.Physical.Enter();
+        var vt = *(nint**)uia;
+        nint e = 0, walker = 0;
+        try
+        {
+            var ok = point is { } p
+                ? ((delegate* unmanaged[Stdcall]<nint, WindowsAssistantPlatform.POINT, nint*, int>)vt[7])(uia, new WindowsAssistantPlatform.POINT { X = p.X, Y = p.Y }, &e)
+                : ((delegate* unmanaged[Stdcall]<nint, nint*, int>)vt[8])(uia, &e);
+            if (ok < 0 || e == 0) return ("", false);
+            for (var i = 0; i < 4; i++)
+            {
+                var type = Int(e, ControlType, cached: false) ?? 0;
+                if (AssistantElements.IsField(type))
+                    return ("", point is null && Bool(e, IsPassword, cached: false) != true && AssistantElements.LooksUp(Text(e, Name, cached: false), Text(e, AutomationId, cached: false)));
+                if (AssistantElements.IsPressed(type, point is null) && Text(e, Name, cached: false) is { Length: > 0 } name && !string.IsNullOrWhiteSpace(name)) return (name.Trim(), false);
+                if (point is null || AssistantElements.IsAround(type)) break;
+                if (walker == 0 && (((delegate* unmanaged[Stdcall]<nint, nint*, int>)vt[14])(uia, &walker) < 0 || walker == 0)) break;
+                nint up = 0;
+                if (((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)(*(nint**)walker)[3])(walker, e, &up) < 0 || up == 0) break;
+                WindowsAssistantPlatform.Release(e);
+                e = up;
+            }
+            return ("", false);
+        }
+        finally
+        {
+            WindowsAssistantPlatform.Release(e);
+            WindowsAssistantPlatform.Release(walker);
+        }
+    }
+
     // ---------------- password fields ----------------
 
     /// <summary>True when either the classic edit style or UI Automation says so; null when neither could tell in time.</summary>
@@ -151,10 +197,10 @@ sealed unsafe partial class AssistantUia : IDisposable
     static bool Get(nint element, int id, bool cached, VARIANT* v)
         => ((delegate* unmanaged[Stdcall]<nint, int, VARIANT*, int>)(*(nint**)element)[cached ? 12 : 10])(element, id, v) >= 0;
 
-    static int? Int(nint element, int id)
+    static int? Int(nint element, int id, bool cached = true)
     {
         VARIANT v = default;
-        if (!Get(element, id, true, &v)) return null;
+        if (!Get(element, id, cached, &v)) return null;
         try { return v.vt == 3 ? v.intVal : null; }
         finally { VariantClear(&v); }
     }
@@ -167,10 +213,10 @@ sealed unsafe partial class AssistantUia : IDisposable
         finally { VariantClear(&v); }
     }
 
-    static string? Text(nint element, int id)
+    static string? Text(nint element, int id, bool cached = true)
     {
         VARIANT v = default;
-        if (!Get(element, id, true, &v)) return null;
+        if (!Get(element, id, cached, &v)) return null;
         try { return v.vt == 8 && v.pointer != 0 ? Marshal.PtrToStringBSTR(v.pointer) : null; }
         finally { VariantClear(&v); }
     }

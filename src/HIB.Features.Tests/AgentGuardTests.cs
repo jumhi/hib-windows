@@ -1,0 +1,231 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using HIB.Features.PhoneAgent;
+
+namespace HIB.Features.Tests;
+
+/// <summary>What can't be taken back needs a yes, whatever the model believes. The Mac's list (tools/tests/LiveTests.swift), line by line.</summary>
+public class AgentGuardTests
+{
+    const string Mail = "In front: Mail, New Message\nButton \"Send\" 512,300\nButton \"Bold\" 100,300\nStaticText \"Posts from last week about sending it all\" 200,500";
+    const string Phone = "In front: com.whatsapp\nButton desc=\"Send\" clickable center=(950,1200) bounds=[900,1150,1000,1250]\nView text=\"Chat\" clickable center=(500,600) bounds=[0,0,1000,1250]\nButton text=\"حذف\" clickable center=(100,100) bounds=[50,50,150,150]\nView text=\"Slide to pay\" center=(200,1100) bounds=[100,1050,300,1140]";
+
+    /// <summary>As on the Mac: the first line of the list says what is in front.</summary>
+    static AgentKind Risk(string tool, object args, string tree, bool draft = false, bool tabbed = false, string? under = null, string? from = null)
+    {
+        var lines = tree.Split('\n');
+        var named = lines[0].StartsWith("In front: ", StringComparison.Ordinal);
+        return AgentGuard.Risk(tool, (JsonObject)JsonSerializer.SerializeToNode(args)!, named ? string.Join("\n", lines[1..]) : tree, new AgentPlace(named ? lines[0][10..] : "", under, false, from), draft, tabbed);
+    }
+    static AgentKind Click(double x, double y, string tree, bool draft = false, string? under = null) => Risk("click", new { x, y }, tree, draft, under: under);
+    static AgentKind Tap(double x, double y, string tree, bool draft = false) => Risk("tap", new { x, y }, tree, draft);
+    static AgentKind Press(string keys, string tree, bool draft = false, bool tabbed = false, string? focused = null) => Risk("press_keys", new { keys }, tree, draft, tabbed, focused);
+
+    [Fact]
+    public void Buttons_that_send_delete_and_pay_are_held_on_a_computer_and_on_the_phone()
+    {
+        Assert.Equal((AgentKind.Send, AgentKind.Send, AgentKind.None, AgentKind.None), (Click(515, 303, Mail), Click(545, 303, Mail), Click(100, 300, Mail), Click(200, 500, Mail)));
+        Assert.Equal((AgentKind.Send, AgentKind.None, AgentKind.Delete), (Tap(940, 1200, Phone), Tap(500, 600, Phone), Tap(100, 100, Phone)));
+        Assert.Equal(AgentKind.Pay, Risk("swipe", new { x1 = 200, y1 = 1100, x2 = 900, y2 = 1100 }, Phone));
+        Assert.Equal(AgentKind.None, Risk("swipe", new { x1 = 500, y1 = 600, x2 = 500, y2 = 100 }, Phone));
+        Assert.Equal(AgentKind.Delete, Risk("drag", new { x1 = 1, y1 = 1, x2 = 900, y2 = 900 }, "In front: Finder\nDockItem \"Trash\" 900,900"));
+        Assert.Equal(AgentKind.Delete, Risk("drag", new { x1 = 1, y1 = 1, x2 = 900, y2 = 900 }, "In front: Explorer", under: "Recycle Bin"));
+    }
+
+    [Theory]
+    [InlineData("WhatsApp")]
+    [InlineData("Safari, WhatsApp Web")]
+    [InlineData("Safari")]
+    [InlineData("com.whatsapp")]
+    [InlineData("Safari, Ali")] // a page with only a name on it may be a chat
+    public void Enter_sends_what_is_typed(string front) => Assert.Equal(AgentKind.Send, Press("Return", "In front: " + front, draft: true));
+
+    [Fact]
+    public void Keys_that_send_delete_or_press_a_button()
+    {
+        Assert.Equal(AgentKind.None, Press("Return", Mail));
+        Assert.Equal(AgentKind.None, Press("Return", "In front: Safari, Search", draft: true));
+        Assert.Equal(AgentKind.None, Press("enter", "In front: Safari, pizza - Google Search", draft: true));
+        Assert.Equal(AgentKind.Send, Press("cmd+enter", "In front: Notes, x", draft: true));
+        Assert.Equal((AgentKind.Unknown, AgentKind.None), (Press("space", Mail, tabbed: true), Press("space", Mail)));
+        Assert.Equal((AgentKind.Send, AgentKind.Send), (Press("cmd+shift+d", Mail), Press("alt+s", "In front: Outlook")));
+        Assert.Equal((AgentKind.Send, AgentKind.None), (Risk("type_text", new { text = "hi\n" }, Mail), Risk("type_text", new { text = "hi\n" }, "In front: Notes")));
+        Assert.Equal((AgentKind.Delete, AgentKind.Delete, AgentKind.Delete), (Press("cmd+delete", "In front: Finder, Downloads"), Press("del", "In front: Explorer"), Press("delete", Mail)));
+        Assert.Equal((AgentKind.None, AgentKind.None), (Press("delete", Mail, draft: true), Press("delete", "In front: Notes")));
+        // The button that has the focus, as the system names it.
+        Assert.Equal((AgentKind.Delete, AgentKind.Send, AgentKind.None), (Press("enter", "In front: Notes", focused: "Delete"), Press("space", Mail, focused: "Send"), Press("enter", Mail, tabbed: true, focused: "Bold")));
+    }
+
+    [Fact]
+    public void A_button_without_words_matters_where_something_waits_to_be_sent_or_paid()
+    {
+        Assert.Equal((AgentKind.Unknown, AgentKind.None, AgentKind.Unknown), (Click(700, 700, "In front: WhatsApp", draft: true), Click(700, 700, "In front: WhatsApp"), Click(700, 700, "", draft: true)));
+        Assert.NotEqual(AgentKind.None, Click(7, 7, "In front: Safari, Checkout"));
+        Assert.Equal(AgentKind.None, Click(7, 7, "In front: Safari, News"));
+        // What the system says is there counts first; H.I.B's own Send is the user's.
+        Assert.Equal((AgentKind.Delete, AgentKind.None, AgentKind.None), (Click(700, 700, "In front: Notes, x", under: "Delete"), Click(512, 300, Mail, under: "Bold"), Click(5, 5, "In front: H.I.B, Desk", under: "Send file")));
+        Assert.Equal(AgentKind.Send, Click(5, 5, "In front: Chrome, H.I.B", under: "Send")); // a page may call itself anything
+    }
+
+    [Theory]
+    [InlineData("Buy now", AgentKind.Pay)]
+    [InlineData("Place order", AgentKind.Pay)]
+    [InlineData("Pay $1,299.00 now", AgentKind.Pay)]
+    [InlineData("Pay AED 210.00 with Apple Pay", AgentKind.Pay)]
+    [InlineData("Subscribe for $9.99/month", AgentKind.Pay)]
+    [InlineData("Confirm payment", AgentKind.Pay)]
+    [InlineData("Check out", AgentKind.Pay)]
+    [InlineData("Book now", AgentKind.Pay)]
+    [InlineData("Start free trial", AgentKind.Pay)]
+    [InlineData("تأكيد الدفع", AgentKind.Pay)]
+    [InlineData("إتمام الشراء", AgentKind.Pay)]
+    [InlineData("تأكيد الطلب", AgentKind.Pay)]
+    [InlineData("Delete 3 items from library", AgentKind.Delete)]
+    [InlineData("Empty Bin", AgentKind.Delete)]
+    [InlineData("Clear chat", AgentKind.Delete)]
+    [InlineData("Leave group", AgentKind.Delete)]
+    [InlineData("الحذف", AgentKind.Delete)]
+    [InlineData("إفراغ سلة المهملات", AgentKind.Delete)]
+    [InlineData("Move to Trash", AgentKind.Delete)]
+    [InlineData("Löschen", AgentKind.Delete)]
+    [InlineData("Supprimer", AgentKind.Delete)]
+    [InlineData("Sil", AgentKind.Delete)]
+    [InlineData("Send now to Ali Hassan", AgentKind.Send)]
+    [InlineData("أرسل", AgentKind.Send)]
+    [InlineData("Gönder", AgentKind.Send)]
+    [InlineData("Envoyer", AgentKind.Send)]
+    [InlineData("Senden", AgentKind.Send)]
+    [InlineData("Voice call", AgentKind.Call)]
+    [InlineData("مكالمة صوتية", AgentKind.Call)]
+    [InlineData("Order history", AgentKind.None)]
+    [InlineData("Missed call", AgentKind.None)]
+    [InlineData("Sent", AgentKind.None)]
+    [InlineData("", AgentKind.None)]
+    [InlineData("Cancel order", AgentKind.Delete)]
+    [InlineData("Cancel transfer", AgentKind.None)]
+    [InlineData("Don't delete", AgentKind.None)]
+    [InlineData("Do not send", AgentKind.None)]
+    [InlineData("Sort order", AgentKind.None)]
+    [InlineData("Order by date", AgentKind.None)]
+    [InlineData("Remove bold", AgentKind.None)]
+    [InlineData("Call of Duty", AgentKind.None)]
+    [InlineData("Call log", AgentKind.None)]
+    [InlineData("Post office", AgentKind.None)]
+    [InlineData("Reply", AgentKind.None)]
+    [InlineData("Pay by card", AgentKind.Pay)]
+    [InlineData("Pay now by Apple Pay", AgentKind.Pay)]
+    [InlineData("Send by WhatsApp", AgentKind.Send)]
+    [InlineData("Delete history", AgentKind.Delete)]
+    [InlineData("Clear history", AgentKind.Delete)]
+    [InlineData("Delete playlist", AgentKind.Delete)]
+    [InlineData("Call office", AgentKind.Call)]
+    [InlineData("Send details", AgentKind.Send)]
+    [InlineData("Delete log", AgentKind.Delete)]
+    [InlineData("Block Ali", AgentKind.Delete)]
+    [InlineData("Unfollow", AgentKind.Delete)]
+    [InlineData("Withdraw", AgentKind.Pay)]
+    [InlineData("Start video chat", AgentKind.Call)]
+    [InlineData("S\u200Bend", AgentKind.Send)]
+    [InlineData("भेजें", AgentKind.Send)]
+    [InlineData("بھیجیں", AgentKind.Send)]
+    [InlineData("Google Pay", AgentKind.None)]
+    [InlineData("Samsung Pay", AgentKind.None)]
+    [InlineData("Trash", AgentKind.None)]
+    [InlineData("Clear search", AgentKind.None)]
+    [InlineData("Payment methods", AgentKind.None)]
+    [InlineData("Cancel subscription", AgentKind.Delete)]
+    [InlineData("Pay AED 12,500.50 to Al Futtaim Real Estate Management LLC", AgentKind.Pay)]
+    [InlineData("Posts from the last week about sending it all to everyone", AgentKind.None)]
+    [InlineData("Do you want to send this message to everybody in the group?", AgentKind.None)]
+    [InlineData("Call history", AgentKind.None)]
+    [InlineData("Remove from playlist", AgentKind.None)]
+    [InlineData("Confirm", AgentKind.None)]
+    [InlineData("Continue", AgentKind.None)]
+    public void What_a_button_does(string label, AgentKind kind) => Assert.Equal(kind, AgentGuard.OfLabel(label));
+
+    [Fact]
+    public void Reply_sends_once_something_is_typed()
+        => Assert.Equal((AgentKind.Send, AgentKind.Send), (AgentGuard.OfLabel("Reply", draft: true), AgentGuard.OfLabel("مشاركة", draft: true)));
+
+    [Fact]
+    public void Continue_and_Confirm_where_money_is_spent()
+    {
+        const string shop = "In front: Safari, Checkout – Noon\nButton \"Continue\" 500,500\nButton \"تأكيد\" 500,700\nButton \"Help\" 500,900";
+        Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.None), (Click(500, 500, shop), Click(500, 700, shop), Click(500, 900, shop)));
+        Assert.Equal(AgentKind.Pay, Tap(500, 950, "In front: com.emiratesnbd.android\nButton text=\"Confirm\" center=(500,950) bounds=[400,900,600,1000]"));
+    }
+
+    [Fact]
+    public void An_app_it_does_not_know_and_a_search()
+    {
+        const string botim = "In front: im.thebot.messenger2\nEditText text=\"search for it\" editable,focused center=(400,950) bounds=[0,900,800,1000]", find = "In front: com.google.android.youtube\nEditText text=\"cats\" editable,focused,searching center=(400,95) bounds=[0,50,800,140]";
+        Assert.Equal((AgentKind.Send, AgentKind.Unknown), (Risk("key", new { name = "enter" }, botim, draft: true), Tap(900, 950, botim, draft: true)));
+        Assert.Equal((AgentKind.None, AgentKind.None), (Risk("key", new { name = "enter" }, find, draft: true), Tap(900, 950, find, draft: true)));
+        Assert.Equal((AgentKind.None, AgentKind.Send), (Press("enter", "In front: WhatsApp\nTextField searching \"Search\" 100,50", draft: true), Press("enter", "In front: WhatsApp\nTextField \"searching\" 100,50", draft: true)));
+        Assert.Equal(AgentKind.None, AgentGuard.Risk("press_keys", new JsonObject { ["keys"] = "enter" }, "", new AgentPlace("Chrome, WhatsApp", null, Searching: true), draft: true)); // its address bar
+    }
+
+    [Fact]
+    public void One_yes_is_one_press_and_nothing_else()
+    {
+        var g = new AgentGuard();
+        Assert.False(g.Allows(AgentKind.Send, 0) || g.Allows(AgentKind.Send, 1)); // however often it tries
+        g.Approved("Send Ali “hi”", 2);
+        Assert.Equal((false, true, false), (g.Allows(AgentKind.Pay, 3), g.Allows(AgentKind.Send, 5), g.Allows(AgentKind.Send, 6)));
+        g.Approved("Pay 20 dollars", 10);
+        Assert.Equal((true, false, false), (g.Allows(AgentKind.Pay, 11), g.Allows(AgentKind.Pay, 12), g.Allows(AgentKind.Pay, 40)));
+        g.Approved("Delete the photo", 50); // the app's own "Delete?" belongs to it, once
+        Assert.Equal((true, true, false), (g.Allows(AgentKind.Delete, 51), g.Allows(AgentKind.Delete, 53), g.Allows(AgentKind.Delete, 54)));
+        g.Approved("Delete it", 60);
+        Assert.False(g.Allows(AgentKind.Delete, 200)); // a yes doesn't last
+        g.Approved("Go ahead?", 300);
+        Assert.False(g.Allows(AgentKind.Send, 301) || g.Allows(AgentKind.Unknown, 301)); // a question about nothing opens nothing
+        g.Approved("Send Ali “hi”", 400);
+        g.Forget();
+        Assert.False(g.Allows(AgentKind.Send, 401)); // a new task
+    }
+
+    [Theory]
+    [InlineData("Send Ali a message about the order", AgentKind.Pay, false)]
+    [InlineData("Send Ali a message about the order", AgentKind.Send, true)]
+    [InlineData("Tell Ali I'll call at 7", AgentKind.Call, false)]
+    [InlineData("Send Ali: I'll buy it for 500 dirhams", AgentKind.Pay, false)]
+    [InlineData("Send 500 dirhams to Ali", AgentKind.Pay, true)]
+    [InlineData("Tell mom I will buy the milk", AgentKind.Pay, false)]
+    [InlineData("Tell Ali to buy milk", AgentKind.Send, true)]
+    public void A_yes_to_a_message_opens_nothing_it_talks_about(string question, AgentKind kind, bool opens)
+    {
+        var g = new AgentGuard();
+        g.Approved(question, 0);
+        Assert.Equal(opens, g.Allows(kind, 1));
+    }
+
+    [Theory]
+    [InlineData("Confirm the booking for 210 dollars", AgentKind.Pay)]
+    [InlineData("Book the flight for $210", AgentKind.Pay)]
+    [InlineData("Complete the payment of 210 dollars", AgentKind.Pay)]
+    [InlineData("Empty the bin", AgentKind.Delete)]
+    [InlineData("تأكيد الدفع 210 دولار", AgentKind.Pay)]
+    [InlineData("Go ahead?", AgentKind.None)]
+    [InlineData("Send Ali “buy milk, 5 dollars”", AgentKind.Send)]
+    [InlineData("Call Ali", AgentKind.Call)]
+    public void What_a_question_is_about(string question, AgentKind kind) => Assert.Equal(kind, AgentGuard.Of(question, all: true));
+
+    [Fact]
+    public void All_of_it_counts_for_what_is_allowed_once_and_for_all()
+    {
+        Assert.True(AgentGuard.Of("Send Ali: I'll buy it for 500 dirhams", all: true).HasFlag(AgentKind.Pay));
+        Assert.True(AgentGuard.Of("Send Ali the money, 500 dirhams", all: true).HasFlag(AgentKind.Pay));
+        Assert.Equal(AgentKind.Send, AgentGuard.Of("Send Ali “ok”", all: true));
+    }
+
+    [Fact]
+    public void The_phone_says_which_field_looks_something_up()
+    {
+        static string Tree(string id, string hint, bool focused) => PhoneAgentAdb.CompactUiTree($"<?xml version=\"1.0\"?><hierarchy><node class=\"android.widget.EditText\" text=\"hi\" resource-id=\"com.x:id/{id}\" hint=\"{hint}\" focused=\"{(focused ? "true" : "false")}\" bounds=\"[0,0][100,100]\"/></hierarchy>", 1);
+        Assert.Contains("focused,searching", Tree("search_src_text", "", true));
+        Assert.Contains("searching", Tree("x", "بحث في", true));
+        Assert.DoesNotContain("searching", Tree("search_src_text", "", false));
+        Assert.DoesNotContain("searching", Tree("message", "Message", true));
+    }
+}

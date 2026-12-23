@@ -49,6 +49,11 @@ sealed class FakeAssistantPlatform : IAssistantPlatform
         }
     }
 
+    public Func<(int X, int Y)?, AssistantWindow?> At = _ => Window(1, "Inbox – Mail", "Mail", new PixelBox(100, 100, 800, 600), true);
+    public Func<(int X, int Y)?, (string, bool)> Under = _ => ("", false);
+    public AssistantWindow? WindowAt((int X, int Y)? point) => At(point);
+    public Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit) => Task.FromResult(Under(point));
+
     public bool Launch(InstalledApp app) { Did.Enqueue("launch " + app.LaunchId); Front(app.Name); return true; }
     public bool Activate(AssistantWindow window) { Did.Enqueue("activate " + window.Title); Front(window.ProcessName!); return true; }
     public bool OpenPage(string url) { Did.Enqueue("page " + url); return true; }
@@ -282,6 +287,35 @@ public class AssistantHostTests
 
     static bool Ok(JsonObject r) => r["ok"]!.GetValue<bool>();
     static string? Error(JsonObject r) => r["error"]?.GetValue<string>();
+
+    [Fact]
+    public async Task What_a_press_would_land_on_is_said_just_before_it()
+    {
+        using var d = new Desk();
+        Assert.Equal("failed", Error(await d.Do("what"))); // nothing began
+        await d.Do("begin");
+        Assert.Equal(AssistantHost.LookFirst, (await d.Do("what", new { x = 1, y = 1 }))["text"]!.GetValue<string>());
+        await d.Do("look", new { maxW = 1280 });
+        (int, int)? asked = null;
+        d.Platform.Under = p => { asked = p; return p is null ? ("", true) : ("Send", false); };
+        d.Platform.At = p => p is null ? null : FakeAssistantPlatform.Window(7, "Ali", "WhatsApp", new PixelBox(0, 0, 10, 10));
+        var press = await d.Do("what", new { x = 640, y = 360 });
+        Assert.Equal((1280, 720), asked); // desktop pixels
+        Assert.Equal(("WhatsApp", "Ali", "Send"), (press["front"]!.GetValue<string>(), press["title"]!.GetValue<string>(), press["label"]!.GetValue<string>()));
+        Assert.Null(press["search"]);
+        var key = await d.Do("what");
+        Assert.Equal(("", "", true), (key["front"]!.GetValue<string>(), key["title"]!.GetValue<string>(), key["search"]!.GetValue<bool>()));
+        Assert.Empty(d.Control.Log);
+        Assert.DoesNotContain("WhatsApp", string.Join("\n", d.Log));
+    }
+
+    [Theory]
+    [InlineData("Address and search bar", "", true)]
+    [InlineData("", "urlbar-input", true)]
+    [InlineData("بحث", null, true)]
+    [InlineData("Email address", "", false)]
+    [InlineData("Type a message", "", false)]
+    public void A_field_that_looks_something_up(string? name, string? id, bool search) => Assert.Equal(search, AssistantElements.LooksUp(name, id));
 
     [Fact]
     public async Task Begin_says_what_is_open_and_look_shows_the_front_windows_display()

@@ -1,5 +1,7 @@
-// What the assistant's questions and presses are about: sending, deleting, calling, paying. Same words as the Mac's LiveGuard.
-// It decides what "Always" allows from then on, and holds back a press that pays when nobody said yes to paying.
+// The app's own check before a press that sends, pays, deletes or calls: it goes through only right after a yes to exactly that,
+// whatever the model believes. It reads what is written on the button. Where nothing is written and it would matter (something typed
+// isn't sent yet, or a shop or a bank is in front) it asks too. A question too many beats a message, or money, that's gone.
+// The same rules and words as the Mac's LiveGuard (Core/Live/LiveLogic.swift); its test list is in AgentGuardTests.
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -7,39 +9,60 @@ using System.Text.RegularExpressions;
 
 namespace HIB.Features.PhoneAgent;
 
+/// <summary>What can't be taken back. <see cref="Unknown"/>: it can't be read, and could be one of them.</summary>
 [Flags]
-public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8 }
+public enum AgentKind { None = 0, Send = 1, Delete = 2, Call = 4, Pay = 8, Unknown = 16 }
 
-internal static class AgentGuard
+/// <summary>What a step would land on, as the system itself says just before it.</summary>
+/// <param name="Front">"app, title" of the window it goes to; empty: none that has a name.</param>
+/// <param name="Label">The words on the button under the point, or on the one that has the focus.</param>
+/// <param name="Searching">The field with the focus looks something up.</param>
+/// <param name="From">For a drag: the window it starts in.</param>
+internal sealed record AgentPlace(string Front, string? Label = null, bool Searching = false, string? From = null);
+
+internal sealed class AgentGuard
 {
     static HashSet<string> Set(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries).SelectMany(Split).ToHashSet();
 
+    static readonly HashSet<string> PayWords = Set("pay payment buy purchase checkout order subscribe subscription transfer donate book booking reserve reservation trial bid topup withdraw donation ادفع دفع شراء شرا اشتر اشتري اطلب طلب تحويل حول اشتراك اشترك احجز حجز "
+                                                   + "ode odeme satin payer acheter commander pagar comprar bezahlen kaufen paga acquista");
     static readonly (AgentKind Kind, HashSet<string> Words)[] Words =
     [
-        (AgentKind.Pay, Set("pay payment buy purchase checkout order subscribe subscription transfer donate book booking reserve reservation trial bid topup withdraw donation ادفع دفع شراء شرا اشتر اشتري اطلب طلب تحويل حول اشتراك اشترك احجز حجز "
-                            + "ode odeme satin payer acheter commander pagar comprar bezahlen kaufen paga acquista")),
+        (AgentKind.Pay, PayWords),
         (AgentKind.Delete, Set("delete erase remove unsend trash bin discard clear leave uninstall reset block unfollow unfriend حذف احذف مسح امسح ازاله ازل افراغ تجاهل مغادره حظر sil supprimer effacer eliminar borrar loschen excluir elimina हटाएं حذفکریں")),
         (AgentKind.Call, Set("call dial facetime voicecall videochat اتصال اتصل مكالمه appeler llamar anrufen")),
         (AgentKind.Send, Set("send post publish tweet submit ارسال ارسل نشر انشر ابعت gonder yolla envoyer publier enviar publicar senden absenden invia بھیجیں भेजें")),
     ];
+    /// <summary>These send only what has been typed; without that they open something.</summary>
+    static readonly HashSet<string> SendsDraft = Set("reply forward share comment done رد شارك مشاركه تعليق اعاده");
+    /// <summary>These turn the rest around: "Cancel order", "Don't delete".</summary>
     static readonly HashSet<string> Never = Set("cancel don dont not never undo missed الغاء لا ارجاع");
+    /// <summary>Calling off something paid for can't be taken back either.</summary>
+    static readonly HashSet<string> Bought = Set("order booking reservation subscription appointment ticket ride trip flight طلب حجز اشتراك");
+    /// <summary>Harmless as a whole, whatever word is in them. As written, nothing more: "Order history" is one, "Delete history" isn't.</summary>
     static readonly HashSet<string> Harmless =
     [
-        "order history", "orders", "order details", "order status", "track order", "sort order", "order by date", "order by name", "reading order", "payment history", "payment methods", "payment details", "booking details",
-        "transfer history", "file transfer", "transfer files", "google pay", "samsung pay", "apple pay",
+        "order history", "orders", "order details", "order status", "track order", "sort order", "order by date", "order by name", "reading order", "payment history", "payment methods", "payment details", "booking details", "transfer history", "file transfer", "transfer files",
+        "call history", "call log", "call details", "call of duty", "post office", "remove bold", "remove italic", "remove underline", "remove filter", "remove filters", "remove formatting", "remove from playlist", "clear search", "clear filter", "clear filters", "clear formatting", "clear selection",
+        "google pay", "samsung pay", "apple pay", "trash", "bin", "recycle bin", "history", "delete key",
     ];
     /// <summary>On a page where money is spent these are the last step.</summary>
     static readonly HashSet<string> Finals = Set("confirm continue accept agree ok proceed complete finish next place done yes approve authorize تاكيد متابعه موافق موافقه اتمام تم نعم");
+    static readonly string[] Chats = ["whatsapp", "telegram", "messages", "messenger", "signal", "slack", "discord", "teams", "instagram", "mail", "gmail", "outlook", "imessage", "messaging", "chat", "inbox", "facebook", "snapchat", "linkedin", "botim", "viber", "wechat", "skype", "zoom", "imo", "threads", "reddit", "واتساب", "تيليجرام"];
     static readonly HashSet<string> Shops = Set("checkout payment pay bank wallet paypal cart basket amazon noon talabat careem booking tickets billing store الدفع بنك");
-    /// <summary>There a press on something without a name counts too.</summary>
+    /// <summary>There a press on something without a name, and Enter, pay as well.</summary>
     static readonly HashSet<string> Tills = Set("checkout payment pay bank wallet paypal billing الدفع بنك");
     static readonly string[] Banks = ["bank", "nbd", "adcb", "mashreq", "adib", "hsbc", "paypal", "revolut", "binance", "coinbase", "wallet", "checkout"];
+    static readonly string[] Browsers = ["safari", "chrome", "edge", "firefox", "brave", "opera", "browser"];
+    static readonly string[] Lookups = ["google", "search", "bing", "youtube", "duckduckgo", "wikipedia", "amazon", "maps", "new tab", "start page", "بحث"];
     static readonly HashSet<string> Money = Set("aed usd eur gbp sar dollars dirhams month year mo now with and for to the a from");
     static readonly HashSet<string> MoneyTalk = Set("dollars dollar aed dirhams dirham usd money price euros riyals دولار درهم ريال مبلغ");
     static readonly HashSet<string> Messages = Set("tell message text email reply forward share write comment answer رد رساله اخبر قل");
     static readonly HashSet<string> Telling = Set("tell message text email reply answer ask اخبر قل");
     static readonly HashSet<string> Sending = Set("send write post ارسل");
     static readonly HashSet<string> About = Set("about that saying asking whether if regarding بخصوص عن ان انه بان");
+    static readonly HashSet<string> Trash = Set("trash bin مهملات");
+    static readonly HashSet<string> Slides = Set("slide swipe اسحب مرر");
 
     /// <summary>Small letters, no accents, no hidden characters; Arabic without its articles and with one kind of alif.</summary>
     internal static List<string> Split(string text)
@@ -59,8 +82,23 @@ internal static class AgentGuard
         }).ToList();
     }
 
+    /// <summary>What a button does by its own words. A whole sentence isn't a button.</summary>
+    internal static AgentKind OfLabel(string label, bool draft = false, bool paying = false)
+    {
+        var all = Split(label);
+        if (Harmless.Contains(string.Join(" ", all))) return AgentKind.None;
+        var w = all.Where(x => !Money.Contains(x) && !double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out _)).ToList();
+        if (w.Count > 0 && w[0] is "cancel" or "الغاء" && Bought.Overlaps(w)) return AgentKind.Delete;
+        if (w.Count == 0 || Never.Overlaps(w.Take(5))) return AgentKind.None;
+        // A long one counts when it begins with what it does: "Pay AED 12,500 to Al Futtaim Real Estate Management LLC".
+        if (w.Count > 5) return all.Count <= 16 && !".?!؟".Contains(label.TrimEnd()[^1]) ? Words.FirstOrDefault(k => k.Words.Contains(w[0])).Kind : AgentKind.None;
+        if (Words.FirstOrDefault(k => k.Words.Overlaps(w)).Kind is not AgentKind.None and var kind) return kind;
+        if (draft && SendsDraft.Overlaps(w)) return AgentKind.Send;
+        return paying && w.Count <= 3 && Finals.Overlaps(w) ? AgentKind.Pay : AgentKind.None;
+    }
+
     /// <summary>
-    /// What a question is about. What's in quotes, and what a message is about, is what would be written, not done; with
+    /// What a yes to this question opens. What's in quotes, and what a message is about, is what would be written, not done; with
     /// <paramref name="all"/> that counts too.
     /// </summary>
     public static AgentKind Of(string question, bool all = false)
@@ -83,18 +121,6 @@ internal static class AgentGuard
         if (MoneyTalk.Overlaps(talk) || whole && bare.IndexOfAny(['$', '€', '£']) >= 0) k |= AgentKind.Pay;
         if (talk.Contains("empty")) k |= AgentKind.Delete;
         return k;
-    }
-
-    /// <summary>Does pressing this pay, by its own words? A whole sentence isn't a button.</summary>
-    internal static bool PaysBy(string label, bool shop)
-    {
-        var all = Split(label);
-        if (Harmless.Contains(string.Join(" ", all))) return false;
-        var w = all.Where(x => !Money.Contains(x) && !double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out _)).ToList();
-        if (w.Count == 0 || Never.Overlaps(w.Take(5))) return false;
-        var pay = Words[0].Words;
-        if (w.Count > 5) return all.Count <= 16 && !".?!؟".Contains(label.TrimEnd()[^1]) && pay.Contains(w[0]);
-        return pay.Overlaps(w) || shop && w.Count <= 3 && Finals.Overlaps(w);
     }
 
     /// <summary>The words on what is under a point of the picture.</summary>
@@ -122,25 +148,107 @@ internal static class AgentGuard
         return best?.Label;
     }
 
-    /// <summary>Would this step pay for something, or may it, on a page where one pays?</summary>
-    public static bool Pays(string tool, JsonObject input, string tree, string front)
+    static HashSet<string> Keys(JsonObject a) => Split(Json.Str(a["keys"]) ?? Json.Str(a["name"]) ?? "").ToHashSet();
+    internal static bool IsEnter(JsonObject a) => Keys(a).Overlaps(["enter", "return"]);
+    static bool Breaks(JsonObject a) => (Json.Str(a["text"]) ?? "").AsSpan().IndexOfAny('\n', '\r') >= 0;
+
+    static readonly string[] Holds = ["cmd", "command", "ctrl", "control", "meta", "win"];
+    /// <summary>Something pasted into a chat waits to be sent, like something typed.</summary>
+    internal static bool IsPaste(JsonObject a) => Keys(a) is var k && (k.Contains("v") && k.Overlaps(Holds) || k.Contains("shift") && k.Overlaps(["insert", "ins"]));
+
+    static bool Has(string text, string[] any) => any.Any(a => text.Contains(a, StringComparison.Ordinal));
+
+    /// <summary>What this step would do, when it can't be taken back.</summary>
+    /// <param name="draft">Something is typed on this device that isn't sent yet.</param>
+    /// <param name="tabbed">The last key was Tab: a button may have the focus.</param>
+    internal static AgentKind Risk(string tool, JsonObject a, string tree, AgentPlace at, bool draft = false, bool tabbed = false)
     {
-        var f = front.ToLowerInvariant();
-        var at = Split(f);
-        bool bank = Banks.Any(b => f.Contains(b, StringComparison.Ordinal)), shop = bank || Shops.Overlaps(at), till = bank || Tills.Overlaps(at);
+        double N(string k) => a[k] is null ? -1 : Json.Number(a[k]);
+        var front = at.Front.ToLowerInvariant();
+        var app = front.Split(", ")[0];
+        var words = Split(front);
+        bool own = app.Contains("h.i.b", StringComparison.Ordinal), chat = Has(front, Chats), till = Tills.Overlaps(words) || Has(front, Banks), shop = till || Shops.Overlaps(words);
+        // The field you type in looks things up; what is written in it says nothing.
+        var search = at.Searching || Regex.Replace(tree, "\"[^\"\n]*\"", "").Contains("searching", StringComparison.Ordinal);
+        var phone = !front.Contains(' ') && front.Contains('.') && !own; // named by its package: any app there may be one to write in
+        bool web = Has(app, Browsers) || Split(app).Contains("arc"), lookup = Has(front, Lookups);
+        var blind = front.Length == 0 || web && (!front.Contains(',') || !lookup); // a page that isn't plainly a search may be a chat with somebody
+        AgentKind Press(double x, double y)
+        {
+            if ((at.Label is { Length: > 0 } under ? under : Label(tree, x, y)) is { } label)
+                return OfLabel(label, draft, shop) is var k && own && k == AgentKind.Send ? AgentKind.None : k;
+            return till ? AgentKind.Pay : draft && !search && (chat || blind || phone) || shop ? AgentKind.Unknown : AgentKind.None;
+        }
         switch (tool)
         {
-            case "click" or "double_click" or "tap" or "long_press":
-                return Label(tree, Json.Number(input["x"]), Json.Number(input["y"])) is { } l ? PaysBy(l, shop) : till;
+            case "click" or "double_click" or "tap" or "long_press": return Press(N("x"), N("y"));
             case "swipe": // "slide to pay"
-                return Label(tree, Json.Number(input["x1"]), Json.Number(input["y1"])) is { } s && Split(s).Any(w => w is "slide" or "swipe" or "اسحب" or "مرر") && PaysBy(s, shop);
+                return Label(tree, N("x1"), N("y1")) is { } l && Slides.Overlaps(Split(l)) ? OfLabel(l) is not AgentKind.None and var s ? s : AgentKind.Unknown : AgentKind.None;
+            case "drag":
+                return (at.Label is { Length: > 0 } to ? to : Label(tree, N("x2"), N("y2"))) is { } on && (OfLabel(on) == AgentKind.Delete || Trash.Overlaps(Split(on))) ? AgentKind.Delete : AgentKind.None;
+            case "type_text": return till && Breaks(a) ? AgentKind.Pay : (chat || blind) && Breaks(a) ? AgentKind.Send : AgentKind.None; // a line break sends it
             case "press_keys" or "key":
-                return till && Split(Json.Str(input["keys"]) ?? Json.Str(input["name"]) ?? "").Any(k => k is "enter" or "return" or "space");
-            case "type_text":
-                return till && (Json.Str(input["text"]) ?? "").AsSpan().IndexOfAny('\n', '\r') >= 0; // a line break presses Enter
-            default: return false;
+            {
+                var k = Keys(a);
+                bool held = k.Overlaps(Holds), mail = Has(front, ["mail", "outlook", "gmail", "inbox"]);
+                if (k.Overlaps(["enter", "return"]))
+                {
+                    if (search && !till) return AgentKind.None;
+                    // It presses the button that has the focus. Its own words count first.
+                    if (at.Label is { Length: > 0 } focused && !held) return OfLabel(focused, draft, shop) is var f && own && f == AgentKind.Send ? AgentKind.None : f;
+                    if (till) return AgentKind.Pay;
+                    if (draft && (chat || held || blind || phone)) return AgentKind.Send;
+                    return tabbed || shop ? AgentKind.Unknown : AgentKind.None;
+                }
+                if (k.SetEquals(["space"]))
+                    return at.Label is { Length: > 0 } button ? OfLabel(button, draft, shop) is var f && own && f == AgentKind.Send ? AgentKind.None : f : tabbed ? AgentKind.Unknown : AgentKind.None;
+                if (mail && held && k.IsSupersetOf(["shift", "d"])) return AgentKind.Send;
+                if (mail && (k.SetEquals(["alt", "s"]) || k.SetEquals(["option", "s"]))) return AgentKind.Send;
+                if (tool == "press_keys" && k.Overlaps(["delete", "del", "backspace"]))
+                {
+                    if (Has(front, ["finder", "explorer", "photos"]) && (!draft || held)) return AgentKind.Delete;
+                    if (mail && !draft) return AgentKind.Delete;
+                }
+                return AgentKind.None;
+            }
+            default: return AgentKind.None;
         }
     }
 
-    public const string Held = "Held back: this may pay for something, and the user hasn't said yes to paying. Call request_confirmation first and say what is paid for, to whom and how much. After a yes, do exactly this step.";
+    // ---------------- one yes, one press ----------------
+
+    double _until, _again = double.NegativeInfinity;
+    AgentKind _agreed;
+
+    /// <summary>The user said yes to one thing: only what the question was about.</summary>
+    public void Approved(string question, double now) => (_until, _agreed, _again) = (now + 120, Of(question), double.NegativeInfinity);
+
+    /// <summary>A new task starts without any yes.</summary>
+    public void Forget() => (_until, _agreed, _again) = (0, AgentKind.None, double.NegativeInfinity);
+
+    /// <summary>May this happen now? One yes is one press. Only "Delete?", asked once more by the app itself, belongs to the same yes.</summary>
+    public bool Allows(AgentKind kind, double now)
+    {
+        if (now < _again + 15)
+        {
+            if (kind is not (AgentKind.Delete or AgentKind.Unknown)) return false;
+            _again = double.NegativeInfinity;
+            return true;
+        }
+        if (now >= _until || !_agreed.HasFlag(kind) && !(kind == AgentKind.Unknown && _agreed != AgentKind.None)) return false;
+        _until = 0;
+        _again = _agreed.HasFlag(AgentKind.Delete) && kind == AgentKind.Delete ? now : double.NegativeInfinity;
+        return true;
+    }
+
+    public static string Refusal(AgentKind k)
+    {
+        var does = k switch
+        {
+            AgentKind.Send => "would send something", AgentKind.Pay => "would pay, order or book", AgentKind.Delete => "would delete or leave something",
+            AgentKind.Call => "would place a call", _ => "can't be read, and could send or pay",
+        };
+        return $"Not done: H.I.B stopped this because it {does}, and the user hasn't said yes to it. Call request_confirmation and name exactly what you will do (send, pay, delete or call), to whom, and for how much. Do it only if approved."
+               + (k is AgentKind.Send or AgentKind.Unknown ? " If it does none of that (a search, for example), use a button or result that says what it is." : "");
+    }
 }

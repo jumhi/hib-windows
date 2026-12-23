@@ -189,6 +189,12 @@ public sealed class PhoneAgentAdb
                 if (A("checked") == "true") flags.Add("checked");
                 if (A("selected") == "true") flags.Add("selected");
                 if (A("focused") == "true") flags.Add("focused");
+                if (editable && A("focused") == "true")
+                {
+                    // A field that looks something up: Enter there sends nothing to anybody.
+                    string id = A("resource-id").Split('/')[^1].ToLowerInvariant(), hint = A("hint").ToLowerInvariant();
+                    if (new[] { "search", "query", "url_bar", "address", "location_bar" }.Any(id.Contains) || hint.StartsWith("search", StringComparison.Ordinal) || hint.StartsWith("بحث", StringComparison.Ordinal)) flags.Add("searching");
+                }
                 if (flags.Count > 0) parts.Add(string.Join(",", flags));
                 parts.Add($"center=({(x1 + x2) / 2},{(y1 + y2) / 2}) bounds=[{x1},{y1},{x2},{y2}]");
                 lines.Add(string.Join(" ", parts));

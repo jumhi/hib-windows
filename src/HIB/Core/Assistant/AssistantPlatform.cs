@@ -29,6 +29,13 @@ public interface IAssistantPlatform : IDisposable
     /// that app runs as administrator.
     /// </summary>
     bool CanReach((int X, int Y)? point);
+    /// <summary>The window at this desktop pixel, or the one the keyboard goes to (null). Null: the desktop, or none.</summary>
+    AssistantWindow? WindowAt((int X, int Y)? point) => null;
+    /// <summary>
+    /// The words of the button at this desktop pixel, or of the button that has the focus (null), and whether the field with the focus
+    /// looks something up. What is written in a field is never read. Empty when it takes longer than <paramref name="limit"/>.
+    /// </summary>
+    Task<(string Label, bool Search)> UnderAsync((int X, int Y)? point, TimeSpan limit) => Task.FromResult(("", false));
     bool Launch(InstalledApp app);
     bool Activate(AssistantWindow window);
     bool OpenPage(string url);
@@ -77,6 +84,7 @@ public sealed class AssistantOptions
     public TimeSpan OpenSettle { get; set; } = TimeSpan.FromSeconds(0.9);
     public TimeSpan OpenWait { get; set; } = TimeSpan.FromSeconds(4);
     public TimeSpan ElementsLimit { get; set; } = TimeSpan.FromSeconds(1.2);
+    public TimeSpan UnderLimit { get; set; } = TimeSpan.FromSeconds(0.4);
     public TimeSpan PasswordLimit { get; set; } = TimeSpan.FromSeconds(1);
     /// <summary>The short pauses between moving, pressing and letting go (tests: none).</summary>
     public Func<int, Task> Pause { get; set; } = ms => Task.Delay(ms);
