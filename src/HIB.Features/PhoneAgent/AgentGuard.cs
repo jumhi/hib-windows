@@ -38,7 +38,7 @@ internal sealed class AgentGuard
         (AgentKind.Pay, PayWords),
         (AgentKind.Delete, Set("delete erase remove unsend trash bin discard clear leave uninstall reset block unfollow unfriend حذف احذف مسح امسح ازاله ازل افراغ تجاهل مغادره حظر sil supprimer effacer eliminar borrar loschen excluir elimina हटाएं حذفکریں")),
         (AgentKind.Call, Set("call dial facetime voicecall videochat اتصال اتصل مكالمه appeler llamar anrufen")),
-        (AgentKind.Send, Set("send post publish tweet submit ارسال ارسل نشر انشر ابعت gonder yolla envoyer publier enviar publicar senden absenden invia بھیجیں भेजें")),
+        (AgentKind.Send, Set("send post publish tweet repost retweet submit ارسال ارسل نشر انشر ابعت gonder yolla envoyer publier enviar publicar senden absenden invia بھیجیں भेजें")),
     ];
     /// <summary>These send only what has been typed; without that they open something.</summary>
     static readonly HashSet<string> SendsDraft = Set("reply forward share comment done رد شارك مشاركه تعليق اعاده");
@@ -58,7 +58,7 @@ internal sealed class AgentGuard
     static readonly HashSet<string> Calls = Set("cancel الغاء");
     static readonly string[] Chats = ["whatsapp", "telegram", "messages", "messenger", "signal", "slack", "discord", "teams", "instagram", "mail", "gmail", "outlook", "imessage", "messaging", "chat", "inbox", "facebook", "snapchat", "linkedin", "botim", "viber", "wechat", "skype", "zoom", "imo", "threads", "reddit", "واتساب", "تيليجرام"];
     static readonly HashSet<string> Shops = Set("checkout payment pay bank wallet paypal cart basket amazon noon talabat careem booking tickets billing store الدفع بنك");
-    static readonly string[] Browsers = ["safari", "chrome", "edge", "firefox", "brave", "opera", "browser"];
+    static readonly HashSet<string> Browsers = Set("safari chrome chromium edge msedge firefox arc brave opera vivaldi sbrowser browser"); // whole words: "search" isn't Arc
     static readonly string[] Lookups = ["google", "search", "bing", "youtube", "duckduckgo", "wikipedia", "amazon", "maps", "new tab", "start page", "بحث"];
     internal static readonly HashSet<string> Money = Set("aed usd eur gbp sar dollars dirhams month year mo now with and for to the a from");
     static readonly HashSet<string> MoneyTalk = Set("dollars dollar aed dirhams dirham usd money price euros riyals دولار درهم ريال مبلغ");
@@ -100,7 +100,7 @@ internal sealed class AgentGuard
         // A long one counts when it begins with what it does: "Pay AED 12,500 to Al Futtaim Real Estate Management LLC".
         if (w.Count > 5) return all.Count > 16 || ".?!؟".Contains(label.TrimEnd()[^1]) ? AgentKind.None : Say(k => k.Contains(w[0])) is not AgentKind.None and var first ? first : Runs.Contains(w[0]) ? AgentKind.Run : AgentKind.None;
         if (Say(k => k.Overlaps(w)) is not AgentKind.None and var kind)
-            return money && kind == AgentKind.Send && AgentPage.Amounts(label).Count > 0 ? AgentKind.Pay : kind; // "Send AED 500"
+            return money && kind == AgentKind.Send && AgentSum.All(label).Count > 0 ? AgentKind.Pay : kind; // "Send AED 500"
         if (money && (w[0] == "get" && w.Count == 1 || w[0] is "get" or "add" && Gets.Overlaps(w))) return AgentKind.Pay;
         if (Runs.Contains(w[0]) || w is ["open", "anyway", ..] or ["keep", "anyway", ..] or ["always", "allow", ..]) return AgentKind.Run;
         return draft && SendsDraft.Overlaps(w) ? AgentKind.Send : AgentKind.None;
@@ -179,7 +179,7 @@ internal sealed class AgentGuard
     internal static bool IsFiles(string front) => !IsWeb(front) && Has(front.ToLowerInvariant(), ["finder", "explorer"]);
 
     internal static string AppOf(string front) => front.Split(", ")[0];
-    internal static bool IsWeb(string front) => AppOf(front.ToLowerInvariant()) is var app && (Has(app, Browsers) || Split(app).Contains("arc"));
+    internal static bool IsWeb(string front) => Browsers.Overlaps(Split(AppOf(front.ToLowerInvariant())));
     static string TitleOf(string front) => AppOf(front) is var app && front.Length > app.Length ? front[(app.Length + 2)..] : "";
     static readonly Regex Browsing = new(@"\s+[-–—]\s+(google chrome|chromium|microsoft edge|mozilla firefox|firefox|brave|opera|vivaldi|arc)( \([^)]*\))?$", RegexOptions.CultureInvariant);
     static readonly Regex MorePages = new(@"\s+(and|und|et|y)\s+[0-9]+\s+(more pages?|weitere seiten?|autres? pages?|páginas? más)$", RegexOptions.CultureInvariant);
@@ -286,7 +286,8 @@ internal sealed class AgentGuard
     internal static bool OwnKeys(string text)
     {
         var low = text.ToLowerInvariant();
-        return Has(low, ["hib.agent", "hib.phoneagent", "features.json", "features.last.json", "hib-desktop.", "hib_data_dir"])
+        return Has(low, ["hib.ag", "agent.trusted", "hib.phoneagent", "features.json", "features.last.json", "hib-desktop.", "hib_data_dir"])
+               || low.Contains("defaults", StringComparison.Ordinal) && low.Contains("hib", StringComparison.Ordinal)
                || low.Contains("airsync-mac", StringComparison.Ordinal) && Has(low, ["defaults", "plist", "tccutil", "sqlite"])
                || OwnFolder.IsMatch(low) || OwnRegistry.IsMatch(low);
     }
@@ -324,7 +325,7 @@ internal sealed class AgentGuard
             if (!own && page.Pays(label, role, Harmless, Never)) return AgentKind.Pay;
             var kind = OfLabel(label, draft, money: false);
             // A line of a list, or a field: what it says isn't what a press on it does.
-            if (Lines.Contains(role.ToLowerInvariant()) && kind != AgentKind.Delete) return AgentKind.None;
+            if (Lines.Contains(role.ToLowerInvariant()) && kind != AgentKind.Delete && !(kind == AgentKind.Send && Split(label).Count <= 2)) return AgentKind.None;
             if (page.Store && words is "get" or "install") return AgentKind.Run;
             return More(label, kind);
         }
@@ -393,8 +394,8 @@ internal sealed class AgentGuard
                     if (gate) return at.Label is { Length: > 0 } g ? Named(g, at.Role ?? "") : AgentKind.Run;
                     if (search && !page.Till && !page.Card) return AgentKind.None;
                     // It presses the button that has the focus. Its own words count first.
-                    if (at.Label is { Length: > 0 } focused && !held) return Named(focused, at.Role ?? "") is not AgentKind.None and var does ? does : page.Strong && !Never.Overlaps(Split(focused)) ? AgentKind.Pay : AgentKind.None;
-                    if (page.Strong || page.Cart) return AgentKind.Pay;
+                    if (at.Label is { Length: > 0 } focused && !held) return Named(focused, at.Role ?? "") is not AgentKind.None and var does ? does : page.Strong && !page.Soft && !Never.Overlaps(Split(focused)) ? AgentKind.Pay : AgentKind.None;
+                    if (page.Strong && !page.Soft || page.Cart || page.Bank && page.Priced && draft) return AgentKind.Pay;
                     if (draft && (chat || held || blind || phone)) return AgentKind.Send;
                     return tabbed || shop ? AgentKind.Unknown : AgentKind.None;
                 }
@@ -453,9 +454,11 @@ internal sealed class AgentGuard
             return true;
         }
         if (now >= _until || !_agreed.HasFlag(kind) && !(kind == AgentKind.Unknown && _agreed != AgentKind.None)) return false;
-        if (kind == AgentKind.Pay && _purchase is { Sums.Count: > 0 } purchase)
+        if (kind == AgentKind.Pay && _purchase is { } purchase)
         {
-            if (!purchase.Fits(tree, label) || !purchase.Take(label)) return false;
+            if (!purchase.Fits(tree, label)) return false;
+            if (purchase.Sums.Count == 0) { _until = 0; return true; } // no amount named: one press
+            if (!purchase.Take(label)) return false;
             _until = now + 120;
             return true;
         }

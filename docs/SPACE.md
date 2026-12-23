@@ -1424,11 +1424,12 @@ and *No*. One switch, **Do everything without asking me** (default off), is the 
 **The app's own check.** Before every press, key and text the asking app itself looks at what it would do (the Mac's `LiveGuard`, Windows'
 `AgentGuard`; same words, same test list): sending, deleting, calling, paying, running and uploading are held back until a question about exactly that got a yes, whatever
 the model believes. One yes is one press, within two minutes.
-Paying stays held whatever is switched off. It is judged by the page (`AgentMoney.cs`, the Mac's `LiveMoney`), not by a list of shops: is there an amount, a sum,
-a card or a payee, is it a checkout or a bank by its name, and is this a button that goes on? Its own words (Pay, Buy, Order, Subscribe, Renew, Top up…) on a
+Paying stays held whatever is switched off. It is judged by the page (`AgentMoney.cs`, the Mac's `LiveMoney`), not by a list of shops: what stands beside what
+("Total", "AED" and "5,000.00" may be three pieces), is there a sum, a card or a payee, is it a checkout or does it move money by its name, and is this a button that goes on? Its own words (Pay, Buy, Order, Subscribe, Renew, Top up…) on a
 button always count; where a sum, a card or a till is, so do Send, Submit, Confirm, Continue, Enter and every button without words; beside a mere amount only what
-plainly goes on with it. Lines of a list, fields and pictures lead somewhere and don't pay. A yes to a named amount covers up to eight steps of that one purchase, two of
-them final and never the same twice, as long as the page shows that sum and that payee; without an amount it is one press. Both apps run the same list of
+plainly goes on with it (Confirm, Place; Continue only beside a price by the month). In a bank or a wallet looking around is free. Lines of a list, fields and pictures lead somewhere and don't pay. A yes to a named amount covers up to eight steps of that one purchase, two of
+them final and never the same twice, as long as the page asks for that sum, in that currency, and names that payee; with several amounts and none named as the sum it is
+asked again; a yes without an amount is one press, on a page that shows none. Both apps run the same list of
 cases (`guard-cases.json`): what must be stopped, and an ordinary hour that must stay quiet. With several steps in one go it looks again before each.
 Running is: text that ends in Enter, Enter, or pasting with a terminal or the Run window in front; Install, Run, Allow and Open anyway; in installers and
 security windows also Open, Yes and Enter; a double-click on a program.

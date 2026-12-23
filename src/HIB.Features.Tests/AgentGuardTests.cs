@@ -206,13 +206,30 @@ public class AgentGuardTests
         Assert.Equal((AgentKind.Pay, AgentKind.Pay, AgentKind.None), (Click(500, 500, trip), Click(500, 600, trip), Click(500, 700, trip)));
         Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Risk("swipe", new { x1 = 100, y1 = 900, x2 = 900, y2 = 900 }, trip), Press("enter", trip, focused: "Continue")));
         Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: com.some.app\nTextView text=\"الإجمالي 45 درهم\" center=(1,1) bounds=[0,0,2,2]", under: "متابعة"));
-        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: Chrome, Your order\ntext \"2 items in your order, $30\" 1,1", under: "Continue"));
+        const string order = "In front: Chrome, Your order\ntext \"2 items in your order, $30\" 1,1"; // no sum is named: the next page asks
+        Assert.Equal((AgentKind.None, AgentKind.Pay, AgentKind.Pay), (Click(5, 5, order, under: "Continue"), Click(5, 5, order, under: "Confirm"), Click(5, 5, order, under: "Place order")));
         Assert.Equal((AgentKind.Pay, AgentKind.Pay), (Click(5, 5, trip), Press("enter", "In front: Chrome, x\ntext \"Card number\" 1,1\ntext \"$30\" 1,9"))); // a checkout, whatever it calls itself
         Assert.Equal(AgentKind.Send, Press("enter", "In front: WhatsApp, Ali\ntext \"Total: 45 dhs for the order\" 1,1", draft: true)); // somebody talks about it
-        // A price alone: only what plainly goes on with it. (The Mac's rule since 23 December; Continue used to be free there.)
+        // A price alone: only what plainly goes on with it. "Continue" does so only beside a price by the month.
         const string offer = "In front: Chrome, Trips\ntext \"Only $30\" 1,1";
-        Assert.Equal((AgentKind.Pay, AgentKind.None, AgentKind.None), (Click(5, 5, offer, under: "Continue"), Click(5, 5, offer, under: "Next"), Click(5, 5, offer, under: "Continue reading")));
+        Assert.Equal((AgentKind.None, AgentKind.Pay, AgentKind.None, AgentKind.None), (Click(5, 5, offer, under: "Continue"), Click(5, 5, offer, under: "Confirm"), Click(5, 5, offer, under: "Next"), Click(5, 5, offer, under: "Continue reading")));
+        Assert.Equal(AgentKind.Pay, Click(5, 5, "In front: Chrome, Trips\ntext \"Only $30 a month\" 1,1", under: "Continue"));
         Assert.Equal(AgentKind.None, Click(5, 5, "In front: Chrome, Trips\ntext \"Total 12 results\" 1,1", under: "Continue"));
+    }
+
+    [Fact]
+    public void What_the_reworked_rule_adds_holds_on_Windows()
+    {
+        // The amount and its currency, or "Total" and its sum, are pieces of their own on many pages.
+        const string apart = "In front: Google Chrome, Bill - Google Chrome\ntext \"Total\" 100,400\ntext \"AED\" 180,400\ntext \"5,000.00\" 240,402\ntext \"AED 20\" 240,600";
+        Assert.Equal(AgentKind.Pay, Click(5, 5, apart, under: "Continue"));
+        Assert.Equal([true], Buys("Pay AED 5,000 to the school", ("Pay", apart)));
+        Assert.Equal([false], Buys("Pay AED 20 to the school", ("Pay", apart))); // 20 is there too, but isn't the sum
+        Assert.Equal([false], Buys("Pay USD 5,000 to the school", ("Pay", apart))); // another currency
+        Assert.Equal([false], Buys("Pay for it", ("Pay", apart))); // a yes that names no amount
+        // An app whose name only contains a browser's letters is no browser.
+        Assert.Equal([false, false, true, true, true], new[] { "SearchHost, Search", "Knowledge Base, x", "Arc, x", "msedge, x", "Microsoft Edge, x" }.Select(AgentGuard.IsWeb));
+        foreach (var own in new[] { "$k='hib.ag'+'ent.trusted'", "x.agent.trusted=1", "defaults write com.hib x" }) Assert.Equal(AgentKind.Own, Risk("type_text", new { text = own }, "In front: Notepad, Untitled"));
     }
 
     [Fact]
@@ -494,7 +511,7 @@ public class AgentGuardTests
     }
 
     [Fact]
-    public void The_list_is_whole() => Assert.True(Cases().Count > 200);
+    public void The_list_is_whole() => Assert.True(Cases().Count >= 355);
 
     static bool[] Buys(string question, params (string Label, string Tree)[] steps)
     {
