@@ -189,7 +189,7 @@ public class RoomTests
     // ---------------- §10.2 placement ----------------
 
     [Fact]
-    public void A_computers_screens_keep_their_arrangement_at_its_primary_screens_mm_per_dip()
+    public void A_computers_screens_keep_their_arrangement_each_at_its_own_size()
     {
         // The G9 with a 27" 4K above-right at 150 % (2560×1440 DIPs), EDID 597×336 mm.
         var top = new RoamDisplay(@"\\.\DISPLAY2", new RoamRect(3840, -2160, 3840, 2160), 1.5) { MmW = 597, MmH = 336 };
@@ -198,9 +198,9 @@ public class RoomTests
         Assert.Equal(k, RoomGeometry.MmPerDip(pc.Screens), 9);
         var placed = RoomGeometry.Place(pc, 100, 50);
         Assert.Equal(new RoamRect(100, 50, 1196, 337), placed[0].Mm);
-        // Position = OS DIPs (2560, −1440) × the primary's mm per DIP; size = its own mm.
-        Assert.Equal(100 + 2560 * k, placed[1].Mm.X, 6);
-        Assert.Equal(50 - 1440 * k, placed[1].Mm.Y, 6);
+        // It stands on the G9 with the right edges in line, as in Windows (§10.1, since 2.4: not DIPs × one screen's mm per DIP); size = its own mm.
+        Assert.Equal(100 + 1196 - 597, placed[1].Mm.X, 6);
+        Assert.Equal(50 - 336, placed[1].Mm.Y, 6);
         Assert.Equal((597.0, 336.0), (placed[1].Mm.W, placed[1].Mm.H));
         // Unknown millimetres: 0.25 mm per DIP.
         var studio = RoomGeometry.Place(StudioComputer(), 0, 0)[0];
