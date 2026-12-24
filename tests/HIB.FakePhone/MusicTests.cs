@@ -325,6 +325,25 @@ public sealed class MusicTests
     }
 
     [Fact]
+    public async Task The_last_of_several_volumes_arrives()
+    {
+        var (a, b) = await TwoAsync();
+        await using var _ = a.Host;
+        await using var __ = b.Host;
+        b.Music.Play("p1", "One");
+        await UntilAsync(() => a.Host.Core.Music.Plays("Work PC"), 5);
+        var heard = new List<int>();
+        a.Host.Core.Music.Changed += () => { var v = a.Host.Core.Music.All["Work PC"].Volume; lock (heard) if (heard.Count == 0 || heard[^1] != v) heard.Add(v); };
+        await Task.Delay(600);
+        // A slider pulled for a second and a half: now and then on the way, and where it was let go.
+        for (var v = 20; v <= 35; v++) { b.Music.Volume(v); await Task.Delay(100); }
+        await UntilAsync(() => a.Host.Core.Music.All["Work PC"].Volume == 35, 3);
+        b.Music.Mute(true);
+        await UntilAsync(() => a.Host.Core.Music.All["Work PC"].Muted, 3);
+        lock (heard) Assert.InRange(heard.Count, 2, 7);
+    }
+
+    [Fact]
     public async Task A_song_is_opened_there_at_its_place_and_stops_here_only_then()
     {
         var (a, b) = await TwoAsync();

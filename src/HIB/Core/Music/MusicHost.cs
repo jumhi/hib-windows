@@ -90,6 +90,8 @@ public sealed class MusicHost : IDisposable
     readonly Timer _later, _again;
     MusicState _here = new();
     double _volumeTold = -10;
+    /// <summary>Somebody still has to hear the last volume.</summary>
+    bool _owed;
     // A song that leaves here, and one that comes here; one of each at a time.
     string? _leaving, _coming;
     string? _soundTo, _soundPlayer;
@@ -227,6 +229,7 @@ public sealed class MusicHost : IDisposable
             var now = Now;
             var s = _source.Read(now);
             var soon = double.MaxValue;
+            bool changed;
             lock (_gate)
             {
                 // Paused for half an hour: it isn't told any more.
@@ -242,12 +245,16 @@ public sealed class MusicHost : IDisposable
                 if (soon < double.MaxValue) _again.Change(TimeSpan.FromSeconds(soon + 1), Timeout.InfiniteTimeSpan);
                 foreach (var p in s.Players.Where(p => p.Art.Length == 0 && _asked.TryAdd("here|" + p.Id + Song(p), now))) _ = PictureHereAsync(p);
                 if (_asked.Count > 60) foreach (var k in _asked.OrderBy(a => a.Value).Take(20).Select(a => a.Key).ToList()) _asked.Remove(k);
-                if (!s.Differs(_here, now)) return;
-                foreach (var (id, m) in _meant.ToList()) if (m.Device == Self) _meant.Remove(id);
-                _here = s;
+                changed = s.Differs(_here, now);
+                if (!changed && !_owed) return;
+                if (changed)
+                {
+                    foreach (var (id, m) in _meant.ToList()) if (m.Device == Self) _meant.Remove(id);
+                    _here = s;
+                }
             }
             Tell();
-            Changed?.Invoke();
+            if (changed) Changed?.Invoke();
         }
         catch (Exception ex) { Log?.Invoke("[music] couldn't look: " + ex.GetType().Name); }
     }
@@ -274,6 +281,8 @@ public sealed class MusicHost : IDisposable
     void Tell()
     {
         var now = Now;
+        lock (_gate) _owed = false;
+        var told = false;
         foreach (var (id, _) in _bus.Devices)
         {
             if (!_space.Abilities.Has(id, Abilities.Music)) continue;
@@ -282,14 +291,15 @@ public sealed class MusicHost : IDisposable
                 if (_told.TryGetValue(id, out var had))
                 {
                     if (!_here.Differs(had, now)) continue;
-                    if (!(_here with { Volume = had.Volume, Muted = had.Muted }).Differs(had, now) && now - _volumeTold < 0.5) { _later.Change(500, Timeout.Infinite); continue; }
+                    if (!(_here with { Volume = had.Volume, Muted = had.Muted }).Differs(had, now) && now - _volumeTold < 0.5) { _owed = true; _later.Change((int)((0.5 - now + _volumeTold) * 1000) + 10, Timeout.Infinite); continue; }
                 }
                 _told[id] = _here;
+                told = true;
             }
             if (id == SpaceIds.Phone) _ = _phone.SendStateAsync("music", () => { lock (_gate) return _here.Wire(Now); });
             else _ = _bus.SendAsync(id, "music", _here.Wire(now));
         }
-        _volumeTold = now;
+        if (told) _volumeTold = now;
     }
 
     // ---------------- hearing ----------------
