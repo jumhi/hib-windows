@@ -1809,3 +1809,116 @@ Haitham: "I'm on a call, put it on my MacBook, use the MacBook's camera."
 - The same account has to be signed in there.
 - Android lets no app put another camera or microphone into a call that stays on the phone, or hand on the call of an app that has no such button. For those the phone's screen is shown in a window (its app may keep its sound to itself), and the assistant says so.
 - The words are the same on the Mac (CallMove.swift) and Windows (PhoneAgentController.cs).
+
+# Premium, and yours (§32 to §36, 2026-12-24)
+Written before any of it was built, for the three apps at once. Where an app finds that something can't be so, it changes the text here first.
+
+## 32. The look, shared (2026-12-24)
+Haitham wants to customise once, and have it on every device by itself. One record per person: the landscape, where every device stands on the desk, which are left out, how each one acts, the bubble's corner.
+Every device has the whole record and shows it also when it is alone.
+
+### 32.1 Who understands what: `can`
+One list of words says it, the same on every link. An app sends the messages of §§32–36 **only** to a device whose list has the word (an older phone would take an unknown message for a request and answer the wrong computer).
+| who | where |
+|---|---|
+| computer to computer | `peerHello.data.can` (new) |
+| computer to phone | `look.data.can` (§22.1). `look` is now sent also when there is no wallpaper or model to tell, and once more when the list changes |
+| phone to computer | `device.data.can` (new), in every form of `device` the phone sends |
+
+Words: `style` (§32), `music` and `sound` (§34), `files` (§35), `air`, `gaze` and `near` (§36). Leave out what isn't built, or what the person switched off here. Unknown words are ignored. Never over the BLE fallback.
+- **Phone:** these messages go to the computer they are meant for, not to "the primary"; and none of those that arrive makes that computer the one that asked last (`NON_REQUEST_INBOUND`).
+
+### 32.2 The record and its message
+Peer link and main link, both ways:
+```json
+{"type":"style","data":{"v":1,"now":1798000000000,"set":{
+  "scene":{"v":"meadow","t":1798000000000,"by":"phone"},
+  "stand.work pc":{"v":{"x":-420,"z":300,"turn":12},"t":1797999000000,"by":"Studio Mac"}}}}
+```
+- `set`: fields. The key says what, `v` its value, `t` when it was changed (ms since 1970), `by` the id of the device it was changed on. `now`: the sender's clock as §32.4 understands it, at the moment of sending.
+- **Device ids** as they are used already: `phone`, or the computer's `peerHello` id. In a key A–Z are written small, everything else stays (`stand.work pc`), so keys are compared byte for byte. `by` is written as it is. What stands for "me" inside an app (`self`, `case`, `screen:…`) never goes out.
+  A monitor two computers share (§18.1) is `monitor:<its id>`, small letters too. An id may contain dots: the device is everything after the first dot (after the second one for `act`).
+- Whole numbers only.
+
+| key | value | without it |
+|---|---|---|
+| `scene` | an id of §33.1 | `blue` |
+| `scene.time` | `auto` `dawn` `day` `dusk` `night` | `auto` |
+| `scene.wind` | 0–100 | 45 |
+| `stand.<device>` | `{"x":-1000…1000,"z":0…1000,"turn":-60…60}` (§32.5) | automatic |
+| `hide.<device>` | `true` / `false` | `false` |
+| `act.<event>.<device>` and `act.<event>.*` | §32.6 | §32.6 |
+| `bubble` | `true` / `false`: the music bubble (§34) | `true` |
+| `bubble.corner` | `topRight` `topLeft` `bottomRight` `bottomLeft` | `topRight` |
+
+- `v: null` = as if it had never been chosen. The field stays, with its `t`, or an older value would come back from a device that was away. After 180 days it may be let go.
+- **Later versions:** a key an app doesn't know is kept, saved and passed on like any other. A value it doesn't know (a new landscape) too: it is kept as it is and *shown* as if nothing had been chosen. Only the person's own change overwrites it.
+- **Broken:** a field without a whole `t` between 1 and 4102444800000 (the year 2100), without a `by` of 1 to 100 letters, with a key over 160 letters, or a `v` that isn't null, a yes/no, a whole number, a text up to 64 letters or a flat object of at most
+  8 such things is left out; the others count. A message over 64 KB, or with a `v` (the outer one) that isn't a number ≥ 1, is dropped. The record holds at most 400 fields; when it is full, the oldest `null` goes.
+- **Never in it:** names given by a person, titles, files, addresses, wallpapers, keys; nor a choice that opens something up: camera, microphone, files, follow me, sound (§§34–36) are switched on at each device by itself. Never logged, only `[look] 3 changed by <device>`.
+
+### 32.3 Whose change counts
+**Field by field: the higher `t`. The same `t`: the lower `by`, compared as UTF-8 bytes. The same `t` and `by`: it is the same change, nothing happens.** The order in which messages arrive never matters. The cases are in `style-vectors.json`; every app runs all of them.
+- **On link-up**, once the other side's `can` is known: both send the whole record (also `"set":{}`).
+- **On a change:** at once the fields that changed, to every linked device that has `style`. Something being dragged is sent when it is let go; a slider at most twice a second and when it is let go.
+- **Passing on:** whoever takes over a field sends exactly those fields, unchanged, to its other links with `style`, not to the one it came from. What changed nothing goes nowhere, so nothing goes round in circles.
+- **While the phone sleeps** (§17) nothing of this is sent to it. On `idle:false` it gets the whole record once, if anything changed meanwhile. (Not "the newest message": the ones before it said other things.)
+- Saved as it is on the wire, within a second. It is shown at once, not when it is saved.
+- **Shown moving:** what comes from another device is animated like one's own change. If the person is just dragging that very thing here, their hand counts until they let go; that is then the newer change.
+- **Switch**, at each device by itself: "Same look on all my devices" (on). Off: `style` leaves `can`, nothing is sent or taken, the record stays as it is. On again: §32.3 from the start, the newer change wins as always.
+- A computer whose name (and so its id) changes writes its own `stand`, `hide` and `act` fields under the new id and `null` under the old one.
+
+### 32.4 Clocks that differ
+The phone's clock is the one that counts; a computer's own may be minutes wrong.
+- **skew** = phone's `now` − this computer's clock, learned from every `style` the phone sends, kept across restarts. Ignored when it differs by less than 2000 ms from the one known (that is the network), or when `now` lies outside 2025…2100. On the phone it is 0, and on a computer that never met one.
+- **Stamping a change made here: `t` = the larger of (this clock + skew) and (the `t` this field has now + 1).** So a change always beats what the person saw when they made it, however wrong a clock is or was.
+- Only one's own changes are stamped. **Nothing that arrives is ever corrected**: it would no longer be the same change everywhere.
+- What stays possible: the same field is changed on two devices that can't reach each other, while one has a wrong clock it hasn't learned about yet. Then the "newer" of the two may be the wrong one. No other field is touched by it.
+
+### 32.5 Where devices stand
+- `x`: −1000 the left end of the desk, 0 the middle, 1000 the right end. `z`: 0 all the way back, 1000 at the front. The point is the middle of the body's foot. `turn` (left out = 0): degrees, seen from above, clockwise.
+- Each app spreads this over the desk it draws (width between the outermost places its automatic arrangement may use, depth likewise). A tall phone picture has rows: it takes the same numbers over its own width and depth.
+- **Automatic first, then by hand:** every body gets its automatic place as if nothing were placed; those with a `stand` then go to theirs. So putting one device somewhere never makes the others jump.
+- **Two that would stand inside each other**: move the camera back a little first, then push them apart (never changing who is further left or further in front), then draw both up to 15 % smaller. This is only drawn, never written back.
+- What belongs to a computer (its own monitors, its case) keeps its place beside it and moves along. A shared monitor has a place of its own.
+- It is the picture of the desk only. Where the mouse crosses is the Room (§10) and stays as it is.
+- **Moving one:** press and hold (phone), or "Arrange" and drag (computers); it lifts, follows the finger with a spring, and stands down where it is let go. "Tidy up" sets every `stand` to `null`.
+- **`hide`:** not drawn, on any desk. It stays linked and stays in every list, and can still be chosen as a target there. If all were hidden, the device in the person's hand is drawn all the same. Back again: the list "On the desk" under the arranging.
+- A device in the record that isn't known here (yet): nothing is drawn, the field is kept.
+
+### 32.6 How a device acts
+The body of a device on **every** desk moves when something happens **at that device**. A choice for one device goes before the one for everyone (`*`), that before the usual one. The body whose message or call it is does it fully; `*` never makes all of them do it at once.
+| event | when | choices | usual, phone | usual, others |
+|---|---|---|---|---|
+| `message` | a notification arrived there, or is shown there for the phone | `none` `glow` `nod` `hop` `shake` `buzz` `note` | `buzz` | `nod` |
+| `call` | it rings | `none` `glow` `ring` | `ring` | `glow` |
+| `file` | something landed there | `none` `glow` `nod` `catch` | `catch` | `catch` |
+| `music` | it plays | `none` `glow` `breathe` | `breathe` | `breathe` |
+| `low` | 15 % or less and not charging | `none` `glow` `dim` | `dim` | `dim` |
+| `press` | the person presses it | `forward` `lift` `still` | `forward` | `forward` |
+
+- `buzz` is what the phone does today: hop and shake, 0.9 s, its light swells. `ring` is the same every 1.6 s for as long as it rings, at most 20 times. `forward` is today's coming forward. **These three are what he praised: they stay as they are, to the frame.**
+- `glow`: the screen's light to 1.6 times and back in 0.9 s. `nod`: a lean of 6° forward and back, 0.55 s. `hop`: up by a tenth of its height and down with one small bounce, 0.55 s. `shake`: ±3.5° around its own middle, five times a second, 0.7 s, fading.
+  `note`: a small blank card of light rises from its screen, stays 2.6 s and sinks back; what the message says is never in it. `catch`: a nod, a flash, and the picture that arrived (or the sign for its kind) on its screen for 2.6 s.
+  `breathe`: the light swells and falls by a tenth every 4 s while it plays. `dim`: the light at 55 %, slowly up to 70 % and back every 5 s. `lift`: up by a twentieth and towards you, and its page opens. `still`: only its page opens.
+- `breathe` and `dim` follow the clock of the landscape: they keep no desk awake (§33.6), and at rest the body has its middle light.
+- Springs, not timetables: the same event again during the movement gives it another push instead of starting over. **Reduced motion:** everything that moves becomes `glow` with one soft swell; `forward` becomes a cross-fade.
+- An event is not a message of its own: an app moves a body for what it already hears (notifications, calls, transfers, `music`, `desktopActivity`). What it doesn't hear, it doesn't show.
+- Choosing: "When a message comes" with the device itself doing each choice as it is touched.
+
+### 32.7 Three times, from beginning to end
+**A new landscape on the phone.** The phone had `scene` from the Mac, `t` 1797999000000. The person picks the sea:
+```json
+phone → every computer with style: {"type":"style","data":{"v":1,"now":1798000000000,"set":{"scene":{"v":"shore","t":1798000000000,"by":"phone"}}}}
+```
+The Mac takes it over and passes it on to the PC, which has it from the phone already: the same `t` and `by`, nothing happens.
+
+**Two changes while apart.** The Mac was closed. At the desk the PC moved the phone (`stand.phone`, `t` …100); on the way the phone put the phone back to automatic (`stand.phone` null, `t` …900) and hid the PC (`hide.work pc`, `t` …950). When they meet, both send everything. After it both have:
+```json
+{"stand.phone":{"v":null,"t":1798000000900,"by":"phone"},"hide.work pc":{"v":true,"t":1798000000950,"by":"phone"}}
+```
+
+**A PC whose clock is an hour behind.** It hears `"now":1798003600000` from the phone while its own clock says 1798000000000: skew = 3600000. The person now changes the wind there, which was last changed (by the phone) at 1798003500000:
+`t` = max(1798000005000 + 3600000, 1798003500000 + 1) = 1798003605000. Without the skew it would have been 1798003500001: still newer than what it changes, so even then nothing would be lost.
+
+**An older app** says no `style` and gets nothing. It keeps its own look; everything else goes on as before.
