@@ -2136,3 +2136,97 @@ The Mac could be heard all along. Said where it was asked: "This app keeps its s
 ```json
 phone→Mac {"type":"musicIs","data":{"id":"m3","state":"failed","why":"timeout"}}
 ```
+
+## 35. The files of every device (2026-12-24)
+Haitham: every device's files, not only the phone's, to choose from and to search across. This is for a person on the Files page; the assistant keeps §20.4 and §20.5. **It only looks and fetches: nothing here changes, moves or deletes anything on the other device.**
+
+### 35.1 The messages
+Peer link and main link, both ways, to devices with `files` in `can`. The link has to be direct: lists are never relayed through the phone.
+```json
+A→B {"type":"filesDo","data":{"id":"<uuid>","op":"list", …}}
+B→A {"type":"filesDid","data":{"id":"<uuid>","ok":true, …,"end":true}}
+B→A {"type":"filesDid","data":{"id":"<uuid>","ok":false,"why":"<one of 35.6>"}}
+```
+| op | fields | reply (besides ok) |
+|---|---|---|
+| `roots` | | `items`: the folders shown first (35.3) |
+| `list` | `dir`, `sort` `name` `new` `size` `kind` (usual: `new`), `n` (1–200, usual 100), `more` | `items`, `more` when there are more, `count` when it is known |
+| `search` | `text`, `kind`, `dir` (left out: everywhere allowed), `n` (≤ 200) | `items` in parts as they are found, the last one with `"end":true`; `cut` when time or number ended it |
+| `thumbs` | `files` (1–24 ids), `side` `96` `160` `256` | one part per picture: `file`, `image` (base64 JPEG, ≤ 24 KB) or `none`; the last with `"end":true` |
+| `open`, `show` | `file` | there, on that device: opened, or shown in its folder |
+| `fetch` | `files` (1–50 ids) | §35.5 |
+| `stop` | `of`: the `id` of another op | that one ends with `why` `stopped`; `stop` has no answer of its own |
+
+- `"end":true` closes every answer, also one of a single part. Parts have `part` 0, 1, 2 … Answers to different questions may come mixed.
+- The asker waits 10 s for a first part (search and thumbs: for each part), then says that it doesn't answer, with "Again".
+- At most 4 questions at once from one device, a fifth is `busy`; a new `search` ends the one before it by itself. One `filesDid` is at most 256 KB: fewer items go in it, and `more` is there.
+
+### 35.2 An item
+```json
+{"id":"f:8Kq2vXw1","name":"Plan.pdf","size":248113,"time":1797990000000,"kind":"document"}
+{"id":"f:0aZr77Lm","name":"Holiday","dir":true,"time":1797900000000,"count":214}
+```
+- `id`: made up by B, up to 40 of A–Z a–z 0–9 `:` `-` `_`, for B alone to read. **Never a path, and nothing one could work out a path from.** It holds at least an hour after it was last used and as long as the link is up; then it is `forgotten`, and A asks again for the folder it came from. At most 20 000 are kept per asker, the longest unused go first.
+  An id belongs to the device it was given to: from another one it is `forgotten`.
+- `kind`: `photo` `video` `audio` `document` `archive` `app` `other`. `size` in bytes, `time` = last changed, in ms, as B's clock has it. `count` only when it costs nothing to know.
+- `cloud:true`: only its name is here (iCloud, OneDrive). It is listed; `fetch` answers `cloud`, unless the person switched on "Download files from the cloud when I ask from another device" there (off).
+- `where` in search results: the names of the folders above it from the root on, at most 3, as a person calls them: `"Documents › Work"`. Names go no higher than the root.
+
+### 35.3 Which folders
+- **Computers, from the start:** Desktop, Documents, Downloads, Pictures, Movies/Videos, Music, and disks the person adds. A list at each device by itself, "Folders my other devices can see": folders can be taken out and added, a folder in the system or in another person's home can't.
+  macOS asks about Desktop, Documents, Downloads and disks: H.I.B never lets that question come up because another device asked. A folder it hasn't asked about yet is in `roots` with `"locked":true`, and "Allow it on that Mac" beside it.
+- **Phone:** Camera, Screenshots, Downloads, Documents, Music, Recordings, and folders of messengers that the media store shows; with "access to all files" the whole shared storage. Never `Android/data` and `Android/obb`.
+- **Off:** "Show my files on my other devices", at each device, on from the start (as the phone's files are today). On a computer that a firm or school manages it is off until someone there switches it on. Off: `files` leaves `can`.
+- `roots` items have `"dir":true` and `icon` `desktop` `documents` `downloads` `pictures` `movies` `music` `camera` `disk` `folder`.
+
+### 35.4 Never shown, never sent
+- Hidden and system files; names that begin with a dot; packages' insides (a Mac app is one item, `kind` `app`, and isn't fetched); `node_modules`, `.git`, `build`, `DerivedData`, `__pycache__`, `venv`, `$RECYCLE.BIN`, `Library`, `AppData`.
+- Files that look like keys or password lists: as in §20.5, the same list.
+- **Links** (symbolic links, junctions, shortcuts to folders) are followed first and then looked at again: what lies outside the allowed folders isn't listed, and isn't fetched either, also when it was moved there after its id was given out. That is checked at every op, not only when listing.
+- Asked for by this person's own devices only: the message comes over a link with the pairing key or the space key, and never leaves it. File names are never logged and are never part of what goes to an AI service (the assistant has its own ways, with its own question).
+
+### 35.5 Searching, pictures, fetching
+- **Search:** all words of `text` have to be in the name, in any order, without regard to capitals and accents (é = e; in Arabic without the short vowels, and أ إ آ = ا). `kind` as in 35.2 or left out. First what the system knows by itself (Spotlight, Windows Search, the media store), then a walk of its own through what those don't cover,
+  at most 8 folders deep. First part within 300 ms if there is anything, then a part at least every 500 ms while there is more; at most 4 s and `n` items. Names only, never what is in the files. A walk runs with low priority and stops when A stops.
+- **Everywhere at once:** A asks every device itself and mixes: name begins with the text, then a word in it begins with it, then the rest; among equals the newest. What is there is shown at once, each device with its own small sign while it still searches. A device that doesn't answer never holds up the others.
+- **Pictures:** only for `photo`, `video` and, where the system has them ready, `document`. Asked for what can be seen, again when scrolling has come to rest for 120 ms. Two at a time are made; `none` after 2 s. They are kept by `id` + `time` + `side`, in memory (60 MB) and in the cache folder (100 MB, §29 clears it), never backed up.
+- **Fetching:** B answers `{"ok":true,"end":true,"bytes":…,"count":…}`, then the files come as ordinary transfers (`fileTransferInit`, §6.9 of PROTOCOL.md) with `"filesId":"<id of the op>"` and `"file":"<its id>"`, one after the other, **without** `flickStart`, so no card flies in: the page shows them arriving. They land where flicks land (§22.2's `keeps`).
+  `missing`: the ids that can't be fetched. A folder comes as one zip, made in B's cache first (its size has to be known): meanwhile B sends a part `{"making":0…100}` every second; over 2 GB or 20 000 files: `tooBig`. What §35.4 leaves out isn't in it. "Open here" is a fetch that is opened when it is there: only documents, pictures, video and sound; anything that would run is only kept.
+- **Dragging** out of the page is a fetch to where it is dropped; to a device on the desk it is: fetch, then send; B sends it there itself when it can reach it (`"to":"<device id>"` in `fetch`: it goes like any flick, and A sees only that it is done).
+- `stop` during a fetch: `fileTransferCancel` for the one that is on its way, the rest doesn't start; what arrived whole stays. The link breaks: what was begun is let go; A offers "Go on", which asks for those that are missing.
+- `open` only for documents, pictures, video, sound and folders; anything else: `denied`. While B is locked, `open` and `show` answer `locked`; looking and fetching go on (the person is at another of their own devices).
+
+### 35.6 Why not
+`off` · `locked` (B's screen, or the folder waits for macOS) · `notFound` (gone since) · `forgotten` (35.2: ask for the folder again) · `denied` (never allowed) · `cloud` · `busy` · `tooBig` · `stopped` · `failed`. An op B doesn't know: `failed` with `"op":"unknown"`; A then takes its button away for this device.
+
+### 35.7 The page, and older apps
+- At the top the devices as they look (§21), "All" first; then the folders of the one chosen. Lists come in pages of 100 as one scrolls; while a page is on its way its lines are there already as breathing shapes, after 150 ms, not sooner.
+- What was seen last of each folder (at most 200 lines) is shown at once, a little fainter, until the new list is there. In memory only.
+- **A phone without `files`:** `browseLs`, `phoneSearch`, `phoneFetchFile` as today, behind the same page. **A computer without it:** "Update H.I.B there to see its files". The phone's `browseLs` stays for older computers.
+- While the phone sleeps (§17) nothing is asked by itself; what a person does goes out at once.
+
+### 35.8 Three times, from beginning to end
+**Going into a folder, second page.**
+```json
+Mac→PC {"type":"filesDo","data":{"id":"q1","op":"list","dir":"f:0aZr77Lm","sort":"new","n":100}}
+PC→Mac {"type":"filesDid","data":{"id":"q1","ok":true,"part":0,"count":214,"more":"c:100","items":[{"id":"f:8Kq2vXw1","name":"Plan.pdf","size":248113,"time":1797990000000,"kind":"document"}],"end":true}}
+Mac→PC {"type":"filesDo","data":{"id":"q2","op":"list","dir":"f:0aZr77Lm","sort":"new","n":100,"more":"c:100"}}
+```
+`more` is B's own word for where to go on (≤ 60 letters). B remembers the list as it was for two minutes, so nothing appears twice when files change meanwhile; later it is `forgotten` and A begins again from the top.
+
+**Searching, and stopping because the person typed on.**
+```json
+phone→Mac {"type":"filesDo","data":{"id":"s1","op":"search","text":"plan 2027","n":100}}
+Mac→phone {"type":"filesDid","data":{"id":"s1","ok":true,"part":0,"items":[{"id":"f:Zz01","name":"Plan 2027.key","size":9120331,"time":1797000000000,"kind":"document","where":"Documents › Work"}]}}
+phone→Mac {"type":"filesDo","data":{"id":"s2","op":"search","text":"plan 2027 final","n":100}}
+Mac→phone {"type":"filesDid","data":{"id":"s1","ok":false,"why":"stopped","end":true}}
+Mac→phone {"type":"filesDid","data":{"id":"s2","ok":true,"part":0,"items":[],"end":true}}
+```
+
+**Fetching one that has gone.**
+```json
+PC→phone {"type":"filesDo","data":{"id":"g1","op":"fetch","files":["f:aa11","f:bb22"]}}
+phone→PC {"type":"filesDid","data":{"id":"g1","ok":true,"count":1,"bytes":3500211,"missing":["f:bb22"],"end":true}}
+phone→PC {"type":"fileTransferInit","data":{"id":"t9","name":"IMG_0412.jpg","size":3500211,"mime":"image/jpeg","chunkSize":65536,"filesId":"g1","file":"f:aa11"}}
+```
+All of them gone: `"ok":false,"why":"notFound"`.
