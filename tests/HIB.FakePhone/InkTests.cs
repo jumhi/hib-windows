@@ -165,7 +165,7 @@ public class InkTests
         Assert.False((await Do("show", new { kind = "board", says = "# Bank\n[ ] Enter your password" }))["ok"]!.GetValue<bool>());
         Assert.False((await Do("show", new { kind = "sketch", points = "" }))["ok"]!.GetValue<bool>());
         Assert.True((await Do("show", new { kind = "sketch", points = "10,10 20,30; 5,5 6,6" }))["ok"]!.GetValue<bool>());
-        Assert.Equal((20, 60), paper.Asked!.Lines[0][1]); // the picture is half the screen
+        Assert.Equal((40, 60), paper.Asked!.Lines[0][1]); // the picture is half the screen
         Assert.Equal(2, (await Do("begin", new { }))["ink"]!.GetValue<int>());
         paper.Pressed = true;
         Assert.True((await Do("shown", new { id = 7 }))["pressed"]!.GetValue<bool>());

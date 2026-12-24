@@ -277,7 +277,7 @@ public sealed class AssistantWork(IAssistantFileSource source, AssistantFiles fi
             var folders = Places().Known.Where(k => k.Key is "Desktop" or "Documents" or "Downloads" or "Pictures" or "Videos" or "Music").ToDictionary();
             var r = await fence.RunAsync(lang, code, input, folders, ct).ConfigureAwait(false);
             var text = r.Text.Length <= 8000 ? r.Text : r.Text[..8000] + $"\n… ({r.Text.Length - 8000} more letters)";
-            return r.Late ? throw new No("It took longer than a minute and was stopped.") : r.Exit != 0 ? throw new No("It failed: " + (text.Length == 0 ? "no reason given" : text)) : new() { ["ok"] = true, ["text"] = text };
+            return r.Late ? throw new No("It took longer than a minute and was stopped.") : r.Exit != 0 ? throw new No("It failed: " + (text.Length == 0 ? $"no reason given (0x{r.Exit:X})" : text)) : new() { ["ok"] = true, ["text"] = text };
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException) { throw new No("Windows couldn't build the fence around it, so it didn't run."); }
         finally { Volatile.Write(ref _running, 0); }
