@@ -83,57 +83,94 @@ public class ScriptTests : IDisposable
         Assert.Empty((JsonArray)(await Do("shelf", new { @do = "list" }))["scripts"]!);
     }
 
-    [Fact]
-    public async Task The_fence_holds()
+    const string Shut = "never";
+    Dictionary<string, string> Folders => new() { ["Desktop"] = At("desktop"), ["Documents"] = At("documents"), ["Downloads"] = At("downloads") };
+    /// <summary>A folder of the user's that no script was given, with something in it.</summary>
+    static string Outside()
     {
+        var at = Path.Combine(Path.GetTempPath(), "hib-outside-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(at);
+        File.WriteAllText(Path.Combine(at, "secret.txt"), Shut);
+        return at;
+    }
+
+    /// <summary>The wall itself, with the plain command line: files, the internet, the registry, H.I.B's surroundings, time and Stop.</summary>
+    [Fact]
+    public void The_wall_holds()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The fence is Windows' own");
         if (!OperatingSystem.IsWindows()) return;
+        var fence = new ScriptFence { Limit = TimeSpan.FromSeconds(20) };
+        var outside = Outside();
         File.WriteAllText(At("downloads", "a.txt"), "milk");
-        var outside = Path.Combine(Path.GetTempPath(), "hib-outside-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(outside);
-        File.WriteAllText(Path.Combine(outside, "secret.txt"), "never");
-        Environment.SetEnvironmentVariable("HIB_TEST_KEY", "never");
+        Environment.SetEnvironmentVariable("HIB_TEST_KEY", Shut);
+        var here = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        here.Start();
         try
         {
-            async Task<JsonObject> Run(string code, string arg = "", string lang = "powershell") => await Do("script", new { lang, code, arg });
-            var r = await Run("param($w) \"$w \" + (Get-Content $env:DOWNLOADS\\a.txt) + ' é قهوة'", "two words \"q\"");
-            Assert.True(Ok(r), S(r));
-            Assert.Contains("two words \"q\" milk é قهوة", S(r));
-            // It works in the user's folders…
-            r = await Run("New-Item -ItemType Directory $env:DOWNLOADS\\Lists | Out-Null; Move-Item $env:DOWNLOADS\\a.txt $env:DOWNLOADS\\Lists; Set-Content $env:DESKTOP\\b.txt 'eggs'; (Get-ChildItem $env:DOWNLOADS -Recurse).Count");
-            Assert.True(Ok(r), S(r));
+            ScriptEnd Go(string line) => fence.Try(line, Folders);
+            // In the user's folders it reads, writes, moves and deletes, also what was there before…
+            var r = Go("type %DOWNLOADS%\\a.txt & md %DOWNLOADS%\\Lists & move %DOWNLOADS%\\a.txt %DOWNLOADS%\\Lists & echo eggs>%DESKTOP%\\b.txt");
+            Assert.True(r.Exit == 0 && r.Text.Contains("milk"), $"0x{r.Exit:X} {r.Text}");
             Assert.True(File.Exists(At("downloads", "Lists", "a.txt")));
             Assert.Contains("eggs", File.ReadAllText(At("desktop", "b.txt")));
+            r = Go("del %DESKTOP%\\b.txt");
+            Assert.False(File.Exists(At("desktop", "b.txt")), r.Text);
             // …and nowhere else.
-            r = await Run($"Get-Content '{outside}\\secret.txt'");
-            Assert.False(Ok(r), S(r));
-            Assert.DoesNotContain("never", S(r));
-            Assert.False(Ok(await Run($"Set-Content '{outside}\\new.txt' 'x'")));
+            r = Go($"type \"{outside}\\secret.txt\"");
+            Assert.True(r.Exit != 0 && !r.Text.Contains(Shut), r.Text);
+            Go($"echo x>\"{outside}\\new.txt\"");
             Assert.False(File.Exists(Path.Combine(outside, "new.txt")));
-            r = await Run("Get-ChildItem Env: | Out-String");
-            Assert.DoesNotContain("HIB_TEST_KEY", S(r));
-            // No internet, not even this PC itself.
-            var here = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            here.Start();
-            var port = ((System.Net.IPEndPoint)here.LocalEndpoint).Port;
-            r = await Run($"$n='Net.Sock'+'ets.TcpClient'; $c=New-Object $n; try {{ $c.Connect('127.0.0.1',{port}); 'through' }} catch {{ 'shut' }}");
-            here.Stop();
-            Assert.Contains("shut", S(r));
-            // The registry of the user stays as it is.
-            r = await Run("$k=[Microsoft.Win32.Registry]::CurrentUser; try { $k.CreateSubKey('Software\\HibFenceTest') | Out-Null; 'made' } catch { 'shut' }");
+            Go($"del \"{outside}\\secret.txt\"");
+            Assert.True(File.Exists(Path.Combine(outside, "secret.txt")));
+            // Nothing of H.I.B's own surroundings.
+            r = Go("set");
+            Assert.Contains("DOWNLOADS=", r.Text);
+            Assert.DoesNotContain("HIB_TEST_KEY", r.Text);
+            // No other computer, not even this one.
+            r = Go($"curl.exe -s --max-time 4 http://127.0.0.1:{((System.Net.IPEndPoint)here.LocalEndpoint).Port}/");
+            Assert.NotEqual(0, r.Exit);
+            Assert.False(here.Pending(), "something came through");
+            // The user's registry stays as it is.
+            Go("reg.exe add HKCU\\Software\\HibFenceTest /f");
             using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\HibFenceTest")) Assert.Null(k);
-            // Nothing can be left behind that PowerShell would run by itself.
-            await Run("New-Item -ItemType Directory $env:DOCUMENTS\\WindowsPowerShell | Out-Null; Set-Content $env:DOCUMENTS\\WindowsPowerShell\\x.ps1 'x'");
+            // Nothing is left behind that PowerShell would run by itself, and what was there isn't changed.
+            Go("md %DOCUMENTS%\\WindowsPowerShell & echo x>%DOCUMENTS%\\WindowsPowerShell\\profile.ps1");
             Assert.False(Directory.Exists(At("documents", "WindowsPowerShell")));
-            Assert.Contains("It failed", S(await Run("throw 'no milk'")));
-            // Stop ends it, and everything it started.
-            using var cts = new CancellationTokenSource(1500);
+            Directory.CreateDirectory(At("documents", "PowerShell"));
+            File.WriteAllText(At("documents", "PowerShell", "profile.ps1"), "mine");
+            Go("echo x>%DOCUMENTS%\\PowerShell\\profile.ps1 & echo x>%DOCUMENTS%\\PowerShell\\new.ps1 & del %DOCUMENTS%\\PowerShell\\profile.ps1 & ren %DOCUMENTS%\\PowerShell Other");
+            Assert.Equal("mine", File.ReadAllText(At("documents", "PowerShell", "profile.ps1")));
+            Assert.Single(Directory.GetFiles(At("documents", "PowerShell")));
+            // Stop and the end of the time end it, whatever it is doing.
+            const string forever = "for /l %i in (1,0,2) do @rem";
+            using var cts = new CancellationTokenSource(1000);
             var t0 = DateTime.UtcNow;
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Do("script", new { lang = "powershell", code = "Start-Sleep 50" }, cts.Token));
-            Assert.True(DateTime.UtcNow - t0 < TimeSpan.FromSeconds(15));
-            // A minute is enough; here a moment.
-            _work.Fence = new ScriptFence { Limit = TimeSpan.FromSeconds(2) };
-            Assert.Contains("longer than a minute", S(await Run("Start-Sleep 50")));
+            Assert.ThrowsAny<OperationCanceledException>(() => fence.Try(forever, Folders, cts.Token));
+            Assert.True(new ScriptFence { Limit = TimeSpan.FromSeconds(1) }.Try(forever, Folders).Late);
+            Assert.True(DateTime.UtcNow - t0 < TimeSpan.FromSeconds(12));
         }
-        finally { Directory.Delete(outside, true); }
+        finally { here.Stop(); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public async Task PowerShell_works_behind_the_wall()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "PowerShell 5.1 is Windows' own");
+        File.WriteAllText(At("downloads", "a.txt"), "milk");
+        async Task<JsonObject> Run(string code, string arg = "") => await Do("script", new { lang = "powershell", code, arg });
+        var r = await Run("param($w) \"$w \" + (Get-Content $env:DOWNLOADS\\a.txt) + ' é قهوة'", "two words \"q\"");
+        Assert.SkipWhen(S(r).Contains("0xC0000142"), "Nobody is signed in at the screen of this PC: PowerShell needs a desktop to start");
+        Assert.True(Ok(r), S(r));
+        Assert.Contains("two words \"q\" milk é قهوة", S(r));
+        r = await Run("New-Item -ItemType Directory $env:DOWNLOADS\\Lists | Out-Null; Move-Item $env:DOWNLOADS\\a.txt $env:DOWNLOADS\\Lists; (Get-ChildItem $env:DOWNLOADS -Recurse -File).Count");
+        Assert.True(Ok(r) && S(r) == "1", S(r));
+        Assert.Contains("no milk", S(await Run("throw 'no milk'")));
+        r = await Run("$n='Net.Sock'+'ets.TcpClient'; $c=New-Object $n; try { $c.Connect('127.0.0.1',9); 'through' } catch { 'shut' }");
+        Assert.Contains("shut", S(r));
+        r = await Run("$k=[Microsoft.Win32.Registry]::CurrentUser; try { $k.CreateSubKey('Software\\HibFenceTest') | Out-Null; 'made' } catch { 'shut' }");
+        Assert.Contains("shut", S(r));
+        using var cts = new CancellationTokenSource(1500);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Do("script", new { lang = "powershell", code = "Start-Sleep 50" }, cts.Token));
     }
 }

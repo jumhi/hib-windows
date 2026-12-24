@@ -58,9 +58,12 @@ public sealed unsafe partial class ScriptFence : IScriptFence
 
     public Task<ScriptEnd> RunAsync(string language, string code, string input, IReadOnlyDictionary<string, string> folders, CancellationToken ct) => Task.Run(() => Run(language, code, input, folders, ct), ct);
 
-    ScriptEnd Run(string language, string code, string input, IReadOnlyDictionary<string, string> folders, CancellationToken ct)
+    /// <summary>Any line of the plain command line behind the same wall, to try the wall itself: that program needs no desktop, PowerShell does.</summary>
+    internal ScriptEnd Try(string line, IReadOnlyDictionary<string, string> folders, CancellationToken ct = default) => Run("", "", "", folders, ct, line);
+
+    ScriptEnd Run(string language, string code, string input, IReadOnlyDictionary<string, string> folders, CancellationToken ct, string? plain = null)
     {
-        var program = Program(language) ?? throw new FileNotFoundException();
+        var program = plain is not null ? Path.Combine(Windows, @"System32\cmd.exe") : Program(language) ?? throw new FileNotFoundException();
         nint sid = 0;
         if (CreateAppContainerProfile(Name, "H.I.B scripts", "Scripts the assistant runs", 0, 0, out sid) != 0 && DeriveAppContainerSidFromAppContainerName(Name, out sid) is var bad and not 0) throw new Win32Exception(bad);
         string? temp = null;
@@ -96,7 +99,7 @@ public sealed unsafe partial class ScriptFence : IScriptFence
             };
             foreach (var (k, v) in folders) env[k.ToUpperInvariant()] = v;
             var given = input.Length == 0 ? "" : " " + Quoted(input);
-            var line = language switch
+            var line = plain is not null ? $"\"{program}\" /d /s /c \"{plain}\"" : language switch
             {
                 // Read and started as words, so nothing about which files may run has to be changed.
                 "powershell" => $"\"{program}\" -NoLogo -NoProfile -NonInteractive -OutputFormat Text -Command \"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; "
