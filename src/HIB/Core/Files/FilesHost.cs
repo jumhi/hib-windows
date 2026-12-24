@@ -39,11 +39,11 @@ public sealed class FilesOptions
 public sealed class FilesHost : IDisposable
 {
     public const string Self = "self";
-    public const int AtOnce = 4, MostItems = 200, Page = 100, MostBytes = 200 * 1024, Deepest = 8;
+    public const int AtOnce = 4, MostItems = 200, MostFetched = 50, Page = 100, MostBytes = 200 * 1024, Deepest = 8;
     public const long MostPacked = 2L * 1024 * 1024 * 1024;
     public const int MostPackedFiles = 20_000;
 
-    sealed class Job { public required string Op; public readonly CancellationTokenSource Cts = new(); public bool Answered; }
+    sealed class Job { public required string Op; public readonly CancellationTokenSource Cts = new(); public bool Answered; public string Why = "stopped"; }
     sealed record Snapshot(IReadOnlyList<SharedItem> Items, DateTime At);
     sealed class Asker(Func<DateTime> clock)
     {
@@ -83,7 +83,7 @@ public sealed class FilesHost : IDisposable
     // ---------------- what the person allows ----------------
 
     /// <summary>"Show my files on my other devices".</summary>
-    public bool On { get { lock (_gate) return _choice.Shows ?? !_managed(); } set { Change(c => c.Shows = value); _space.Abilities.Tell(); } }
+    public bool On { get { lock (_gate) return _choice.Shows ?? !_managed(); } set { Change(c => c.Shows = value); _space.Abilities.Tell(); if (!value) EndAll(); } }
     /// <summary>"Download files from the cloud when I ask from another device".</summary>
     public bool Cloud { get { lock (_gate) return _choice.Cloud; } set => Change(c => c.Cloud = value); }
     public IReadOnlyList<SharedFolder> Folders => _shown.Folders();
@@ -99,6 +99,16 @@ public sealed class FilesHost : IDisposable
     }
     public void Remove(string path) => Change(c => { if (!c.Added.Remove(path) && !c.Removed.Contains(path)) c.Removed.Add(path); });
     public void PutBack(string path) => Change(c => c.Removed.Remove(path));
+
+    /// <summary>Switched off: what is on its way to other devices stops as well. This computer's own page goes on.</summary>
+    void EndAll()
+    {
+        List<Job> all;
+        lock (_gate) all = _askers.Where(a => a.Key != Self).SelectMany(a => a.Value.Jobs.Values).ToList();
+        foreach (var j in all) { j.Why = "off"; End(j); }
+    }
+    /// <summary>It may be over just now.</summary>
+    static void End(Job j) { try { j.Cts.Cancel(); } catch (ObjectDisposedException) { } }
 
     void Change(Action<FilesChoice> f)
     {
@@ -131,7 +141,7 @@ public sealed class FilesHost : IDisposable
             a.Jobs.Clear();
             a.Lists.Clear();
         }
-        foreach (var j in gone) j.Cts.Cancel();
+        foreach (var j in gone) End(j);
     }
 
     Asker Of(string from) { lock (_gate) return _askers.TryGetValue(from, out var a) ? a : _askers[from] = new Asker(_o.Clock) { Files = from == Self ? _mine : _shown }; }
@@ -149,7 +159,7 @@ public sealed class FilesHost : IDisposable
         {
             Job? of;
             lock (_gate) asker.Jobs.TryGetValue(d.Str("of") ?? "", out of);
-            of?.Cts.Cancel();
+            if (of is not null) End(of);
             return;
         }
         void No(string why, string? unknown = null) => reply(unknown is null ? new() { ["id"] = id, ["ok"] = false, ["why"] = why, ["end"] = true } : new() { ["id"] = id, ["ok"] = false, ["why"] = why, ["op"] = unknown, ["end"] = true });
@@ -158,8 +168,9 @@ public sealed class FilesHost : IDisposable
         var job = new Job { Op = op };
         lock (_gate)
         {
-            if (op == "search") foreach (var old in asker.Jobs.Values.Where(j => j.Op == "search")) old.Cts.Cancel();
+            if (op == "search") foreach (var old in asker.Jobs.Values.Where(j => j.Op == "search")) End(old);
             if (asker.Jobs.ContainsKey(id)) return;
+            if (from != Self && !On) { No("off"); return; } // switched off this very moment
             if (asker.Jobs.Values.Count(j => !j.Answered && !j.Cts.IsCancellationRequested) >= AtOnce) { No("busy"); return; }
             asker.Jobs[id] = job;
         }
@@ -186,7 +197,7 @@ public sealed class FilesHost : IDisposable
                 };
                 if (why is not null && !job.Answered) No(why);
             }
-            catch (OperationCanceledException) { if (!job.Answered) No("stopped"); }
+            catch (OperationCanceledException) { if (!job.Answered) No(job.Why); }
             catch (Exception e) { Log?.Invoke($"[files] {op}: {e.GetType().Name}"); if (!job.Answered) No("failed"); }
             finally { lock (_gate) asker.Jobs.Remove(id); job.Cts.Dispose(); }
         });
@@ -349,12 +360,21 @@ public sealed class FilesHost : IDisposable
 
     async Task<string?> FetchAsync(string from, string id, Asker asker, JsonElement d, Action<JsonObject, bool> part, CancellationToken ct)
     {
-        var ids = d.StrList("files").Distinct().Take(50).ToList();
+        var wanted = d.StrList("files").Distinct().ToList();
+        var ids = wanted.Take(MostFetched).ToList();
         var missing = new JsonArray();
+        // More than go at once: it is told which ones didn't.
+        foreach (var more in wanted.Skip(MostFetched)) missing.Add(more);
         var why = "notFound";
         var go = new List<(string Id, string Path, string? Pack)>();
         var packs = new List<(string Dir, string Zip)>();
         long bytes = 0;
+        void Answer(int count, long size)
+        {
+            var answer = new JsonObject { ["count"] = count, ["bytes"] = size };
+            if (missing.Count > 0) answer["missing"] = missing;
+            part(answer, true);
+        }
         try
         {
             foreach (var one in ids)
@@ -374,25 +394,28 @@ public sealed class FilesHost : IDisposable
                 why = no;
             }
             if (go.Count == 0) return why;
-            var answer = new JsonObject { ["count"] = go.Count, ["bytes"] = bytes };
-            if (missing.Count > 0) answer["missing"] = missing;
             if (d.Str("to") is { Length: > 0 } to)
             {
                 if (_space.Find(to) is not { CanReceive: true }) return "failed";
                 using var beat = new Timer(_ => { try { part(new() { ["making"] = 100 }, false); } catch { } }, null, 1000, 2000);
                 var sent = await _space.SendFilesAsync(to, go.Select(g => g.Path).ToList(), ct).ConfigureAwait(false);
                 await beat.DisposeAsync().ConfigureAwait(false);
-                if (sent.All(r => !r.Ok)) return "failed";
-                part(answer, true);
+                ct.ThrowIfCancellationRequested();
+                // Only what is there now counts: the person may put the originals away.
+                var there = go.Where((_, i) => i < sent.Count && sent[i].Ok).ToList();
+                if (there.Count == 0) return "failed";
+                foreach (var g in go.Except(there)) missing.Add(g.Id);
+                Answer(there.Count, there.Sum(g => File.Exists(g.Path) ? new FileInfo(g.Path).Length : 0));
                 return null;
             }
-            part(answer, true);
+            Answer(go.Count, bytes);
+            var went = 0;
             foreach (var g in go)
             {
                 ct.ThrowIfCancellationRequested();
-                await _space.SendPlainAsync(from, g.Path, new Dictionary<string, object?> { ["filesId"] = id, ["file"] = g.Id }, ct).ConfigureAwait(false);
+                if ((await _space.SendPlainAsync(from, g.Path, new Dictionary<string, object?> { ["filesId"] = id, ["file"] = g.Id }, ct).ConfigureAwait(false)).Ok) went++;
             }
-            Log?.Invoke($"[files] {go.Count} fetched by {_space.Find(from)?.Name ?? from}");
+            Log?.Invoke($"[files] {went} of {go.Count} fetched by {_space.Find(from)?.Name ?? from}");
             return null;
         }
         finally { foreach (var (dir, _) in packs) try { Directory.Delete(dir, true); } catch { } }
@@ -450,6 +473,6 @@ public sealed class FilesHost : IDisposable
     {
         _bus.Heard -= OnHeard;
         _bus.Linked -= OnLinked;
-        lock (_gate) foreach (var j in _askers.Values.SelectMany(a => a.Jobs.Values)) j.Cts.Cancel();
+        lock (_gate) foreach (var j in _askers.Values.SelectMany(a => a.Jobs.Values)) End(j);
     }
 }

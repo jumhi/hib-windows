@@ -96,6 +96,8 @@ public sealed class FileReceiver
     /// <summary>SPACE.md §9.5.1: where a file of a Roam drop goes (full path, already unique), or null for the usual
     /// Downloads. Asked once per finished file, with its flick id and name, on the receiving thread.</summary>
     public Func<string, string, string?>? DestinationFor { get; set; }
+    /// <summary>SPACE.md §35.5: was this fetch asked for on that link, and is it still going on? A file that says it belongs to one nobody asked for isn't taken.</summary>
+    public Func<string, ILinkSession, bool>? Asked { get; set; }
     public event Action<string, string>? Failed; // id, reason
     public event Action<string>? Log;
 
@@ -123,6 +125,12 @@ public sealed class FileReceiver
     {
         var id = d.Str("id");
         if (string.IsNullOrEmpty(id)) return;
+        if (d.Str("filesId") is { } fetch && Asked?.Invoke(fetch, link) != true)
+        {
+            Log?.Invoke("A file nobody asked for wasn't taken");
+            _ = link.SendAsync("fileTransferCancel", new { id });
+            return;
+        }
         var name = SafeName(d.Str("name") ?? "file");
         var temp = Path.Combine(_tempDir, $"incoming_{SafeName(id)}_{name}");
         if (_incoming.TryRemove(id, out var old)) Dispose(old, delete: true);
@@ -191,21 +199,24 @@ public sealed class FileReceiver
         {
             try { inc.Stream.Flush(); } catch { }
             var actual = inc.Stream.Length;
-            if (size > 0 && actual != size)
+            void Damaged(string log, string why)
             {
                 Dispose(inc, delete: true);
-                Log?.Invoke($"{inc.Said}: size mismatch ({actual} != {size})");
-                Failed?.Invoke(id, "Size mismatch");
+                Log?.Invoke($"{inc.Said}: {log}");
+                Failed?.Invoke(id, why);
                 _ = inc.Link.SendAsync("transferVerified", new { id, verified = false });
                 Progress?.Invoke(new TransferProgress(id, inc.Name, size, actual, true, true, inc.FlickId) { FilesId = inc.FilesId });
-                return;
             }
+            if (size > 0 && actual != size) { Damaged($"size mismatch ({actual} != {size})", "Size mismatch"); return; }
             var checksum = d.Str("checksum") ?? inc.Checksum;
             if (!string.IsNullOrEmpty(checksum))
             {
                 inc.Stream.Position = 0;
                 var hex = Convert.ToHexString(SHA256.HashData(inc.Stream)).ToLowerInvariant();
-                if (!hex.Equals(checksum, StringComparison.OrdinalIgnoreCase))
+                var same = hex.Equals(checksum, StringComparison.OrdinalIgnoreCase);
+                // Fetched on the Files page it can be fetched again: only what is whole counts as here.
+                if (!same && inc.FilesId is not null) { Damaged("checksum mismatch", "It arrived damaged"); return; }
+                if (!same)
                     Log?.Invoke($"{inc.Said}: checksum mismatch (kept anyway)");
             }
             inc.Stream.Dispose();

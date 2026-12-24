@@ -81,6 +81,8 @@ public sealed class FileFetch(string device, IReadOnlyList<FileEntry> files)
     public bool IsOver { get; internal set; }
     internal readonly CancellationTokenSource Cts = new();
     internal readonly ConcurrentDictionary<string, (long Got, long Size)> Parts = new();
+    /// <summary>The transfers that came to nothing.</summary>
+    internal readonly ConcurrentDictionary<string, byte> Lost = new();
     internal DateTime Heard = DateTime.UtcNow;
     internal readonly TaskCompletionSource<bool> Over = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>True when everything arrived.</summary>
@@ -115,6 +117,7 @@ public sealed class FilesAsk : IDisposable
         (_bus, _space, _own, _files, _silence) = (bus, space, own, files, silence);
         bus.Heard += OnHeard;
         bus.Linked += OnLinked;
+        files.Asked = (id, link) => _fetches.TryGetValue(id, out var f) && !f.IsOver && SpaceIds.Same(f.Device, link is PeerLink p ? p.PeerId : SpaceIds.Phone);
         files.Progress += OnProgress;
         files.Received += OnReceived;
         files.Failed += OnFailed;
@@ -247,18 +250,20 @@ public sealed class FilesAsk : IDisposable
         if (!a.Ok) { End(f, a.Why); return; }
         (f.Making, f.Expected, f.Heard) = (null, a.Count ?? f.Files.Count, DateTime.UtcNow);
         if (a.Bytes > 0) f.Size = a.Bytes;
-        if (a.Missing.Count > 0) f.Why = "notFound";
+        if (a.Missing.Count > 0) f.Why ??= "notFound";
         Fetching?.Invoke(f);
         Settle(f);
         // It was promised; if nothing moves for half a minute it isn't coming.
         while (!f.IsOver)
         {
             await Task.Delay(1000).ConfigureAwait(false);
-            if (!f.IsOver && DateTime.UtcNow - f.Heard > TimeSpan.FromSeconds(30)) End(f, "silent");
+            if (f.IsOver) return;
+            if (_bus.Has(f.Device) && Of(f.Device) != Way.Full) { End(f, "off"); return; } // switched off there meanwhile
+            if (DateTime.UtcNow - f.Heard > TimeSpan.FromSeconds(30)) End(f, "silent");
         }
     }
 
-    void Settle(FileFetch f) { if (f.Here.Count >= f.Expected) End(f, f.Why); }
+    void Settle(FileFetch f) { if (f.Here.Count + f.Lost.Count >= f.Expected) End(f, f.Why); }
 
     void End(FileFetch f, string? why)
     {
@@ -287,7 +292,16 @@ public sealed class FilesAsk : IDisposable
         Settle(f);
     }
 
-    void OnFailed(string id, string why) { if (_fetches.Values.FirstOrDefault(f => f.Parts.ContainsKey(id)) is { } f) End(f, "failed"); }
+    /// <summary>One of them came to nothing; the others still come.</summary>
+    void OnFailed(string id, string why)
+    {
+        if (_fetches.Values.FirstOrDefault(f => f.Parts.ContainsKey(id)) is not { } f) return;
+        if (!_asked.ContainsKey(id) && _bus.Has(f.Device) && Of(f.Device) != Way.Full) { End(f, "off"); return; }
+        f.Heard = DateTime.UtcNow;
+        f.Lost[id] = 0;
+        f.Why ??= "failed";
+        Settle(f);
+    }
 
     FileFetch? Find(string? filesId, string id) => filesId is not null ? _fetches.GetValueOrDefault(filesId) : _fetches.Values.FirstOrDefault(f => f.Parts.ContainsKey(id));
 

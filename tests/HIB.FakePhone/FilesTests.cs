@@ -343,6 +343,87 @@ public sealed class FilesTests : IDisposable
     }
 
     [Fact]
+    public async Task What_didnt_go_is_always_named()
+    {
+        for (var i = 0; i < 53; i++) Put($"Documents/{i:00}.txt", i.ToString());
+        await using var a = new TestHost(name: "Desk PC", space: RoamTests.FastSpace());
+        await using var b = new TestHost(name: "Laptop", space: RoamTests.FastSpace(), shared: Options("Documents"));
+        await Meet(a, b);
+        var ask = a.Core.FilesAsk;
+        var root = Assert.Single((await ask.RootsAsync("Laptop")).Items);
+        var list = (await ask.ListAsync("Laptop", root.Id, "name", null)).Items;
+        Assert.Equal(53, list.Count);
+        // One is in use and can't be read; three are more than go at once.
+        FileAnswer r;
+        using (new FileStream(Path.Combine(_root, "Documents", "07.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) r = await ask.HandOnAsync("Laptop", list, "Desk PC");
+        Assert.True(r.Ok, r.Why);
+        Assert.Equal((49, 4), (r.Count, r.Missing.Count));
+        Assert.Equal(["07.txt", "50.txt", "51.txt", "52.txt"], list.Where(i => r.Missing.Contains(i.Id)).Select(i => i.Name));
+        Assert.True(await Eventually.TrueAsync(() => Directory.GetFiles(a.Downloads).Length == 49));
+        // The same for a plain fetch.
+        var f = ask.Fetch(list);
+        Assert.False(await f.Finished.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal(("notFound", 50), (f.Why, f.Here.Count));
+    }
+
+    [Fact]
+    public async Task Only_what_was_asked_for_and_is_whole_counts_as_here()
+    {
+        await using var pc = new TestHost(space: RoamTests.FastSpace());
+        var key = HIB.Core.Link.LinkCrypto.GenerateKey();
+        pc.Core.SpaceEngine.SetSpaceKey(key);
+        await using var mac = await RawMac.DialAsync(pc.Core.Link.Port, key);
+        await mac.SendAsync("peerHello", new { id = "A Mac", name = "A Mac", platform = "mac", type = "MacBook Pro", port = 1, ips = new[] { "127.0.0.1" }, v = 1, can = new[] { "files" } });
+        Assert.True(await Eventually.TrueAsync(() => pc.Core.SpaceEngine.Abilities.Has("A Mac", "files")));
+        async Task Send(string id, string filesId, string file, string text, string? sum = null)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            await mac.SendAsync("fileTransferInit", new { id, name = file + ".txt", size = bytes.Length, mime = "text/plain", chunkSize = 65536, filesId, file, checksum = sum ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) });
+            await mac.SendAsync("fileChunk", new { id, index = 0, chunk = Convert.ToBase64String(bytes) });
+            await mac.SendAsync("fileTransferComplete", new { id, name = file + ".txt", size = bytes.Length });
+        }
+        // Nobody asked for this one.
+        await Send("t0", "made-up", "f:0", "surprise");
+        Assert.True(await Eventually.TrueAsync(() => mac.Of("fileTransferCancel").Any(c => c.GetProperty("id").GetString() == "t0")));
+        // Three were asked for; the first one arrives damaged and the others still come.
+        FileEntry E(string id) => new("A Mac", id, id + ".txt") { Size = 4 };
+        var fetch = pc.Core.FilesAsk.Fetch([E("f1"), E("f2"), E("f3")]);
+        Assert.True(await Eventually.TrueAsync(() => mac.Of("filesDo").Count == 1));
+        await mac.SendAsync("filesDid", new { id = fetch.Id, ok = true, count = 3, bytes = 12, end = true });
+        await Send("t1", fetch.Id, "f1", "bent", new string('0', 64));
+        await Send("t2", fetch.Id, "f2", "good");
+        await Send("t3", fetch.Id, "f3", "fine");
+        Assert.False(await fetch.Finished.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("failed", fetch.Why);
+        Assert.Equal(["f2", "f3"], fetch.Here.Keys.Order());
+        Assert.Equal(["f2.txt", "f3.txt"], Directory.GetFiles(pc.Downloads).Select(Path.GetFileName).Order());
+        Assert.Contains(mac.Of("transferVerified"), v => v.GetProperty("id").GetString() == "t1" && !v.GetProperty("verified").GetBoolean());
+        Assert.Empty(Directory.GetFiles(Path.Combine(pc.Root, "data", "incoming")));
+    }
+
+    [Fact]
+    public async Task Switched_off_what_is_on_its_way_stops_too()
+    {
+        Put("Documents/Big.bin", new string('b', 60_000_000));
+        Put("Documents/Next.bin", "n");
+        await using var a = new TestHost(name: "Desk PC", space: RoamTests.FastSpace());
+        await using var b = new TestHost(name: "Laptop", space: RoamTests.FastSpace(), shared: Options("Documents"));
+        await Meet(a, b);
+        var ask = a.Core.FilesAsk;
+        var root = Assert.Single((await ask.RootsAsync("Laptop")).Items);
+        var list = (await ask.ListAsync("Laptop", root.Id, "size", null)).Items;
+        var fetch = ask.Fetch(list);
+        Assert.True(await Eventually.TrueAsync(() => fetch.Done > 0));
+        b.Core.SharedFiles.On = false;
+        Assert.False(await fetch.Finished.WaitAsync(TimeSpan.FromSeconds(8)));
+        Assert.Equal(("off", 0), (fetch.Why, fetch.Here.Count));
+        await Task.Delay(500);
+        Assert.Empty(Directory.GetFiles(a.Downloads));
+        // Its own page still shows them.
+        Assert.NotEmpty((await b.Core.FilesAsk.RootsAsync(FilesHost.Self)).Items);
+    }
+
+    [Fact]
     public async Task A_phone_with_an_older_app_is_asked_the_old_way()
     {
         await using var pc = new TestHost(shared: Options());
