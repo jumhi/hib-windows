@@ -1922,3 +1922,103 @@ The Mac takes it over and passes it on to the PC, which has it from the phone al
 `t` = max(1798000005000 + 3600000, 1798003500000 + 1) = 1798003605000. Without the skew it would have been 1798003500001: still newer than what it changes, so even then nothing would be lost.
 
 **An older app** says no `style` and gets nothing. It keeps its own look; everything else goes on as before.
+
+## 33. Landscapes (2026-12-24)
+Haitham wants a living landscape behind the desk, gentle, on every device. The desk in the original blue stays, and stays what everybody starts with.
+Pictures of all of them: `landscapes-pictures/wide.webp` (dawn, day, dusk, night) and `tall.webp`.
+
+### 33.1 The list
+| id | number | what it is |
+|---|---|---|
+| `blue` | 0 | the room as it is today, to the point |
+| `meadow` | 1 | grassland; the wind runs over it in waves |
+| `peaks` | 2 | snowy mountains, mist drifting between the ridges, a dark line of firs in front |
+| `shore` | 3 | a calm sea, a low coast far away, small waves running out on the sand |
+| `dunes` | 4 | dunes under a clear sky, made for the night: stars and the Milky Way |
+| `aurora` | 5 | northern lights over a dark lake and low snowy hills |
+
+An id is never reused for something else. One that isn't known here is shown as `blue` (§32.2).
+
+### 33.2 One drawing, three apps
+The landscapes are **one program**, so that they are the same picture everywhere, and it is here:
+- `landscapes.frag`: land and sky, into a picture of its own (`land`), smaller than the window and at most 30 times a second.
+- `landscapes-desk.frag` and `.vert`: the desk in front of it, over the whole window, as often as the desk itself is drawn. They take the place of `room.frag` and `room.vert`; with `scene` 0 the picture is the same as before (compared: no point differs by more than 1 of 255).
+- `landscapes.json`: colours, hours, and test values for the functions of §33.4.
+
+The phone (OpenGL ES 3) and Windows (OpenGL ES 3 through ANGLE, or OpenGL 3.3 with another first line) run these files as they are. The Mac writes the first in Metal, line by line, under the same names, and draws `land` as the background of its scene; its floor takes the desk part. What is changed is
+changed here first and then in all three. An app that can't run them (no OpenGL ES 3) keeps `blue`. Nothing else: no video, no pictures to download, no weather from the internet, no asking where the person is.
+
+### 33.3 Where things are
+All in parts of the picture's height, 0 at the bottom.
+- `edge`: where the desk ends: the line one unit behind the feet of the device furthest back, as the camera sees it. The camera (its `shift`) keeps it between 0.40 and 0.72, or there is no room for a sky. On the phone the devices stand a little lower for that.
+- `wide` = width / height. `zoom` = `wide` / 1.2, at least 0.52, at most 1: in a tall picture everything is drawn smaller, so that it has a sky as well.
+- `horizon` = the smaller of 0.86 and `edge` + 0.13 · max(0.65, `zoom`). It is higher than the true one of a camera that looks down; nobody sees that, and everybody sees when there is no sky.
+- The desk hides everything below `edge`: dark glass that gives back a little of the land, with a thin line of light where it ends. **No landscape ever lies over a device or in front of the desk.**
+- When the camera comes forward to a device, the land is drawn 3 % larger at most and moves by at most 1.5 % of the width against it, with the same spring. It is far away.
+
+### 33.4 Light, wind and dice: the shared formulas
+Pure functions, the same in all three apps; `landscapes.json` ▸ `check` has values to test them with.
+- **smooth(a, b, x)**: k = (x − a) / (b − a), held between 0 and 1; k·k·(3 − 2k).
+- **Hour** h: the device's own local time, 0…24 with parts. With `scene.time` other than `auto` the hour of `fixed` (dawn 6.6, day 11, dusk 18, night 22.5). Worked out once a minute.
+- **Colours** at h: `hours` lists points in time; between two of them each colour channel (0…255, as written, no gamma) goes from one set to the other with smooth. `stars` likewise, divided by 100.
+- **Sun and moon** (`sun` = x, y, amount, moon?), measured from the middle of the horizon, `w` = `wide` / `zoom`:
+  - 5.6 ≤ h ≤ 18.9: u = (h − 6) / 12.5; x = (u − 0.5) · 0.62 · w; y = 0.52 · sin(π·u) + 0.012; amount = smooth(−0.05, 0, y); moon 0.
+  - else: m = ((h − 18.9 + 24) mod 24) / 10.7; x = −(m − 0.5) · 0.62 · w; y = 0.36 · sin(π·m); amount = smooth(0.02, 0.12, y); moon 1.
+  - `aurora` and `blue`: all 0. It is the light of a picture, not astronomy: the same everywhere on earth, all year.
+- **Wind**: `wind` = `scene.wind` / 100, followed with 1.5 s of delay. `air` grows by dt · (0.05 + 0.33 · `wind`) and is never worked out as time × wind, or everything would jump when the slider moves. `time` grows by dt. dt is at most 0.1 s, so nothing leaps after a rest.
+  `time` starts anywhere from 0 to 600 and `air` at a fifth of it; after 36 000 both start again behind a cross-fade.
+- **Dice** (`grain`): 256 × 256 numbers from 0 to 255, made once at the start with whole 32-bit numbers without sign, so they are the same on every machine:
+  ```
+  mix(v)     v = v xor (v >> 16);  v = v · 0x7FEB352D;  v = v xor (v >> 15);  v = v · 0x846CA68B;  v xor (v >> 16)
+  dice(x, y) = mix( ((x and 255) · 0x9E3779B1)  xor  mix((y and 255) + 0x632BE5AB) ) >> 24
+  ```
+  Kept as a texture with four channels, read point by point (nearest, repeating, no mipmaps, no colour space): dice(x, y), dice(x+1, y), dice(x, y+1), dice(x+1, y+1). dice(0, 0) = 234.
+- **noise** and **fbm** (noise in layers) are in the file. Every hill, cloud and gust comes from them, so the same place looks the same on all devices.
+
+### 33.5 Colours, and words over them
+Six colours for each time: the sky at its top, its middle and low down; the land far away and near; the light. The table is made from `landscapes.json`; the file counts.
+| | | top | mid | low | far | near | light | stars |
+|---|---|---|---|---|---|---|---|---|
+| `meadow` | dawn | `#3A5484` | `#7F82A4` | `#DDA488` | `#7F8A72` | `#2F4A2C` | `#FFD3A0` | 0 |
+| `meadow` | day | `#23629F` | `#4F8FC0` | `#97BFCB` | `#7E9F62` | `#2F5A25` | `#FFF0C4` | 0 |
+| `meadow` | dusk | `#2C3566` | `#7A5480` | `#E89468` | `#6B6450` | `#2A3A22` | `#FFB36B` | 6 |
+| `meadow` | night | `#070C1F` | `#0F1C3C` | `#27406A` | `#1C3140` | `#0B1C1B` | `#BFD4FF` | 80 |
+| `peaks` | dawn | `#33487A` | `#7C789E` | `#E0A995` | `#6E7794` | `#232E45` | `#FFD2A6` | 4 |
+| `peaks` | day | `#20528A` | `#4C84B4` | `#9DBDCF` | `#5D7F9C` | `#1D3344` | `#FFF3D6` | 0 |
+| `peaks` | dusk | `#262C5C` | `#6D4C82` | `#E58C72` | `#5D5078` | `#1D1E38` | `#FFAE78` | 10 |
+| `peaks` | night | `#060A1B` | `#0D1936` | `#233A62` | `#1A2A48` | `#080F1E` | `#C4D6FF` | 85 |
+| `shore` | dawn | `#3B5286` | `#8880A6` | `#E2A88E` | `#5E7896` | `#A08C7E` | `#FFD9B0` | 0 |
+| `shore` | day | `#1E68A2` | `#4797C2` | `#97C4CC` | `#2F87A0` | `#A6977C` | `#FFF4D2` | 0 |
+| `shore` | dusk | `#2E3566` | `#80507E` | `#F0966A` | `#4C4A74` | `#7A5E56` | `#FFB672` | 6 |
+| `shore` | night | `#060B1D` | `#0E1B3A` | `#284068` | `#14294A` | `#2A3240` | `#C8DAFF` | 80 |
+| `dunes` | dawn | `#232E5E` | `#6A5B86` | `#D99A84` | `#8A6A62` | `#4E3734` | `#FFC592` | 25 |
+| `dunes` | day | `#142A56` | `#2E4B80` | `#8C86A0` | `#6A5A62` | `#3A2F3A` | `#FFD9A8` | 35 |
+| `dunes` | dusk | `#181E48` | `#4B3868` | `#C46F5C` | `#7A5048` | `#3A2830` | `#FFA566` | 35 |
+| `dunes` | night | `#050817` | `#0B1330` | `#223058` | `#2C2E46` | `#17182A` | `#CFDCFF` | 100 |
+| `aurora` | dawn | `#0E1C40` | `#2C3F6C` | `#7C7590` | `#2E3F5C` | `#0C1626` | `#6EF0B8` | 45 |
+| `aurora` | day | `#0C1E42` | `#1F3C68` | `#4D6E8C` | `#263E58` | `#0B1726` | `#6EF0B8` | 50 |
+| `aurora` | dusk | `#0B1438` | `#2A2A5C` | `#7A5570` | `#2C2E50` | `#0B1022` | `#6EF0B8` | 60 |
+| `aurora` | night | `#040817` | `#081429` | `#12283F` | `#10202F` | `#050C15` | `#5CF0A8` | 100 |
+
+- **Always a little dark**: day is a clouded-glass day, never a white one. It is the same dark app at noon.
+- **Words**: names and states stand in white (`#FFFFFF`, the second line at 86 %) over the land as over the blue. The app tells the shader where they stand (`name`: middle, half width, half height with 0.010 around the letters; at most 12), and the land under them is taken down as far as needed, and no further, in one
+  wide soft shade. Measured over all six, every hour of the day, wide and tall: white has at least **4.7 to 1** at every single point under the words. No boxes, no outlines, no shadows under letters.
+- Buttons, panels and pages lie on the app's own dark glass, never on the land itself.
+
+### 33.6 When it rests
+| | the land | the desk |
+|---|---|---|
+| seen and used | up to 30 pictures a second | as today |
+| nobody has moved anything for 45 s, or another app is in front | stands still | rests as today |
+| battery saver, Low Power Mode, or under 20 % and not charging | one picture; a new one when the light has changed (once a minute at most) | as today |
+| the device is hot (Android `THERMAL_STATUS_MODERATE`, macOS `.serious`) | the same: one picture | as today |
+| reduced motion | the same: one picture, and changes cross-fade | as §32.6 |
+| covered, minimised, another page over it, screen off, the phone's app in the background | **nothing at all is drawn or counted, no timer runs** | nothing |
+
+- Going to rest it slows down over 1.2 s (dt goes to 0), and wakes the same way. It never stops dead.
+- `blue` has nothing that moves: `land` is drawn once, and again only when the size changes.
+- **Size of `land`:** the window's own points, at most 1280 on the long side; on the phone at most 960. The desk is always drawn sharp.
+- **Too slow** (over 6 ms a picture on average in 2 s): `land` gets 0.75 of its size, then 0.56; then 20 pictures a second. Not back up before the window is opened anew. Worth one line in the log.
+- Measured on a Mac with an M2 Pro at 1280 × 800: 0.3 to 0.9 ms a picture (`meadow` and `shore` most, `dunes` least). Phone and PC: to be measured by whoever builds it there, with the battery, before and after, and written here.
+- Changing: the old and the new cross-fade in 0.9 s. The hour moves by itself so slowly that nobody sees it; a change of `scene.time` runs through the hours in between in 1.6 s.
+- **Choosing one:** the pictures of the six are drawn by the same shader once (320 × 200, at the hour it is) and kept; the one that is touched is at once the real one behind the page.
