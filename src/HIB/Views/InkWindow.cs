@@ -34,6 +34,8 @@ public sealed partial class InkWindow : OverlayWindow
     public PixelRect On => _screen.Bounds;
     public double Scale => _screen.Scaling > 0 ? _screen.Scaling : 1;
     protected override PixelRect AreaOn(Screen screen) => screen.Bounds;
+    /// <summary>What it shows has to be seen, also over a game.</summary>
+    protected override bool StaysOnTop => true;
 
     protected override void Animate(double time, double dt)
     {

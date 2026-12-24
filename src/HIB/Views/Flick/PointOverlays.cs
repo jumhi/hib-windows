@@ -162,8 +162,14 @@ public abstract partial class OverlayWindow : Window
                 if (IsClosed) return;
             }
         }
+        // A full-screen game puts itself on top again and again: so does this, without ever taking its focus.
+        if (StaysOnTop && now - _raised > 0.5) { _raised = now; ClickThrough.Raise(this); }
         Animate(now, dt);
     }
+
+    double _raised;
+    /// <summary>Whether it goes back over a full-screen game that came to the front after it.</summary>
+    protected virtual bool StaysOnTop => false;
 }
 
 /// <summary>Windows: clicks go through the overlay to whatever is under it, and it never activates.</summary>
@@ -198,6 +204,22 @@ static partial class ClickThrough
         }
         catch { }
     }
+
+    /// <summary>Over everything again, where it is, without activating it.</summary>
+    public static void Raise(Window w)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            if (w.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
+                SetWindowPos(hwnd, -1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200 | 0x4000 /* NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER | ASYNCWINDOWPOS */);
+        }
+        catch { }
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
