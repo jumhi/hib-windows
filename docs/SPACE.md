@@ -1546,7 +1546,7 @@ side keep working as they are.
 - `keeps` (optional): the name of the folder flicks and pictures are saved in when nothing else is asked, as a person calls it: the last part of
   the path, at most 40 characters, no `/`. Send `look` again when that setting changes. Without it the phone says "Downloads" for a Windows PC
   and "Its usual folder" for a Mac.
-- `can` lists what this computer understands beyond the basics: `undo` (§22.3), `land` (§22.2). Leave out what isn't built yet; unknown words
+- `can` lists what this computer understands beyond the basics: `undo` (§22.3), `land` (§22.2), and the words of §32.1. Leave out what isn't built yet; unknown words
   are ignored. A message replaces the earlier one as a whole.
 - The phone drops a message larger than 400 KB (as JSON text), and the limits of §21.3 hold. It keeps the last look of each paired
   computer to draw it while it is away, and deletes it when the computer is forgotten. Never log a look.
@@ -2230,3 +2230,101 @@ phone→PC {"type":"filesDid","data":{"id":"g1","ok":true,"count":1,"bytes":3500
 phone→PC {"type":"fileTransferInit","data":{"id":"t9","name":"IMG_0412.jpg","size":3500211,"mime":"image/jpeg","chunkSize":65536,"filesId":"g1","file":"f:aa11"}}
 ```
 All of them gone: `"ok":false,"why":"notFound"`.
+
+## 36. Grab the air, look and speak, follow me (2026-12-24)
+Haitham chose three: close your fist and the window is in your hand, open it at another screen and it lands there; "send this there" with your eyes; your work comes along to the screen you walk up to.
+
+### 36.1 What holds for all three
+- **Off until switched on, at each device by itself**: "Use the camera for my hand" (`air`), "Use the camera to see which screen I look at" (`gaze`), "Follow me" (`near`). Only then does the system ask for the camera. Never part of `style` (§32.2), and the word is in `can` only while it is on and allowed.
+- **The camera is on only while something needs it**: never "always, a little". Its own light is on, and H.I.B shows a sign of its own at the top of that screen, "Looking for your hand" or "Looking which screen you face", with a button that ends it. After 20 s without a hand or a question it goes off by itself.
+- **Each device answers only for itself, and only while it is asked.** What is sent is in the tables below: yes or no, how sure, a place. Never a picture, an outline of a face or hand, where the eyes are, who it is, or whether somebody else is there. Nothing is recorded, nothing kept after the answer, nothing logged but `[air] landed`, `[gaze] answered`.
+- **Recognised on the device**: Mac: Apple's Vision; phone: ML Kit's face detection, which it has already, and MediaPipe's hand landmarks (Apache-2.0); Windows: the MediaPipe models. New libraries pinned and credited, or it isn't built. No face is ever learned or compared: it can't tell who looks.
+- Not while the device is locked, its lid is closed, another app uses the camera (a call goes first), on battery saver, or when it is hot. The phone only while H.I.B is open and in front.
+- `sure`: 0–100. Everything here can be done with the mouse and with words as well; the camera never is the only way.
+
+### 36.2 Grab the air
+Between devices with `air`. S = where the fist closed.
+| message | from, to | data |
+|---|---|---|
+| `airReady` | S → all | `{"id":"<uuid>","ms":20000}`: somebody began on S (the shortcut, a button, "grab this"): your cameras may look for a hand for so long. `"ms":0`: over |
+| `airGrab` | S → all | `{"id":"…","kind":"page\|file\|picture\|window","label":"Plan.pdf","thumb":"<JPEG, ≤ 320 px, ≤ 24 KB>"}`: it is in the hand now |
+| `airOpen` | T → S | `{"id":"…","sure":82,"x":0.4,"y":0.5}`: a closed hand came to my camera and opened |
+| `airLand` | S → all | `{"id":"…","to":"Work PC"}`; `"to":""`: let go, nothing happens |
+| `airDone` | T → S | `{"id":"…","ok":true}` or `{"id":"…","ok":false,"why":"…"}` |
+
+- **What is in the hand** S settles at the moment the fist closes and doesn't change after: the file under the mouse or chosen in the front file window; else the picture under the mouse (in a browser or a viewer); else the front window's page or document, as §27 finds it, with all that §27 never offers. Nothing of it: the window comes as a picture (`window`),
+  and it says so. S draws it shrinking to where the hand is, before it lets go. H.I.B's own window, a password field in front, or a screen that forbids pictures: nothing can be grabbed.
+- `label` ≤ 80 letters, for a page only the site's name. The address or the file goes only to the device it lands on, after `airLand`: a page as `nowTake` (§27) with `"airId"`, a file or picture as an ordinary flick with `"airId"` in `flickStart`, so it grows out of the place where the hand opened.
+- **Whose hand counts.** A hand opens in front of several cameras at once: S waits 350 ms after the first `airOpen` (its own camera counts like the others), takes the highest `sure`; within 10 of each other the one that isn't S; still the same the lower id. Under 50 nobody. Then `airLand`, once; every later `airOpen` for this `id` is ignored.
+- S lets go after 20 s, when the fist opens in front of S itself, on Escape, or when the link breaks: `"to":""`, and the thing springs back into its window. A second `airGrab` replaces the first. Never sent twice: T takes an `id` once.
+- **The hand, the same rule everywhere** (21 points, 0 = wrist; for each of the four fingers its tip and its middle joint, 8/6, 12/10, 16/14, 20/18): r = distance(tip, wrist) / distance(joint, wrist), taken in points of the picture. A **fist**: r ≤ 0.95 for all four. **Open**: r ≥ 1.15 for all four. In between: as before.
+  It counts when 3 of the last 5 pictures say so, with 10 to 15 pictures a second, at most 640 points wide. The hand has to be at least 12 % of the picture's height. A fist that was already closed when the camera went on doesn't count; an open hand has to be seen first.
+  A hand that opens at T counts as `airOpen` only if T saw it closed for 3 pictures before. `sure` = the model's own trust in the hand × the part of those 5 pictures that agree, × 100.
+- **Seen:** on S and T the thing follows the hand with a spring (response 0.28 s, damping 0.82), a little smaller and turned by at most 8° in the direction it moves; on every device with `air` the edge nearest to S glows, more as a hand comes nearer. On landing it opens to its window in 0.45 s. Reduced motion: it fades. No sound but one soft one, if sounds are on.
+- **Without a camera there:** T has no `air`: it can't be a place to open the hand. While something is in the hand, "Drop it on…" with the devices stands under it on S; a click does what the hand would.
+
+### 36.3 Look and speak
+Which screen is the face turned to? Sure enough for "this" and "there"; where on the screen isn't asked.
+```json
+A→ all with gaze  {"type":"gazeAsk","data":{"id":"<uuid>","ms":1500}}
+T→A               {"type":"gazeIs","data":{"id":"<uuid>","facing":true,"sure":78}}
+T→A               {"type":"gazeIs","data":{"id":"<uuid>","facing":false,"sure":0,"why":"noFace|off|locked|busy|dark"}}
+```
+- Asked only while the person talks to the assistant and a word needs it ("this", "there", "here", "that screen"), or during `airReady`. A asks itself too. `ms`: 300 to 5000. T turns the camera on, takes what it sees in that time, answers **once**, and turns it off (0.5 s later, in case the next question follows).
+- **The rule:** `yaw` and `pitch` of the largest face, in degrees, turned towards the camera = 0. The camera sits at the edge, so pitch is counted from what it was when the person last clicked or typed there (learned while the camera is on anyway, forgotten when H.I.B stops; 0 at first).
+  `sure` of one picture = 100 · (1 − yaw/35) · (1 − pitch/30), both without sign, never under 0. The answer is the middle one of all pictures (median); `facing` = at least 50, and a face in at least half of them. An external monitor has no camera of its own: a computer answers for the screen its camera sits on; with `"beside":"left"` or `"right"`
+  when the face is turned 15° to 60° to a side where another of its screens stands. A then takes it as that computer's other screen, at 0.8 of `sure`.
+- **Deciding** (A, the same everywhere): the best is it when it has at least 60 and 15 more than the next. Else the computer in use (§3.1), if it says `facing` or nobody does. Else A asks: "Which screen: Mac or PC?".
+- **"This"** = on the screen decided on: what is chosen, else what is under the mouse, else what is in front. That computer names it with §20.4's `what` and `files` (`selected`). The hour of the word counts, not the end of the sentence: A notes the time of "this" and "there" in what it hears and asks right then.
+- **Always shown before it goes:** "Plan.pdf → PC", on both screens, for 1.5 s, with "Stop"; when `sure` was under 75 or the word was guessed, it waits for a yes. The assistant's own rules (§20.4) come on top.
+
+### 36.4 Follow me
+"Continue here?" (§27) as soon as the person comes, not only when they touch something.
+```json
+A→T {"type":"nearAsk","data":{"id":"<uuid>","ms":30000}}
+T→A {"type":"nearIs","data":{"id":"<uuid>","near":"here|room|away|unknown","sure":70,"by":"hands|phone|face"}}
+```
+- **How near** T says about itself, best sign first: `hands`: its own mouse or keyboard was used in the last 10 s: `here`, 100. `face` (only with `gaze` on, only during an ask): a face turned towards it, taller than 18 % of the picture: `here`, as sure as §36.3. `phone`: how strongly the phone is heard over Bluetooth: −65 dBm and more `here`, −75 and more `room`,
+  less `away`, averaged over 3 s, 7 dB to go back a step (`ProximityMonitor`'s numbers); `sure` 60 at most, as the phone may lie elsewhere. No sign: `unknown`, 0.
+- After the first `nearIs` T sends one at each change until `ms` are over (at most 60000), at most one a second. `{"id":"…","ms":0}` ends it. It keeps no list of when somebody was where.
+- **Who asks:** the device where work was in front, and only once its person is gone: no hand on it for 20 s and the phone `room` or `away`, or it was just locked. It asks again at most every 30 s, for at most 10 minutes. So nobody is asked while the person sits there.
+- **Where to:** the best `here`; it has to lead by 15 and stay so for 1.5 s. Just one step back (`here` to `room`) isn't a move. Nothing within 60 s of the last one, nothing to a locked device: it waits there until it is unlocked, for 10 minutes.
+- **What comes along:** the page or file of §27, with all its limits; music only if "Take music along" is on as well (`musicMove`, §34.4). It is **offered**, as in §27, large enough to be seen from two steps away. "Do it without asking", a switch of its own (off), opens it at once with "Back" for 10 s: page and file by `nowTake` and flick, never a chat, a mail or anything that would send.
+- It is never opened when somebody else may sit there: hands on T without the phone being `here` or `room` means an offer, nothing more, and only with the site's or the file's name.
+- **Rests:** Bluetooth is only listened to as "Unlock when I'm near" does already; without that and without a camera, `near` is `hands` alone and costs nothing.
+
+### 36.5 Three times, from beginning to end
+**A document from the Mac to the PC, by hand.**
+```json
+Mac→all {"type":"airReady","data":{"id":"a1","ms":20000}}
+Mac→all {"type":"airGrab","data":{"id":"a1","kind":"file","label":"Plan.pdf","thumb":"<JPEG>"}}
+Mac     (its own camera sees the hand open too: 41)
+PC→Mac  {"type":"airOpen","data":{"id":"a1","sure":82,"x":0.4,"y":0.5}}
+Mac→all {"type":"airLand","data":{"id":"a1","to":"Work PC"}}
+Mac→PC  {"type":"flickStart","data":{"id":"f1","kind":"file","name":"Plan.pdf","mime":"application/pdf","size":248113,"airId":"a1","from":"Studio Mac","fromPlatform":"mac","exitXRatio":0.4,"velocity":1800,"angle":0}}
+PC→Mac  {"type":"airDone","data":{"id":"a1","ok":true}}
+```
+
+**"Send this there."** At "this" the Mac asks: itself 81, the PC 22: the Mac. At "there" it asks again: itself 35, the PC 74: the PC, 39 ahead. "This" is the file chosen in Finder. 74 is under 75, so it waits: "Plan.pdf → Work PC?".
+```json
+Mac→PC {"type":"gazeAsk","data":{"id":"g7","ms":900}}
+PC→Mac {"type":"gazeIs","data":{"id":"g7","facing":true,"sure":74}}
+```
+
+**Walking over.** The Mac wasn't touched for 20 s and the phone is `room` there. It asks the PC, which hears the phone at −61:
+```json
+Mac→PC {"type":"nearAsk","data":{"id":"n1","ms":30000}}
+PC→Mac {"type":"nearIs","data":{"id":"n1","near":"here","sure":60,"by":"phone"}}
+```
+1.5 s later still so: the PC gets `nowHas` and offers "Continue from Studio Mac · example.com". A yes there: `nowGet`, `nowTake` (§27).
+
+**Older apps** have none of the three words and hear nothing of all this; §27 goes on for them as it is.
+
+### 36.6 All new names at a glance
+| § | `can` | messages |
+|---|---|---|
+| 32 | `style` | `style` |
+| 33 | | none: `scene`, `scene.time`, `scene.wind` in `style` |
+| 34 | `music`, `sound` | `music` `musicArt` `musicDo` `musicDid` `musicMove` `musicOpen` `musicIs`; on `/sound`: `soundOpen` `soundOpened` `soundIs` `soundStats` |
+| 35 | `files` | `filesDo` `filesDid`; `filesId` and `file` in `fileTransferInit` |
+| 36 | `air` `gaze` `near` | `airReady` `airGrab` `airOpen` `airLand` `airDone` · `gazeAsk` `gazeIs` · `nearAsk` `nearIs`; `airId` in `flickStart` and `nowTake` |

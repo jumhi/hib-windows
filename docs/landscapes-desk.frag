@@ -5,7 +5,7 @@ precision highp float; precision highp int;
 in vec2 s; flat in vec4 need[3]; out vec4 color;
 uniform vec3 eye, ahead, right, up; uniform float shift; uniform int count; uniform vec4 place[16], tint[16]; uniform vec2 turned[16];
 uniform int scene;
-uniform sampler2D land;     // what landscapes.frag drew; linear, clamped to its edges
+uniform highp sampler2D land;     // what landscapes.frag drew; linear, clamped to its edges
 uniform float wide, edge;   // as there
 uniform vec3 tone[6];
 uniform int names; uniform vec4 name[12];   // the words over it: middle x, y (0 … 1), half width, half height (parts of the height)

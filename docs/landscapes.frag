@@ -9,7 +9,7 @@ uniform int scene;          // 0 blue, 1 meadow, 2 peaks, 3 shore, 4 dunes, 5 au
 uniform float wide;         // the picture's width over its height
 uniform float horizon;      // where sky and land meet, 0 (bottom) … 1 (top) of the picture (§33.3)
 uniform float edge;         // the far edge of the desk, the same way
-uniform sampler2D grain;    // 256 × 256 dice of §33.4, nearest, repeating
+uniform highp sampler2D grain;    // 256 × 256 dice of §33.4, nearest, repeating
 uniform float dot_;         // one point of this picture, as a part of its height
 uniform float time;         // seconds of motion (stands still when it rests)
 uniform float air;          // how far the wind has gone (§33.4)
