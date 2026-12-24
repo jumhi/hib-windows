@@ -108,7 +108,9 @@ public class ScriptTests : IDisposable
         here.Start();
         try
         {
+            #pragma warning disable CA1416 // only reached on Windows
             ScriptEnd Go(string line) => fence.Try(line, Folders);
+#pragma warning restore CA1416
             // In the user's folders it reads, finds, writes and changes, also what was there before… (The old copy, move and del look through
             // every folder above first, and those are shut; PowerShell and Python don't.)
             var r = Go("type %DOWNLOADS%\\a.txt & echo more>>%DOWNLOADS%\\a.txt & md %DOWNLOADS%\\Lists & echo eggs>%DOWNLOADS%\\Lists\\b.txt & findstr /m milk %DOWNLOADS%\\*.txt");
