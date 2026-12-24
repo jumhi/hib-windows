@@ -23,6 +23,8 @@ public interface IAgentComputers
     Task<string?> SendAsync(string path, string id, CancellationToken ct);
     /// <summary>Wakes a computer that sleeps; a sentence about how it went.</summary>
     Task<string> WakeAsync(string id, CancellationToken ct) => Task.FromResult("It can't be woken from here.");
+    /// <summary>What it should know about H.I.B before it is asked (a monitor two computers share), or "".</summary>
+    string Note => "";
     /// <summary>The person pressed Stop on this PC for that run.</summary>
     event Action<string>? Stopped;
     /// <summary>H.I.B's own window goes out of the way of what has to be looked at…</summary>

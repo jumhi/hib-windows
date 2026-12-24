@@ -48,6 +48,7 @@ public sealed partial class PhoneAgentController
         foreach (var c in AllComputers())
             lines.Add($"- {c.Name}: {(c.IsWindows ? "a Windows PC" : "a Mac")}{(c.IsThis ? _fromPhone ? ", the one you run on" : ", the one the user is at (“this PC”)" : "")}"
                       + (c.Problem is null ? "" : $" (can't be used right now: {AgentWords.Problem(c.Problem, c.Name)})"));
+        if (_computers?.Note is { Length: > 0 } note) lines.Add(note);
         var now = phone is not null
             ? $"You are using the phone now; its screenshot is {phone.Width}×{phone.Height} pixels. If the task is on another device, call use_device first."
             : "You aren't using a device yet. Call use_device with the one the task is on.";

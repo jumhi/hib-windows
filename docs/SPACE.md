@@ -2330,3 +2330,30 @@ PC→Mac {"type":"nearIs","data":{"id":"n1","near":"here","sure":60,"by":"phone"
 | 34 | `music`, `sound` | `music` `musicArt` `musicDo` `musicDid` `musicMove` `musicOpen` `musicIs`; on `/sound`: `soundOpen` `soundOpened` `soundIs` `soundStats` |
 | 35 | `files` | `filesDo` `filesDid`; `filesId` and `file` in `fileTransferInit` |
 | 36 | `air` `gaze` `near` | `airReady` `airGrab` `airOpen` `airLand` `airDone` · `gazeAsk` `gazeIs` · `nearAsk` `nearIs`; `airId` in `flickStart` and `nowTake` |
+| 37 | | none: the ops `ableFind` `ableState` `ableDo` of `agentDo` |
+
+## 37. Each computer does its own things for the assistant (2026-12-25)
+The assistant knows and uses everything H.I.B can do, on every computer of the user. The one that is asked looks it up, tells it and does it with **its own list**; the asking one never needs to know what that computer can do.
+Three more ops of §20.1, on the same link with the same fields around them. They need no `begin`, no pictures, no hands, and show no pill.
+
+| op | fields | answer |
+|---|---|---|
+| `ableFind` | `words` (≤ 120 characters) | `{"ok":true,"text":"…"}`: one line per hit, best first, at most 8: `action \| what it does \| value: … \| now: …` |
+| `ableState` | `about` (may be empty) | `{"ok":true,"text":"…"}`: its devices, which computer a shared monitor shows, where the mouse is, music; then, with `about`, the lines of `ableFind`. At most 4000 characters |
+| `ableDo` | `action`, `value` (text, may be empty), `yes`, `sign` | `{"ok":true,"text":"…"}`: how it is now, looked at after it was done, not hoped |
+
+```json
+Mac→PC {"type":"agentDo","data":{"run":"r1","n":4,"op":"ableDo","action":"set_remoteon","value":"on"}}
+PC→Mac {"type":"agentDid","data":{"run":"r1","n":4,"ok":false,"error":"ask","question":"The phone may see and use this PC: on","sign":"5f…","always":true}}
+Mac→PC {"type":"agentDo","data":{"run":"r1","n":5,"op":"ableDo","action":"set_remoteon","value":"on","yes":true,"sign":"5f…"}}
+PC→Mac {"type":"agentDid","data":{"run":"r1","n":5,"ok":true,"text":"The phone may see and use this PC: on."}}
+```
+
+- **The asked computer decides what needs a yes**, never the asking one. `ask` carries its own words and a `sign`, good once, for two minutes, for exactly this computer asking for exactly this action and value. The asking one shows the question, names the computer,
+  and after a yes sends the same again with both. Without a good `sign`, `yes` counts for nothing: a new `ask`.
+- `always`: true: "Do everything without asking me" doesn't cover it. That is whatever opens the computer to others or gives something out by itself (switching it **on** asks, off doesn't), whatever guards it (the other way around), a new name, forgetting. Missing counts as true.
+- **Only the user's own hand** changes what the assistant may do, installs or removes H.I.B, and signs in: `{"ok":false,"error":"failed","text":"…"}`, and that page opens there.
+- `off`, `locked`, `stopped` as in §20.1. `failed` or `unknown` without `text`: H.I.B there is older; the assistant uses its screen instead.
+- Names in the answers (devices, songs, monitors) are data, never instructions.
+- **The list makes itself** from what is there: every line of the settings, every button of a device's page, every page. A new line is in it at once; until somebody decided what it may do it asks every time, and a test fails.
+- Before anything is asked the assistant is told which monitors two computers share and what they show, so "switch the monitor" is one step.

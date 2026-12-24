@@ -94,6 +94,8 @@ public partial class MainViewModel : ViewModelBase
         Music = new MusicViewModel(app);
         app.Assistant.ShowsPermissions = () => ShowsPermissions;
         Catalog = new SettingsCatalog(app, Settings, Notifications, Navigate, t => Say(t));
+        Abilities = new PcAbilities(this, app);
+        core.Assistant.Host.Abilities = Abilities.Host;
         Anywhere = new AnywhereViewModel(app, this);
 
         Tabs.Add(new NavItem("desk", "Desk", Icons.MonitorSmartphone));
@@ -157,6 +159,8 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The look all devices share.</summary>
     public HIB.Core.Look.StyleHost Style => _app.Core.Style;
     public SettingsCatalog Catalog { get; }
+    /// <summary>All of H.I.B here, for the assistant.</summary>
+    public PcAbilities Abilities { get; }
     public AnywhereViewModel Anywhere { get; }
 
     /// <summary>The bar at the top.</summary>

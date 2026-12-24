@@ -158,6 +158,7 @@ public sealed class AssistantHost : IDisposable
                 End(owner, run);
                 result = Ok();
             }
+            else if (AssistantAbilities.Ops.Contains(op)) result = await AbleAsync(owner, op, d).ConfigureAwait(false);
             else if (op is "files" or "give" or "openFile" or "showFile" or "copyFile" || AssistantWork.Ops.Contains(op)) result = await FilesAsync(owner, run, op, d, ct).ConfigureAwait(false);
             else
             {
@@ -170,6 +171,16 @@ public sealed class AssistantHost : IDisposable
         Log?.Invoke($"[assistant] {AssistantOps.ForLog(op)} {(result["ok"]!.GetValue<bool>() ? "ok" : result["error"]!.GetValue<string>())}");
         return result;
     }
+
+    /// <summary>What H.I.B here can do (§37); null until its window is there.</summary>
+    public AssistantAbilities? Abilities { get; set; }
+
+    /// <summary>H.I.B's own things need no screen either.</summary>
+    async Task<JsonObject> AbleAsync(string owner, string op, JsonElement d)
+        => !_allowed() ? No(AssistantError.Off)
+            : Abilities is not { } able ? No(AssistantError.Failed, NoSupport)
+            : _platform.Value is { IsAvailable: true } p && p.IsLocked() ? No(AssistantError.Locked)
+            : await able.DoAsync(owner, op, k => d.Str(k) ?? "", d.Bool("yes") == true).ConfigureAwait(false);
 
     /// <summary>Files need neither the screen nor the hands: no run, no pill, and nobody waits for a long one to arrive.</summary>
     async Task<JsonObject> FilesAsync(string owner, string run, string op, JsonElement d, CancellationToken ct)

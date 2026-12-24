@@ -82,6 +82,8 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
 
     public Task<JsonObject> DoAsync(string id, string run, string op, JsonObject fields, CancellationToken ct) => _computers.DoAsync(id, run, op, fields, ct);
 
+    public string Note => _computers.Host.Abilities?.Note ?? "";
+
     public Task<string> WakeAsync(string id, CancellationToken ct) => _app.WakeAsync(id).WaitAsync(ct);
 
     public Task<string?> SendAsync(string path, string id, CancellationToken ct) => _computers.SendAsync(path, id, ct);
