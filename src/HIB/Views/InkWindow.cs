@@ -127,7 +127,7 @@ public sealed partial class InkWindow : OverlayWindow
             var text = Text(m.Says, 15, FontWeight.SemiBold, Brushes.White, 300);
             double badge = m.Pressed || m.Number > 0 ? 24 : 0, gap = badge > 0 && m.Says.Length > 0 ? 8 : 0;
             double lw = 26 + badge + gap + (m.Says.Length > 0 ? text.Width : 0), lh = Math.Max(40, text.Height + 20);
-            var f = InkRules.Label(lw, lh, m.Frame, w, h);
+            var f = InkRules.Label(lw, lh, InkRules.Labelled(m, w, h), w, h);
             var c = new Point(f.MidX, f.MidY);
             using var o = d.PushOpacity(words);
             using var z = d.PushTransform(Matrix.CreateTranslation(-c.X, -c.Y) * Matrix.CreateScale(0.7 + 0.3 * words, 0.7 + 0.3 * words) * Matrix.CreateTranslation(c.X, c.Y));

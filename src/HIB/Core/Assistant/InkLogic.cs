@@ -95,6 +95,10 @@ public static partial class InkRules
         return new InkRect(f.Right + 12 + lw < w ? f.Right + 12 : Math.Max(12, f.X - 12 - lw), Math.Min(Math.Max(f.MidY - lh / 2, 30), h - lh - 12), lw, lh);
     }
 
+    /// <summary>What a label stands beside: the thing, or where an arrow begins, so it never covers the tip.</summary>
+    public static InkRect Labelled(InkMark m, double w, double h)
+        => m.Kind == InkKind.Arrow && Arrow(m.Frame, m.From, w, h).From is var a ? new InkRect(a.X - 4, a.Y - 4, 8, 8) : m.Frame;
+
     /// <summary>The card: where it was asked for, else at the right, and never on what is being shown.</summary>
     public static InkRect Card(double cw, double ch, InkPoint? at, IReadOnlyList<InkRect> clear, double w, double h)
     {

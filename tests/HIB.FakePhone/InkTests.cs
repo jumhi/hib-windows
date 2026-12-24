@@ -41,6 +41,12 @@ public class InkTests
             Assert.True(All.Has(a) && !f.Has(b));
         }
         Assert.True(Inside(InkRules.Label(240, 38, new InkRect(4, 4, 1700, 1100), W, H)));
+        foreach (var f in new InkRect[] { new(1500, 26, 84, 30), new(20, 1060, 84, 30), Send }) // an arrow's words leave its tip free
+        {
+            var m = new InkMark(InkKind.Arrow, f);
+            var l = InkRules.Label(170, 40, InkRules.Labelled(m, W, H), W, H);
+            Assert.True(Inside(l) && l.With(f) is null && !l.Grow(4).Has(InkRules.Path(m, W, H)[^1]), $"{l} for {f}");
+        }
         var busy = new InkRect(1400, 60, 200, 100);
         Assert.Null(InkRules.Card(340, 200, null, [busy], W, H).With(busy));
         foreach (var k in new[] { InkKind.Box, InkKind.Circle, InkKind.Underline, InkKind.Arrow, InkKind.Step })
