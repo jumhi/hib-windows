@@ -14,7 +14,7 @@ public sealed unsafe class Gl
         MinFilter = 0x2801, MagFilter = 0x2800, WrapS = 0x2802, WrapT = 0x2803, Linear = 0x2601, LinearMipmapLinear = 0x2703, Repeat = 0x2901, ClampToEdge = 0x812F,
         VertexShader = 0x8B31, FragmentShader = 0x8B30, CompileStatus = 0x8B81, LinkStatus = 0x8B82, Framebuffer = 0x8D40, ReadFramebuffer = 0x8CA8,
         DrawFramebuffer = 0x8CA9, Renderbuffer = 0x8D41, ColorAttachment0 = 0x8CE0, DepthAttachment = 0x8D00, DepthComponent24 = 0x81A6, FramebufferComplete = 0x8CD5,
-        MaxSamples = 0x8D57, Renderer = 0x1F01, Version = 0x1F02, ScissorTest = 0xC11, Nearest = 0x2600;
+        MaxSamples = 0x8D57, ConstantAlpha = 0x8003, OneMinusConstantAlpha = 0x8004, Renderer = 0x1F01, Version = 0x1F02, ScissorTest = 0xC11, Nearest = 0x2600;
 
     readonly Func<string, nint> _find;
     nint F(string name) { var p = _find(name); return p != 0 ? p : throw new EntryPointNotFoundException(name); }
@@ -32,6 +32,8 @@ public sealed unsafe class Gl
         _colorMask = (delegate* unmanaged<byte, byte, byte, byte, void>)F("glColorMask");
         _blendSep = (delegate* unmanaged<int, int, int, int, void>)F("glBlendFuncSeparate");
         _useProgram = (delegate* unmanaged<int, void>)F("glUseProgram");
+        _blendColor = (delegate* unmanaged<float, float, float, float, void>)F("glBlendColor");
+        _u3fv = (delegate* unmanaged<int, int, float*, void>)F("glUniform3fv");
         _u1f = (delegate* unmanaged<int, float, void>)F("glUniform1f");
         _u2f = (delegate* unmanaged<int, float, float, void>)F("glUniform2f");
         _u3f = (delegate* unmanaged<int, float, float, float, void>)F("glUniform3f");
@@ -90,7 +92,7 @@ public sealed unsafe class Gl
     }
 
     readonly delegate* unmanaged<int, int, int, int, void> _viewport;
-    readonly delegate* unmanaged<float, float, float, float, void> _clearColor;
+    readonly delegate* unmanaged<float, float, float, float, void> _clearColor, _blendColor;
     readonly delegate* unmanaged<int, void> _clear, _enable, _disable, _depthFunc, _useProgram, _bindVao, _enableAttr, _mipmap, _activeTex, _compile, _delShader, _linkProgram, _delProgram;
     readonly delegate* unmanaged<byte, void> _depthMask;
     readonly delegate* unmanaged<byte, byte, byte, byte, void> _colorMask;
@@ -100,7 +102,7 @@ public sealed unsafe class Gl
     readonly delegate* unmanaged<int, float, float, float, void> _u3f;
     readonly delegate* unmanaged<int, float, float, float, float, void> _u4f;
     readonly delegate* unmanaged<int, int, void> _u1i, _bindBuf, _bindTex, _attach, _bindFb, _bindRb;
-    readonly delegate* unmanaged<int, int, float*, void> _u2fv, _u4fv;
+    readonly delegate* unmanaged<int, int, float*, void> _u2fv, _u3fv, _u4fv;
     readonly delegate* unmanaged<int, int, byte, float*, void> _um4;
     readonly delegate* unmanaged<int, byte*, int> _loc;
     readonly delegate* unmanaged<int, int*, void> _genVao, _delVao, _genBuf, _delBuf, _genTex, _delTex, _genFb, _delFb, _genRb, _delRb, _getInt;
@@ -129,6 +131,7 @@ public sealed unsafe class Gl
     public void DepthFunc(int f) => _depthFunc(f);
     public void ColorMask(bool on) { var b = on ? (byte)1 : (byte)0; _colorMask(b, b, b, b); }
     public void BlendFunc(int src, int dst, int srcA, int dstA) => _blendSep(src, dst, srcA, dstA);
+    public void BlendAlpha(float a) => _blendColor(0, 0, 0, a);
     public void UseProgram(int p) => _useProgram(p);
     public void Uniform(int at, float x) => _u1f(at, x);
     public void Uniform(int at, float x, float y) => _u2f(at, x, y);
@@ -136,6 +139,7 @@ public sealed unsafe class Gl
     public void Uniform(int at, float x, float y, float z, float w) => _u4f(at, x, y, z, w);
     public void Uniform(int at, int x) => _u1i(at, x);
     public void Uniform2(int at, ReadOnlySpan<float> v) { fixed (float* p = v) _u2fv(at, v.Length / 2, p); }
+    public void Uniform3(int at, ReadOnlySpan<float> v) { fixed (float* p = v) _u3fv(at, v.Length / 3, p); }
     public void Uniform4(int at, ReadOnlySpan<float> v) { fixed (float* p = v) _u4fv(at, v.Length / 4, p); }
     public void UniformMatrix(int at, float[] m) { fixed (float* p = m) _um4(at, 1, 0, p); }
     public int UniformAt(int program, string name) { fixed (byte* n = Encoding.ASCII.GetBytes(name + "\0")) return _loc(program, n); }

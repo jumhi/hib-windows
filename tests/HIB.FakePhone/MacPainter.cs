@@ -43,6 +43,9 @@ public sealed class MacPainter : IDisposable
 
     public string Card { get { lock (Gate) { CGLSetCurrentContext(_context); var s = _renderer.Card; CGLSetCurrentContext(0); return s; } } }
 
+    /// <summary>A small picture of a landscape, with the next one drawn.</summary>
+    public void Ask(LandPicture p) => _renderer.Ask(p);
+
     public SKBitmap Draw(DeskFrame frame, int w, int h)
     {
         lock (Gate)
