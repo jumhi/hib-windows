@@ -138,6 +138,9 @@ public sealed class HibCore : IDisposable
         Deck.InputUsed += host.NoteHands;
         // §23: the guard for the lock screen, and waking over the network.
         Bus = new HIB.Core.Space.LinkBus(Link, space);
+        // §32: one look on all devices.
+        Style = new HIB.Core.Look.StyleHost(Bus, space, Options.DataDir);
+        Style.Log += AddLog;
         Guard = new HIB.Core.Guard.GuardHost(Bus, Options.Guard(), Link.DesktopName);
         Guard.Log += AddLog;
         Remote.Guard = Guard;
@@ -198,6 +201,8 @@ public sealed class HibCore : IDisposable
     public HIB.Core.Remote.PhoneRemote Remote { get; }
     /// <summary>Every linked device, phone and computers alike.</summary>
     public HIB.Core.Space.LinkBus Bus { get; }
+    /// <summary>The look all devices share: landscape, places, how each one acts (SPACE.md §32).</summary>
+    public HIB.Core.Look.StyleHost Style { get; }
     /// <summary>"Lock screen and admin windows" (SPACE.md §23).</summary>
     public HIB.Core.Guard.GuardHost Guard { get; }
     /// <summary>Other PCs whose lock screen this computer may use.</summary>
@@ -357,8 +362,10 @@ public sealed class HibCore : IDisposable
     {
         newName = newName.Trim();
         if (newName.Length == 0 || newName == Settings.DesktopName) return;
+        var before = Link.DesktopName;
         Settings.DesktopName = newName;
         Settings.Save();
+        Style.Renamed(before, newName);
         Guard.Computer = newName;
         RestartDiscovery();
     }
@@ -379,6 +386,7 @@ public sealed class HibCore : IDisposable
     {
         ClipPeers.Dispose();
         Handoff.Dispose();
+        Style.Dispose();
         Care.Dispose();
         Clipboard?.Dispose();
         Udp?.Dispose();

@@ -1957,7 +1957,7 @@ All in parts of the picture's height, 0 at the bottom.
 - When the camera comes forward to a device, the land is drawn 3 % larger at most and moves by at most 1.5 % of the width against it, with the same spring. It is far away.
 
 ### 33.4 Light, wind and dice: the shared formulas
-Pure functions, the same in all three apps; `landscapes.json` ▸ `check` has values to test them with.
+Pure functions, the same in all three apps; `landscapes.json` ▸ `check` has values to test them with (`wide` of its suns is `w` below: 0.888 is a phone of 0.4615).
 - **smooth(a, b, x)**: k = (x − a) / (b − a), held between 0 and 1; k·k·(3 − 2k).
 - **Hour** h: the device's own local time, 0…24 with parts. With `scene.time` other than `auto` the hour of `fixed` (dawn 6.6, day 11, dusk 18, night 22.5). Worked out once a minute.
 - **Colours** at h: `hours` lists points in time; between two of them each colour channel (0…255, as written, no gamma) goes from one set to the other with smooth. `stars` likewise, divided by 100.

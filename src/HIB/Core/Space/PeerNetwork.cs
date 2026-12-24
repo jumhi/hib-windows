@@ -79,6 +79,8 @@ public sealed class PeerNetwork : IDisposable
     public event Action<PeerLink>? LinkDown;
     /// <summary>Every completed hello, with the address it came from (to remember the peer).</summary>
     public event Action<PeerLink>? HelloReceived;
+    /// <summary>A linked computer said hello once more; with what it could do before.</summary>
+    public event Action<PeerLink, IReadOnlyList<string>>? HelloAgain;
     /// <summary>peerActivity arrived on an active link.</summary>
     public event Action<PeerLink>? ActivityChanged;
     public event Action<string>? Log;
@@ -156,9 +158,10 @@ public sealed class PeerNetwork : IDisposable
 
     PeerLink Create(WebSocket ws, IDisposable? owner, byte[] key, bool isClient, string remoteIp)
     {
-        var link = new PeerLink(ws, owner, key, _ownHello(), isClient, remoteIp, _options.Clock) { Log = WriteLog, Admit = AdmitLink, DiagnosticsLog = _options.DiagnosticsLog };
+        var link = new PeerLink(ws, owner, key, _ownHello(), isClient, remoteIp, _options.Clock) { Log = WriteLog, Admit = AdmitLink, DiagnosticsLog = _options.DiagnosticsLog, OwnNow = _ownHello };
         lock (_gate) _all.Add(link);
         link.HelloCompleted += OnHello;
+        link.HelloAgain += (l, had) => { if (Get(l.PeerId) == l) HelloAgain?.Invoke(l, had); };
         link.Closed += OnClosed;
         link.ActivityChanged += l =>
         {

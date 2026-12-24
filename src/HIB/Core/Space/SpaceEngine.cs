@@ -141,6 +141,8 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         _net.LinkUp += OnLinkUp;
         _net.LinkDown += OnLinkDown;
         _net.ActivityChanged += _ => RaiseChanged();
+        Abilities = new Abilities(link, _net);
+        Abilities.OwnChanged += () => _ = SendLooksAsync();
 
         link.MessageReceived += OnPhoneMessage;
         hub.FlickStarted += RaiseFlickArrived;
@@ -155,6 +157,12 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     }
 
     public event Action<string>? Log;
+
+    /// <summary>The phone's own link.</summary>
+    public ILinkSession PhoneLink => Link;
+
+    /// <summary>§32.1: what this computer and the others understand.</summary>
+    public Abilities Abilities { get; }
 
     /// <summary>The phone paired last (shown as an Offline phone before it connects this run).</summary>
     public Func<string?>? RememberedPhoneName { get; set; }
@@ -463,7 +471,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     {
         var ips = new List<string>();
         try { ips.AddRange(NetworkInfo.GetLocalIPv4().Select(a => a.Address)); } catch { }
-        return new PeerHello(ThisDeviceName, ThisDeviceName, SpaceIds.ThisPlatform, SpaceIds.ThisType, _server.Port, ips, 1) { Agent = 1, Clip = 1 };
+        return new PeerHello(ThisDeviceName, ThisDeviceName, SpaceIds.ThisPlatform, SpaceIds.ThisType, _server.Port, ips, 1) { Agent = 1, Clip = 1, Can = Abilities.Own };
     }
 
     void OnPeerHello(PeerLink link)
@@ -643,12 +651,16 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     /// <summary>§22.1: this computer shows itself to the phone, once per connection and when it changed.</summary>
     async Task SendLookToPhoneAsync(string stamp)
     {
-        if (!Link.IsConnected || OwnLook is not { } look) return;
+        if (!Link.IsConnected) return;
+        // Without a wallpaper or a model there's still what it can do.
+        var can = Can.Concat(Abilities.Own).ToArray();
+        if (OwnLook is null && can.Length == Can.Length) return;
+        stamp += "|" + string.Join(",", can);
         if (_phoneLook is { } sent && (sent.Stamp == stamp || DateTime.UtcNow - sent.At < _options.LookGap)) return;
-        if (JsonSerializer.SerializeToUtf8Bytes(look.ToWire()).Length > DeviceLook.MaxMessageBytes) return;
+        if (OwnLook is { } look && JsonSerializer.SerializeToUtf8Bytes(look.ToWire()).Length > DeviceLook.MaxMessageBytes) return;
         _phoneLook = (stamp, DateTime.UtcNow);
         // While the phone sleeps it waits, and what goes out on waking is how this computer looks by then (§17).
-        await Link.SendStateAsync("look", () => OwnLook is { } now ? new { look = now.ToWire(), can = Can } : null).ConfigureAwait(false);
+        await Link.SendStateAsync("look", () => new { look = OwnLook?.ToWire() ?? new Dictionary<string, object?>(), can = Can.Concat(Abilities.Own).ToArray() }).ConfigureAwait(false);
     }
 
     /// <summary>This computer's monitors (Point &amp; Flick knows them).</summary>

@@ -25,7 +25,11 @@ public sealed record PeerHello(string Id, string Name, string Platform, string T
         ["v"] = Version,
         ["agent"] = Agent,
         ["clip"] = Clip,
+        ["can"] = Can,
     };
+
+    /// <summary>What it understands of the newer sections (SPACE.md §32.1); empty from an older H.I.B.</summary>
+    public IReadOnlyList<string> Can { get; init; } = [];
 
     /// <summary>1: it takes copies straight from here (SPACE.md §26) and knows <c>nowAsk</c> (§27).</summary>
     public int Clip { get; init; }
@@ -37,7 +41,7 @@ public sealed record PeerHello(string Id, string Name, string Platform, string T
         var id = d.Str("id");
         if (string.IsNullOrWhiteSpace(id)) return null;
         return new PeerHello(id, d.Str("name") ?? id, (d.Str("platform") ?? "mac").ToLowerInvariant(), d.Str("type") ?? "",
-            d.Int("port") ?? 0, d.StrList("ips"), d.Int("v") ?? 1) { Agent = d.Int("agent") ?? 0, Clip = d.Int("clip") ?? 0 };
+            d.Int("port") ?? 0, d.StrList("ips"), d.Int("v") ?? 1) { Agent = d.Int("agent") ?? 0, Clip = d.Int("clip") ?? 0, Can = Abilities.Read(d) };
     }
 }
 
@@ -127,6 +131,10 @@ public sealed class PeerLink : ILinkSession, IDisposable
     public HIB.Core.Roam.LatencyMeter Latency { get; } = new();
 
     internal event Action<PeerLink>? HelloCompleted;
+    /// <summary>It said hello once more; with what it could do before.</summary>
+    internal event Action<PeerLink, IReadOnlyList<string>>? HelloAgain;
+    /// <summary>What this computer says about itself now; without it, what it said at first.</summary>
+    internal Func<PeerHello>? OwnNow;
     /// <summary>Decides, when the first hello arrives, whether this link is kept (false → closed 4009).</summary>
     internal Func<PeerLink, bool>? Admit;
     /// <summary>The link this one replaced (closed with 4009 once this one is up).</summary>
@@ -178,6 +186,9 @@ public sealed class PeerLink : ILinkSession, IDisposable
 
     /// <summary>Client side: say hello first.</summary>
     internal Task<bool> SendHelloAsync() => SendRawAsync("peerHello", _own.ToWire(), CancellationToken.None, requireHello: false);
+
+    /// <summary>What this computer can do has changed (SPACE.md §32.1).</summary>
+    internal Task<bool> SayHelloAgainAsync() => SendAsync("peerHello", (OwnNow?.Invoke() ?? _own).ToWire());
 
     /// <summary>Receives until the socket closes. <paramref name="firstFrameTimeout"/> applies to the server side.</summary>
     internal async Task RunAsync(TimeSpan firstFrameTimeout, TimeSpan helloTimeout, CancellationToken ct)
@@ -266,7 +277,12 @@ public sealed class PeerLink : ILinkSession, IDisposable
                 {
                     // A live link re-announcing itself (new IPs or name).
                     if (Hello is not null && !SpaceIds.Same(Hello.Id, hello.Id)) await CloseAsync(1008, "Id changed").ConfigureAwait(false);
-                    else Hello = hello;
+                    else
+                    {
+                        var had = Hello?.Can ?? [];
+                        Hello = hello;
+                        HelloAgain?.Invoke(this, had);
+                    }
                     return;
                 }
                 Hello = hello;

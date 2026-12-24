@@ -56,6 +56,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- The landscapes (docs/SPACE.md §33) are one drawing for all three apps, and it is in docs. -->
+    <EmbeddedResource Include="..\..\docs\landscapes*.frag;..\..\docs\landscapes*.vert;..\..\docs\landscapes.json" LogicalName="HIB.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
