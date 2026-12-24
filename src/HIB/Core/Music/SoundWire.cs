@@ -98,6 +98,8 @@ public sealed class SoundServer(ISoundSystem system, Func<string?, byte[]?> key,
     public void Expect(string id, string from) { lock (_gate) _expected[id] = (from, now() + 20); }
     public void Forget(string id) { lock (_gate) _expected.Remove(id); }
     public bool Any { get { lock (_gate) return _ears.Count > 0; } }
+    /// <summary>This device listens now.</summary>
+    public bool Hears(string who) { lock (_gate) return _ears.Any(e => !e.Over && Space.SpaceIds.Same(e.Who, who)); }
     public void Stop() { List<Ear> all; lock (_gate) { all = [.. _ears]; _expected.Clear(); } foreach (var e in all) Close(e, 1000); }
 
     public async Task HandleAsync(WebSocket ws, CancellationToken ct)

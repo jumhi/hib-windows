@@ -446,6 +446,42 @@ public sealed class MusicTests
         await UntilAsync(() => a.Music.Did.Contains("pause") && !a.Music.Muted, 8); // it doesn't suddenly play aloud here
     }
 
+    [Fact]
+    public async Task Who_hung_up_already_doesnt_make_it_quiet_here()
+    {
+        var m = Make("PC");
+        await using var host = m.Host;
+        var key = HIB.Core.Link.LinkCrypto.GenerateKey();
+        host.Core.SpaceEngine.SetSpaceKey(key);
+        await using var mac = await RawMac.DialAsync(host.Core.Link.Port, key);
+        await mac.SendAsync("peerHello", new { id = "A Mac", name = "A Mac", platform = "mac", type = "MacBook Pro", port = 1, ips = new[] { "127.0.0.1" }, v = 1, can = new[] { "music", "sound" } });
+        await UntilAsync(() => host.Core.SpaceEngine.Abilities.Has("A Mac", Abilities.Sound), 5);
+        var music = host.Core.Music;
+        music.SoundOut = true;
+        m.Music.Play("p1", "A Song");
+        await UntilAsync(() => music.Plays("self"), 4);
+        string? heard = "nothing";
+        mac.Hears = (type, d) =>
+        {
+            if (type != "musicOpen") return;
+            var id = d.GetProperty("id").GetString()!;
+            _ = Task.Run(async () =>
+            {
+                var call = new SoundCall(new FakeSound(), id, "A Mac", key, ["127.0.0.1"], host.Core.Link.Port, new MusicOptions().Clock);
+                call.Start();
+                heard = await call.Result;
+                call.Dispose();
+                await UntilAsync(() => !music.Server.Any, 5);
+                await mac.SendAsync("musicIs", new { id, state = "playing" });
+            });
+        };
+        Assert.Equal("gone", await music.MoveAsync("self", music.All["self"].Players[0], "A Mac", "sound"));
+        Assert.Null(heard); // it really was heard there for a moment
+        Assert.False(m.Music.Muted);
+        Assert.Null(music.All["self"].Players[0].On);
+        Assert.DoesNotContain("mute", m.Music.Did);
+    }
+
     /// <summary>A phone that knows music, answers and can hear.</summary>
     static async Task<FakePhone> MusicalPhoneAsync(TestHost host)
     {

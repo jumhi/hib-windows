@@ -546,7 +546,13 @@ public sealed class MusicHost : IDisposable
             else
             {
                 bool mute;
-                lock (_gate) { _soundTo = to; mute = _quiet.Begin(Now); }
+                lock (_gate)
+                {
+                    // It said that it plays, and hung up before we came to read that: nothing gets quiet here for nobody.
+                    if (!Server.Hears(to)) { _soundPlayer = null; return "gone"; }
+                    _soundTo = to;
+                    mute = _quiet.Begin(Now);
+                }
                 if (mute) { Save(c => c.Quiet = true); _source.Mute(true); }
             }
             Look();
