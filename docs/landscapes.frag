@@ -14,7 +14,7 @@ uniform float dot_;         // one point of this picture, as a part of its heigh
 uniform float time;         // seconds of motion (stands still when it rests)
 uniform float air;          // how far the wind has gone (§33.4)
 uniform float wind;         // 0 … 1
-uniform vec4 sun;           // x, y above the horizon (heights, already divided by zoom), how much of it is there, 1 = moon; the aurora has none
+uniform vec4 sun;           // x, y from the middle of the horizon in the land's own measures (§33.4), how much of it is there, 1 = moon; the aurora has none
 uniform float stars;        // 0 … 1
 uniform vec3 tone[6];       // top, mid, low (sky), far, near (land), light
 

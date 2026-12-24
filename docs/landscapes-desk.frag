@@ -2,7 +2,7 @@
 // H.I.B landscapes, second of two: the desk before the landscape (docs/SPACE.md §33). It takes the place of `room.frag`,
 // which the phone and Windows share; with `scene` 0 it draws the same picture as that did.
 precision highp float; precision highp int;
-in vec2 s; out vec4 color;
+in vec2 s; flat in vec4 need[3]; out vec4 color;
 uniform vec3 eye, ahead, right, up; uniform float shift; uniform int count; uniform vec4 place[16], tint[16]; uniform vec2 turned[16];
 uniform int scene;
 uniform sampler2D land;     // what landscapes.frag drew; linear, clamped to its edges
@@ -16,13 +16,14 @@ float bright(vec3 c) { return dot(pow(max(c, 0.0), vec3(2.2)), vec3(0.2126, 0.71
 void main() {
     vec2 q = s * 0.5 + 0.5; vec3 ink = vec3(0.035, 0.047, 0.13), c = texture(land, q).rgb;
     // Under words the land is never brighter than white letters can stand (§33.5): as much darker as its brightness there
-    // asks for, fading out so slowly that nobody sees where. Where it is dark already nothing changes.
-    if (scene > 0) for (int i = 0; i < names; i++) {
-        vec2 o = max(abs(vec2((q.x - name[i].x) * wide, q.y - name[i].y)) - name[i].zw, 0.0); float near = exp(-dot(o, o) * 75.0), top = 0.0, all = 0.0;
-        if (near < 0.01) continue;
-        for (int k = 0; k < 9; k++) { float b = bright(texture(land, name[i].xy + vec2(float(k % 3 - 1) * name[i].z / wide, float(k / 3 - 1) * name[i].w)).rgb); top = max(top, b); all += b / 9.0; }
-        top = mix(all, top, 0.5);
-        c *= mix(1.0, pow(min(1.0, 0.200 / max(top, 0.001)), 1.0 / 2.2), near);
+    // asks for, one shade for all the words, fading out so slowly that nobody sees where. Dark already: nothing changes.
+    if (scene > 0) {
+        float shade = 1.0, under = 0.0;
+        for (int i = 0; i < names; i++) {
+            vec2 o = max(abs(vec2((q.x - name[i].x) * wide, q.y - name[i].y)) - name[i].zw, 0.0); float d = dot(o, o);
+            shade = min(shade, mix(1.0, need[i / 4][i % 4], exp(-d * 16.0))); under = max(under, exp(-d * 400.0));
+        }
+        c *= shade; c *= mix(1.0, pow(min(1.0, 0.170 / max(bright(c), 0.001)), 1.0 / 2.2), under);   // a star or a wave that is still too bright
     }
     vec3 d = ahead + right * s.x + up * (s.y - shift);
     if (d.y < -0.001) {
