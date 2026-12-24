@@ -48,6 +48,11 @@ public static class Icons
     public const string ChevronUp = "M18 15 l-6 -6 l-6 6";
     public const string ChevronLeft = "m15 18-6-6 6-6";
     public const string ChevronRight = "M9 18 l6 -6 l-6 -6";
+    public const string Mic = "M12 19 v3 M19 10 v2 a7 7 0 0 1 -14 0 v-2 M12 2 a3 3 0 0 1 3 3 v7 a3 3 0 0 1 -6 0 V5 a3 3 0 0 1 3 -3 Z";
+    public const string MicOff = "M12 19 v3 M15 9.34 V5 a3 3 0 0 0 -5.68 -1.33 M16.95 16.95 A7 7 0 0 1 5 12 v-2 M18.89 13.23 A7 7 0 0 0 19 12 v-2 M2 2 l20 20 M9 9 v3 a3 3 0 0 0 5.12 2.12";
+    public const string Pencil = "M21.174 6.812 a1 1 0 0 0 -3.986 -3.987 L3.842 16.174 a2 2 0 0 0 -0.5 0.83 l-1.321 4.352 a0.5 0.5 0 0 0 0.623 0.622 l4.353 -1.32 a2 2 0 0 0 0.83 -0.497 z M15 5 l4 4";
+    public const string History = "M3 12 a9 9 0 1 0 9 -9 9.75 9.75 0 0 0 -6.74 2.74 L3 8 M3 3 v5 h5 M12 7 v5 l4 2";
+    public const string Bookmark = "M19 21 l-7 -4 -7 4 V5 a2 2 0 0 1 2 -2 h10 a2 2 0 0 1 2 2 v16 z";
     public const string X = "M18 6 L6 18 M6 6 l12 12";
     public const string CircleX = "M2 12 A10 10 0 1 0 22 12 A10 10 0 1 0 2 12 Z M15 9 l-6 6 M9 9 l6 6";
     public const string EyeOff = "M10.733 5.076 a10.744 10.744 0 0 1 11.205 6.575 a1 1 0 0 1 0 0.696 a10.747 10.747 0 0 1 -1.444 2.49 M14.084 14.158 a3 3 0 0 1 -4.242 -4.242 M17.479 17.499 a10.75 10.75 0 0 1 -15.417 -5.151 a1 1 0 0 1 0 -0.696 a10.75 10.75 0 0 1 4.446 -5.143 M2 2 l20 20";

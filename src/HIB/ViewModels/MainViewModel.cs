@@ -100,7 +100,11 @@ public partial class MainViewModel : ViewModelBase
         Tabs.Add(new NavItem("notifications", "Notifications", Icons.Bell));
         Tabs.Add(new NavItem("apps", "Apps", Icons.LayoutGrid));
         Tabs.Add(new NavItem("files", "Files", Icons.Folder));
-        if (app.Features is not null) Tabs.Add(new NavItem("agent", "Assistant", Icons.Bot));
+        if (app.Features is { } mine)
+        {
+            Tabs.Add(new NavItem("agent", "Assistant", Icons.Bot));
+            mine.Talk.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(HIB.Features.PhoneAgent.TalkSession.Phase) or nameof(HIB.Features.PhoneAgent.TalkSession.IsMuted)) Ui.Post(RefreshNews); };
+        }
         Tabs.Add(new NavItem("settings", "Settings", Icons.Settings));
         foreach (var a in ViewModels.Area.All.Where(a => a.Id is not (AreaId.Screen or AreaId.Sound or AreaId.Lock) || app.Features is not null)) Areas.Add(new AreaItem(a));
 
@@ -193,7 +197,7 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>
     /// What the assistant may do, or its question, is on screen: only a person's own hand counts then (SPACE.md §20.4). Read from any thread.
     /// </summary>
-    public bool ShowsPermissions => _app.Features is { Agent.PendingConfirmation: not null } || _place is "s.assistant" or "agent.key" or "remote" || _app.Comparing is { IsVisible: true }
+    public bool ShowsPermissions => _app.Features is { Agent.PendingConfirmation: not null } || _place is "s.assistant" or "agent.key" or "agent.memory" or "remote" || _app.Comparing is { IsVisible: true }
                                     || CurrentContent is FoundViewModel f && f.Groups.Any(g => g.Title == ViewModels.Area.Of(AreaId.Assistant).Title);
     public bool IsDesk => Stand == Stand.Desk && !IsArranging;
     /// <summary>The desk, with everything on it free to be put somewhere else.</summary>
@@ -265,9 +269,10 @@ public partial class MainViewModel : ViewModelBase
             case "notifications": (content, title, device, stand) = (Notifications, "Notifications", Phone, Stand.Beside); break;
             case "apps": (content, title, device, stand) = (Apps, "Apps", Phone, Stand.Beside); break;
             case "files": var files = Page(key, () => new FilesViewModel(_app, Desk)); content = files; files.Shown(); break;
-            case "agent" or "agent.key" when _app.Features is { } f:
-                var agent = Page("agent", () => new PhoneAgentViewModel(_app, f));
-                agent.ShowSettings = key == "agent.key" || !f.Agent.HasApiKey;
+            case "agent" or "agent.key" or "agent.memory" when _app.Features is { } f:
+                var agent = Page("agent", () => new PhoneAgentViewModel(_app, f) { Go = Navigate });
+                (agent.ShowSettings, agent.ShowMemory) = (key == "agent.key", key == "agent.memory");
+                agent.Shown();
                 (content, title) = (agent, "Assistant");
                 break;
             case "pair": Pair.RefreshCommand.Execute(null); (content, stand, title) = (Pair, Stand.Beside, IsPaired ? "Add a phone" : "Add your phone"); break;
@@ -300,7 +305,7 @@ public partial class MainViewModel : ViewModelBase
         (AtDevice, PageTitle, CurrentContent) = (device, title, content);
         Stand = stand;
         if (content is NotificationsViewModel n) n.MarkSeen();
-        var tab = IsSettings ? "settings" : key == "agent.key" ? "agent" : Tabs.Any(t => t.Key == key) ? key : "desk";
+        var tab = IsSettings ? "settings" : key is "agent.key" or "agent.memory" ? "agent" : Tabs.Any(t => t.Key == key) ? key : "desk";
         foreach (var t in Tabs) t.IsSelected = t.Key == tab;
         foreach (var name in new[] { nameof(Place), nameof(IsArranging), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass), nameof(BackTitle), nameof(BackSpoken), nameof(PageSpoken) }) OnPropertyChanged(name);
         if (stand == Stand.Desk && _app.Desk.HintUses < 12) _app.Desk.HintUses++;
@@ -318,7 +323,7 @@ public partial class MainViewModel : ViewModelBase
     string Out()
     {
         var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == _place);
-        return _place == "arrange" ? "look" : _place == "agent.key" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
+        return _place == "arrange" ? "look" : _place is "agent.key" or "agent.memory" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
     }
 
     /// <summary>Where Back leads: "Desk", "Galaxy S26 Ultra", "General".</summary>
@@ -417,7 +422,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (Ask.Trim().Length == 0 || _app.Features is not { } f) return;
         var text = Ask.Trim();
-        Navigate(f.Agent.HasApiKey ? "agent" : "agent.key");
+        Navigate("agent");
         if (f.Agent.IsRunning) { Say("It's still busy with the last one"); return; }
         f.Agent.Prompt = text;
         Ask = "";
@@ -492,6 +497,8 @@ public partial class MainViewModel : ViewModelBase
         DispatcherTimer.RunOnce(RefreshNews, TimeSpan.FromSeconds(seconds + 0.1));
     }
 
+    public void StopTalking() => _app.Features?.Talk.Stop();
+
     void ClearSaid() { _said = null; RefreshNews(); }
 
     void RefreshNews()
@@ -503,6 +510,7 @@ public partial class MainViewModel : ViewModelBase
         else if (_app.Core.Settings.Lost) now = ("Your settings can't be read, so nothing is connected", "What now?", () => new LostSettingsWindow(_app.Core).Show());
         else if (_said is { } s) now = (s.Text, s.Button, s.Run);
         else if (_app.Core.Camera.IsWaiting) now = (_app.Core.Camera.Status ?? HIB.Core.Phone.PhoneCamera.AskingText, "Stop", () => _ = _app.Core.Camera.CancelAsync());
+        else if (_app.Features is { Talk.IsOn: true } t && !_place.StartsWith("agent")) now = (t.Talk.IsMuted ? "Your assistant is muted" : "Your assistant is listening", "End", () => t.Talk.Stop());
         else if (_app.Features is { Agent.IsRunning: true } g && !_place.StartsWith("agent")) now = ("Your assistant is working", "Look", () => Navigate("agent"));
         else if (_app.Core.Remote.ViewingPhone is { } viewer) now = ($"{viewer} is looking at this PC", "Stop", () => _app.Core.Remote.Stop());
         else if (IsDesk && _app.Updates.News is { } update) now = (update, _app.Updates.Busy ? null : "Update", () => _ = _app.Updates.UpdateAsync());

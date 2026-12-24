@@ -40,6 +40,8 @@ public sealed class HibCoreOptions
     public HIB.Core.Files.FilesOptions Shared { get; set; } = new();
     /// <summary>What plays here and its sound (SPACE.md §34): Windows by default, nothing elsewhere.</summary>
     public HIB.Core.Music.MusicOptions Music { get; set; } = new();
+    /// <summary>Talking with the assistant: the microphone, what turns speech into words, and its voice (Windows by default, nothing elsewhere).</summary>
+    public HIB.Core.Assistant.TalkOptions Talk { get; set; } = new();
     /// <summary>Waking computers (SPACE.md §23.7).</summary>
     public HIB.Core.Wake.WakeOptions Wake { get; set; } = new();
     /// <summary>How often an open Desk Deck gets deckState (2 s like the Mac).</summary>
@@ -174,6 +176,15 @@ public sealed class HibCore : IDisposable
         ClipPeers.Log += AddLog;
         Handoff = new HIB.Core.Everyday.Handoff(Bus, space, Everyday);
         Handoff.Log += AddLog;
+        Handoff.Locked = () => Remote.IsLocked;
+        // §36: follow me, and what this PC says when it is asked who sits here or looks here.
+        Follow = new HIB.Core.Everyday.FollowMe(Bus, space.Abilities, Everyday, Handoff, Music)
+        {
+            Locked = () => Remote.IsLocked,
+            Steers = () => Roam.Mode == HIB.Core.Roam.RoamMode.Away,
+            Steered = () => Roam.ControlledById is not null,
+        };
+        Follow.Log += AddLog;
         Care = new HIB.Core.Everyday.Care(Everyday)
         {
             Folders = () => [ClipPeers.Folder, Path.Combine(Options.DataDir, "incoming"), Path.Combine(Options.DataDir, "outgoing")],
@@ -232,6 +243,7 @@ public sealed class HibCore : IDisposable
     public HIB.Core.Phone.ClipPeers ClipPeers { get; }
     /// <summary>Carry on where you were (SPACE.md §27).</summary>
     public HIB.Core.Everyday.Handoff Handoff { get; }
+    public HIB.Core.Everyday.FollowMe Follow { get; }
     /// <summary>H.I.B looks after itself (SPACE.md §29).</summary>
     public HIB.Core.Everyday.Care Care { get; }
     /// <summary>The computers the assistant can use, this one included (SPACE.md §20).</summary>
@@ -298,6 +310,7 @@ public sealed class HibCore : IDisposable
         Guard.Start();
         Wake.Start();
         Music.Start();
+        Follow.Start();
         if (Environment.GetEnvironmentVariable("HIB_PORT") is null) Care.Start();
         if (Options.EnableDiscovery && Settings.Discovery) StartDiscovery();
     }
@@ -403,6 +416,7 @@ public sealed class HibCore : IDisposable
     public void Dispose()
     {
         ClipPeers.Dispose();
+        Follow.Dispose();
         Handoff.Dispose();
         Style.Dispose();
         FilesAsk.Dispose();

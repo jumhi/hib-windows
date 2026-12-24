@@ -50,10 +50,13 @@ public sealed class HandoffManners
     public int Refused { get; set; }
 
     /// <summary>Null: not at all. True: with a pop-up; false: it only stands in H.I.B's window.</summary>
-    public bool? Offer(string key, double now)
+    /// <param name="follows">The device he left found out that he is here (§36.4): once a minute at most, and the same page may
+    /// come along again.</param>
+    public bool? Offer(string key, double now, bool follows = false)
     {
-        if (Offered.Contains(key)) return null;
-        var loud = now - Last >= HandoffRules.Gap && Refused < 3;
+        if (!follows && Offered.Contains(key)) return null;
+        var loud = now - Last >= (follows ? FollowRules.Between : HandoffRules.Gap) && Refused < 3;
+        Offered.Remove(key);
         Offered.Add(key);
         if (Offered.Count > 40) Offered.RemoveAt(0);
         if (loud) Last = now;
@@ -62,7 +65,11 @@ public sealed class HandoffManners
     public void Answered(bool yes) => Refused = yes ? 0 : Refused + 1;
 }
 
-public sealed record HandoffOffer(string Key, string From, string Name, string What, bool IsFile, DateTime At);
+public sealed record HandoffOffer(string Key, string From, string Name, string What, bool IsFile, DateTime At)
+{
+    /// <summary>He just came here (§36.4): it is shown larger, to be seen from two steps away.</summary>
+    public bool Follows { get; init; }
+}
 
 public sealed class Handoff : IDisposable
 {
@@ -76,6 +83,8 @@ public sealed class Handoff : IDisposable
     (string Id, DateTime At)? _asked;
     (string Key, string From, DateTime At)? _taking;
     (string Key, Uri Url, DateTime At)? _told;
+    (JsonObject What, DateTime At)? _left;
+    readonly Dictionary<string, DateTime> _expected = [];
 
     public Handoff(LinkBus bus, SpaceEngine space, EverydayStore store)
     {
@@ -111,6 +120,32 @@ public sealed class Handoff : IDisposable
     }
     public event Action? Arrived;
 
+    // ---------------- follow me (§36.4) ----------------
+
+    /// <summary>Nothing is offered on a locked screen: it waits there until it is unlocked.</summary>
+    public Func<bool> Locked { get; set; } = () => false;
+    /// <summary>A device took what was in front here.</summary>
+    public event Action<string>? Taken;
+
+    /// <summary>That device asked whether somebody is here: what it has may come without being asked for, for so long.</summary>
+    public void Expect(string from, TimeSpan time) { lock (_gate) _expected[from] = DateTime.UtcNow + time; }
+    bool IsExpected(string from) { lock (_gate) return _expected.TryGetValue(from, out var until) && DateTime.UtcNow < until; }
+
+    /// <summary>Notes what is in front here while it can still be read; behind the lock it can't.</summary>
+    public async Task LookAsync()
+    {
+        var here = On ? await HereAsync().ConfigureAwait(false) : null;
+        lock (_gate) _left = here is null ? null : (here, DateTime.UtcNow);
+    }
+    public bool HasLeft { get { lock (_gate) return _left is { } l && (DateTime.UtcNow - l.At).TotalMinutes < 30; } }
+    /// <summary>He is there now: that device offers it to him. Only the site's name goes along.</summary>
+    public Task<bool> BringAsync(string to)
+    {
+        JsonObject what;
+        lock (_gate) { if (_left is not { } l || !On) return Task.FromResult(false); what = (JsonObject)l.What.DeepClone(); _left = null; }
+        return _bus.SendAsync(to, "nowHas", what);
+    }
+
     public async Task AskAsync()
     {
         await Task.Delay(Settles).ConfigureAwait(false); // only passing through isn't arriving
@@ -127,8 +162,11 @@ public sealed class Handoff : IDisposable
             case "nowAsk": _ = Task.Run(async () => await _bus.SendAsync(from, "nowHas", (On ? await HereAsync().ConfigureAwait(false) : null) ?? []).ConfigureAwait(false)); break;
             case "nowHas":
                 if (d.Str("key") is not { Length: > 0 and < 100 } key || d.Str("what") is not { Length: > 0 } what || !On) return;
-                lock (_gate) { if (_asked is not { } a || a.Id != from || (DateTime.UtcNow - a.At).TotalSeconds > 5) return; _asked = null; }
-                Offer(new HandoffOffer(key, from, _space.Find(from)?.Name ?? from, what.Length > 80 ? what[..80] : what, d.Str("kind") == "file", DateTime.UtcNow));
+                bool asked, comes = IsExpected(from);
+                lock (_gate) { asked = _asked is { } a && a.Id == from && (DateTime.UtcNow - a.At).TotalSeconds <= 5; if (asked) _asked = null; }
+                if (!asked && !comes) return;
+                var o = new HandoffOffer(key, from, _space.Find(from)?.Name ?? from, what.Length > 80 ? what[..80] : what, d.Str("kind") == "file", DateTime.UtcNow) { Follows = !asked };
+                if (Locked()) _ = OfferLaterAsync(o); else Offer(o);
                 break;
             case "nowGet":
                 (string Key, Uri Url, DateTime At)? told;
@@ -136,6 +174,7 @@ public sealed class Handoff : IDisposable
                 if (!On || told is not { } t || t.Key != d.Str("key") || (DateTime.UtcNow - t.At).TotalMinutes > 30) return;
                 _ = _bus.SendAsync(from, "nowTake", new JsonObject { ["key"] = t.Key, ["url"] = t.Url.AbsoluteUri });
                 Log?.Invoke($"[handoff] {from} took it (page)");
+                Taken?.Invoke(from);
                 break;
             case "nowTake":
                 lock (_gate) { if (_taking is not { } k || k.Key != d.Str("key") || k.From != from || (DateTime.UtcNow - k.At).TotalSeconds > 15) return; _taking = null; }
@@ -156,10 +195,17 @@ public sealed class Handoff : IDisposable
         catch (Exception ex) { Log?.Invoke("[handoff] couldn't look: " + ex.GetType().Name); return null; }
     }
 
+    async Task OfferLaterAsync(HandoffOffer o)
+    {
+        for (var until = DateTime.UtcNow.AddMinutes(10); DateTime.UtcNow < until; await Task.Delay(Watches).ConfigureAwait(false))
+            if (!Locked()) { Offer(o); return; }
+    }
+    public TimeSpan Watches { get; set; } = TimeSpan.FromSeconds(1);
+
     void Offer(HandoffOffer o)
     {
         bool? loud = null;
-        _store.Change(d => loud = d.Manners.Offer(o.Key, (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds));
+        _store.Change(d => loud = d.Manners.Offer(o.Key, (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds, o.Follows));
         if (loud is not { } l) return;
         Standing = o;
         Log?.Invoke($"[handoff] {o.From} has a {(o.IsFile ? "file" : "page")} in front, {(l ? "offered" : "standing by")}");
@@ -189,6 +235,9 @@ public sealed class EverydayStore
         public bool NoHandoff { get; set; }
         public bool NoSuggest { get; set; }
         public bool NoCare { get; set; }
+        /// <summary>"Follow me" (§36.4), and the music with it. Off until switched on.</summary>
+        public bool Follow { get; set; }
+        public bool FollowMusic { get; set; }
         public HandoffManners Manners { get; set; } = new();
         public SuggestBook Book { get; set; } = new();
         public DateTime CareAt { get; set; }

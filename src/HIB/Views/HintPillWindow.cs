@@ -29,17 +29,17 @@ public sealed partial class HintPillWindow : Window
         public HintPillWindow? Window => _window;
 
         /// <summary>A question with one button. <paramref name="no"/>: waved away, or nobody answered.</summary>
-        public void Ask(string text, string icon, string button, double seconds, Action run, Action? no = null)
+        public void Ask(string text, string icon, string button, double seconds, Action run, Action? no = null, double size = 1)
         {
             if (_window is { Busy: true }) { no?.Invoke(); return; }
-            Show(text, icon, button, seconds, run, no, false);
+            Show(text, icon, button, seconds, run, no, false, size);
         }
         public void Say(string text, string icon, double seconds, string? button = null, Action? run = null) => Show(text, icon, button, seconds, run, null, false);
         public void Working(string text) => Show(text, HIB.ViewModels.Icons.Download, null, null, null, null, true);
         public void Part(double p) { if (_window is { Busy: true } w) w.Part = p; }
         public void End() { if (_window is { Busy: true }) Close(); }
 
-        void Show(string text, string icon, string? button, double? seconds, Action? run, Action? no, bool busy)
+        void Show(string text, string icon, string? button, double? seconds, Action? run, Action? no, bool busy, double size = 1)
         {
             Close();
             if (app.Playing() && !busy) { no?.Invoke(); return; }
@@ -47,7 +47,7 @@ public sealed partial class HintPillWindow : Window
             var screen = at is { } p ? app.Screens.All.FirstOrDefault(s => s.Bounds.Contains(p)) ?? app.Screens.Primary : app.Screens.Primary;
             if (screen is null) { no?.Invoke(); return; }
             _no = no;
-            _window = new HintPillWindow(text, icon, button, busy, () => { _no = null; Close(); run?.Invoke(); }, Close);
+            _window = new HintPillWindow(text, icon, button, busy, () => { _no = null; Close(); run?.Invoke(); }, Close, size);
             _window.ShowOn(screen);
             if (seconds is { } s)
             {
@@ -79,7 +79,7 @@ public sealed partial class HintPillWindow : Window
     double _part, _shown;
     Screen? _screen;
 
-    public HintPillWindow(string text, string icon, string? button, bool busy, Action press, Action wave)
+    public HintPillWindow(string text, string icon, string? button, bool busy, Action press, Action wave, double size = 1)
     {
         Busy = busy;
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -134,6 +134,8 @@ public sealed partial class HintPillWindow : Window
             RenderTransform = new TransformGroup { Children = { _grow, _lift } },
             Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 11, Children = { badge, line, _buttons } },
         };
+        // Larger, to be seen from two steps away.
+        if (size != 1) { Content = null; Content = new LayoutTransformControl { LayoutTransform = new ScaleTransform(size, size), Child = _pill }; }
         ClickThrough.Apply(this);
         _hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _hover.Tick += (_, _) => FollowCursor();

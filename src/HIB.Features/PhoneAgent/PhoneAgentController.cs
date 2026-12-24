@@ -107,22 +107,29 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     // MARK: - Public controls
 
-    /// <summary>What was asked just before. Never on disk.</summary>
-    private readonly RecentAsks _recent = new();
+    /// <summary>The last conversations. Without a file they are only in memory.</summary>
+    public Talks Talks { get; init; } = new();
+    /// <summary>The conversation this run belongs to; null: nothing was asked yet.</summary>
+    public string? RunningTalk { get; private set; }
+    /// <summary>How the last run ended, known at once; the steps are written on the screen a moment later. Null: it still runs, or was stopped.</summary>
+    public (string Text, bool Failed)? Ended { get; private set; }
     private bool _fromPhone;
 
     /// <param name="fromPhone">Asked on the phone: its person isn't at this PC.</param>
-    public void Run(bool fromPhone = false)
+    /// <param name="byItself">A routine: a conversation of its own, and the one that is open stays open.</param>
+    /// <returns>It began.</returns>
+    public bool Run(bool fromPhone = false, bool byItself = false)
     {
         var instruction = Prompt.Trim();
-        if (IsRunning || instruction.Length == 0) return;
+        if (IsRunning || instruction.Length == 0) return false;
         RefreshKeyState();
         var provider = Provider;
         var key = Keys.Load(provider);
         if (key is null)
         {
             ResetSteps(new PhoneAgentStep(PhoneAgentStepKind.Error, $"Add your {provider.KeyName()} in Settings → Assistant first."));
-            return;
+            Ended = null;
+            return false;
         }
         // Without the phone's screen there are still the computers.
         var serial = _adbService.CurrentSerial;
@@ -131,7 +138,8 @@ public sealed partial class PhoneAgentController : ObservableObject
         {
             ResetSteps(new PhoneAgentStep(PhoneAgentStepKind.Error,
                 (serial is null ? PhoneAgentAdbException.NotConnected() : PhoneAgentAdbException.AdbMissing()).Message));
-            return;
+            Ended = null;
+            return false;
         }
 
         _adb = serial is not null && adbPath is not null ? new PhoneAgentAdb(adbPath, serial) : null;
@@ -151,12 +159,17 @@ public sealed partial class PhoneAgentController : ObservableObject
         _lastScreen = null;
         _lastActionStep = null;
         _fromPhone = fromPhone;
+        Ended = null;
         IsRunning = true;
         Status = "Getting ready…";
 
         var client = ClientFactory?.Invoke(provider, key) ?? CreateClient(provider, key);
         var cts = _runCts = new CancellationTokenSource();
-        _ = RunLoopAsync(instruction, client, cts);
+        // What was said before is read first: what is asked now doesn't belong to it yet.
+        var before = byItself ? "" : Talks.Carry(client.ProviderName);
+        RunningTalk = Talks.Ask(instruction, client.ProviderName, byItself);
+        _ = RunLoopAsync(instruction, before, client, cts);
+        return true;
     }
 
     private IPhoneAgentModelClient CreateClient(PhoneAgentProvider provider, string key)
@@ -169,15 +182,14 @@ public sealed partial class PhoneAgentController : ObservableObject
         return new GeminiConversation(new GeminiClient(key, Settings.GeminiModel, _quota, OnStatus, _httpHandler));
     }
 
-    private async Task RunLoopAsync(string instruction, IPhoneAgentModelClient client, CancellationTokenSource cts)
+    private async Task RunLoopAsync(string instruction, string before, IPhoneAgentModelClient client, CancellationTokenSource cts)
     {
-        try { await LoopAsync(instruction, client, cts.Token); }
+        try { await LoopAsync(instruction, before, client, cts.Token); }
         catch (Exception ex) when (!cts.IsCancellationRequested) { Fail(ex.Message); }
         catch { }
         finally
         {
-            if (Steps.LastOrDefault() is { } last && last.Kind != PhoneAgentStepKind.User)
-                _recent.Add(instruction, last.Kind == PhoneAgentStepKind.Done ? last.Title : last.Kind == PhoneAgentStepKind.Error ? "It failed: " + last.Title : "The user stopped it.", client.ProviderName, DateTime.UtcNow);
+            Talks.Answer(RunningTalk, Ended?.Text ?? "Stopped.", Ended?.Failed == true);
             (client as IDisposable)?.Dispose();
             LeaveComputers();
             FinishRun();
@@ -225,7 +237,7 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     // MARK: - Agent loop
 
-    private async Task LoopAsync(string instruction, IPhoneAgentModelClient client, CancellationToken ct)
+    private async Task LoopAsync(string instruction, string before, IPhoneAgentModelClient client, CancellationToken ct)
     {
         var maxSteps = Settings.MaxSteps;
 
@@ -253,7 +265,7 @@ public sealed partial class PhoneAgentController : ObservableObject
             }
         }
         _lastScreen = firstScreen;
-        client.Begin(SystemPrompt(Settings, _fromPhone) + Habits.Prompt, Tools, Introduction(instruction, firstScreen, phoneProblem) + _recent.Text(client.ProviderName, DateTime.UtcNow), firstScreen, firstScreen is null ? "" : TreeText(firstScreen));
+        client.Begin(SystemPrompt(Settings, _fromPhone) + Habits.Prompt, Tools, Introduction(instruction, firstScreen, phoneProblem) + before, firstScreen, firstScreen is null ? "" : TreeText(firstScreen));
         var effort = Settings.Effort;
         var nudges = 0;
         string? announcedFallback = null;
@@ -672,6 +684,7 @@ public sealed partial class PhoneAgentController : ObservableObject
     private void Append(PhoneAgentStepKind kind, string title)
     {
         var step = new PhoneAgentStep(kind, title);
+        if (kind is PhoneAgentStepKind.Done or PhoneAgentStepKind.Error) Ended = (title, kind == PhoneAgentStepKind.Error);
         HibFeatures.Dispatch(() => Steps.Add(step));
     }
 

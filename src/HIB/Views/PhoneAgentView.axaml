@@ -5,159 +5,341 @@
              xmlns:pa="using:HIB.Features.PhoneAgent"
              x:Class="HIB.Views.PhoneAgentView"
              x:DataType="vm:PhoneAgentViewModel">
+  <!-- Talking with the assistant: earlier conversations at the side, this one in the middle, and at the bottom the one place to begin -->
   <UserControl.Styles>
     <Style Selector="TextBlock.tried"><Setter Property="Foreground" Value="{StaticResource HibWarning}"/></Style>
+    <Style Selector="Button.side">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Padding" Value="11,0"/><Setter Property="Height" Value="34"/>
+      <Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="13"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{StaticResource HibSoft}"/>
+    </Style>
+    <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#12FFFFFF"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Button.side.chosen"><Setter Property="Background" Value="#24FFFFFF"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.side.chosen:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2EFFFFFF"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Button.away">
+      <Setter Property="Opacity" Value="0"/><Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/><Setter Property="Padding" Value="0"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Panel.past:pointerover Button.away, Button.away:focus-visible, Border.note:pointerover Button.away"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="Panel.past:pointerover TextBlock.name"><Setter Property="Margin" Value="0,0,20,0"/></Style>
+    <Style Selector="Border.note Button.away"><Setter Property="Opacity" Value="0.45"/><Setter Property="Margin" Value="0"/></Style>
+    <Style Selector="Button.example">
+      <Setter Property="Background" Value="#12FFFFFF"/><Setter Property="BorderBrush" Value="#1FFFFFFF"/><Setter Property="CornerRadius" Value="17"/><Setter Property="Padding" Value="16,8"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="RenderTransform" Value="scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.example:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#26FFFFFF"/><Setter Property="BorderBrush" Value="#505CD4FF"/></Style>
+    <Style Selector="Button.example:pressed"><Setter Property="RenderTransform" Value="scale(0.97)"/></Style>
+    <Style Selector="Border.mine"><Setter Property="Background" Value="#A82969F2"/><Setter Property="CornerRadius" Value="18,18,6,18"/><Setter Property="Padding" Value="15,10"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="90,0,0,0"/></Style>
+    <Style Selector="SelectableTextBlock.said"><Setter Property="LineHeight" Value="21"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="SelectionBrush" Value="#665CD4FF"/></Style>
+    <Style Selector="SelectableTextBlock.problem"><Setter Property="Foreground" Value="{StaticResource HibWarning}"/></Style>
+    <Style Selector=":is(UserControl).moves Panel.fresh">
+      <Style.Animations><Animation Duration="0:0:0.26" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/><Setter Property="TranslateTransform.Y" Value="12"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame></Animation></Style.Animations>
+    </Style>
+    <Style Selector="Border.bit"><Setter Property="Width" Value="6"/><Setter Property="Height" Value="6"/><Setter Property="CornerRadius" Value="3"/><Setter Property="Background" Value="{StaticResource HibCyan}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector=":is(UserControl).moves StackPanel.thinks Border.a"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="Infinite"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="20%"><Setter Property="Opacity" Value="1"/></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.25"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector=":is(UserControl).moves StackPanel.thinks Border.b"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="Infinite"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="18%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="38%"><Setter Property="Opacity" Value="1"/></KeyFrame><KeyFrame Cue="68%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.25"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector=":is(UserControl).moves StackPanel.thinks Border.c"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="Infinite"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="36%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="56%"><Setter Property="Opacity" Value="1"/></KeyFrame><KeyFrame Cue="86%"><Setter Property="Opacity" Value="0.25"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.25"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="TextBlock.day"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{StaticResource HibFaint}"/><Setter Property="Margin" Value="11,14,0,4"/></Style>
+    <Style Selector="TextBlock.part"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="2,24,0,8"/></Style>
+    <Style Selector="Border.note"><Setter Property="Padding" Value="16,7,10,7"/><Setter Property="MinHeight" Value="44"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="#12FFFFFF"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
+    <Style Selector="Border.side"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector=":is(UserControl).narrow Border.side"><Setter Property="Background" Value="#FA10163B"/><Setter Property="CornerRadius" Value="0,18,18,0"/><Setter Property="BoxShadow" Value="8 0 40 0 #80000000"/></Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24,4,22,16">
-    <Grid ColumnDefinitions="*,Auto">
-      <StackPanel>
-        <c:SectionHeader Title="Assistant" IconData="{x:Static vm:Icons.Bot}"/>
-        <TextBlock Text="Tell it what to do. It uses your phone, this PC and your other computers, step by step." Classes="caption" VerticalAlignment="Center"/>
-      </StackPanel>
-      <Button Grid.Column="1" Content="Settings" VerticalAlignment="Center" Command="{Binding ToggleSettingsCommand}"/>
-    </Grid>
 
-    <!-- provider / model / key -->
-    <Border Grid.Row="1" Classes="card" Margin="0,14,0,0" IsVisible="{Binding ShowSettings}">
-      <ScrollViewer MaxHeight="460"><StackPanel Spacing="10" Margin="0,0,10,0">
-        <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
-          <TextBlock Text="Who thinks" VerticalAlignment="Center" Margin="0,0,10,0"/>
-          <ComboBox Grid.Column="1" AutomationProperties.Name="Who thinks" ItemsSource="{Binding ProviderOptions}" SelectedIndex="{Binding ProviderIndex}" HorizontalAlignment="Stretch"/>
-          <TextBlock Grid.Column="2" Text="Which one" VerticalAlignment="Center" Margin="16,0,10,0" IsVisible="{Binding IsGemini}"/>
-          <ComboBox Grid.Column="3" AutomationProperties.Name="Which one" ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding ModelIndex}" HorizontalAlignment="Stretch" IsVisible="{Binding IsGemini}"/>
-          <TextBox Grid.Row="1" Grid.Column="3" Margin="0,8,0,0" Text="{Binding CustomModel}" PlaceholderText="e.g. gemini-3.8-flash" IsVisible="{Binding IsCustomModel}"/>
-          <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="Claude Opus, you pay for what it uses" Classes="muted" VerticalAlignment="Center" Margin="16,0,0,0" IsVisible="{Binding !IsGemini}"/>
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-          <TextBox Text="{Binding ApiKey}" PasswordChar="•" PlaceholderText="Paste your key"/>
-          <Button Grid.Column="1" Classes="primary" Content="Save" Margin="8,0,0,0" Command="{Binding SaveKeyCommand}" IsEnabled="{Binding CanSaveKey}"/>
-          <Button Grid.Column="2" Content="Test" Margin="8,0,0,0" Command="{Binding TestKeyCommand}" IsEnabled="{Binding CanTestKey}"/>
-          <Button Grid.Column="3" Content="Remove" Margin="8,0,0,0" Command="{Binding RemoveKeyCommand}" IsEnabled="{Binding CanRemoveKey}"/>
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="{Binding KeyStatus}" IsVisible="{Binding KeyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Classes="link" Foreground="{StaticResource HibCyan}" Content="{Binding KeyLinkText}" Command="{Binding GetKeyCommand}"/>
-        </Grid>
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Margin="0,0,14,0">
-            <TextBlock Text="Use my key on all my devices"/>
-            <TextBlock Classes="muted" TextWrapping="Wrap" Text="Then you can ask from any of them, also when this PC is off. They share the key's daily limits."/>
-          </StackPanel>
-          <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Use my key on all my devices" IsChecked="{Binding ShareAll}" VerticalAlignment="Top"/>
-        </Grid>
-        <ItemsControl ItemsSource="{Binding ShareWith}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:KeyShareRow">
-              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                <StackPanel Margin="0,0,14,0">
-                  <TextBlock Text="{Binding Name}"/>
-                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Says}"/>
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsOn}" VerticalAlignment="Top"/>
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Text="Your rules" Margin="0,6,0,0"/>
-        <TextBox Text="{Binding Rules}" AutomationProperties.Name="Your rules" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="110" PlaceholderText="Use Outlook for email. Answer in English."/>
-        <TextBlock Classes="muted" TextWrapping="Wrap" Text="It follows these in every task. They never lift its safety limits."/>
-        <TextBlock Text="What it remembers and does by itself" Margin="0,6,0,0"/>
-        <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoHabits}" Text="Nothing yet. Say “remember that my PC means JARVIS”, or “every weekday at 8, tell me what is in my calendar”. It stays on this PC."/>
-        <ItemsControl ItemsSource="{Binding Habits}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:HabitRow">
-              <Grid ColumnDefinitions="*,Auto" Margin="0,3">
-                <StackPanel Margin="0,0,14,0">
-                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
-                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Says}"/>
-                </StackPanel>
-                <Button Grid.Column="1" Content="Remove" VerticalAlignment="Top" Command="{Binding RemoveCommand}"/>
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel></ScrollViewer>
-    </Border>
-
-    <!-- prompt -->
-    <Border Grid.Row="2" Classes="hero" Margin="0,14,0,0" Padding="16">
-      <StackPanel Spacing="10">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBox Text="{Binding Agent.Prompt}" PlaceholderText="e.g. Check my WhatsApp on my MacBook"
-                   AcceptsReturn="False" TextWrapping="Wrap" MinHeight="44" IsEnabled="{Binding !Agent.IsRunning}">
-            <TextBox.KeyBindings>
-              <KeyBinding Gesture="Enter" Command="{Binding RunCommand}"/>
-            </TextBox.KeyBindings>
-          </TextBox>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Top">
-            <Button Classes="primary" Content="Go" Command="{Binding RunCommand}" IsEnabled="{Binding Agent.CanRun}" IsVisible="{Binding !Agent.IsRunning}" MinHeight="40"/>
-            <Button Classes="danger" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding Agent.IsRunning}" MinHeight="40"/>
-          </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="Auto,*,Auto">
-          <c:Icon Data="{x:Static vm:Icons.LoaderCircle}" Size="16" Classes="spin cyan" IsVisible="{Binding Agent.IsRunning}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="1" Text="{Binding Agent.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Grid.Column="2" Text="{Binding UsageText}" Classes="caption" VerticalAlignment="Center"/>
-        </Grid>
-        <TextBlock Text="It can use your computers now. For the phone, connect its screen first." Classes="caption" Classes.tried="{Binding Tried}" TextWrapping="Wrap" IsVisible="{Binding !AdbReady}"/>
-        <TextBlock Text="It needs a key to think with. A Gemini key is free." Classes="caption" Classes.tried="{Binding Tried}" TextWrapping="Wrap" IsVisible="{Binding !Agent.HasApiKey}"/>
-      </StackPanel>
-    </Border>
-
-    <!-- timeline -->
-    <Panel Grid.Row="3" Margin="0,14,0,0">
-      <TextBlock Text="What it does shows here, with a picture of each step." Classes="muted" IsVisible="{Binding !HasSteps}"/>
-      <ScrollViewer IsVisible="{Binding HasSteps}">
-        <ItemsControl ItemsSource="{Binding Agent.Steps}" Margin="0,0,8,0">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="pa:PhoneAgentStep">
-              <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
-                <Border Width="4" CornerRadius="2" Margin="0,2,12,2" Background="{Binding Kind, Converter={x:Static vm:StepKindBrushConverter.Instance}}"/>
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Top">
-                  <TextBlock Text="{Binding Kind, Converter={x:Static vm:StepKindText.Label}}" FontSize="10.5" FontWeight="Bold" LetterSpacing="1"
-                             Foreground="{Binding Kind, Converter={x:Static vm:StepKindBrushConverter.Instance}}"/>
-                  <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
-                  <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Detail, Converter={x:Static vm:StepKindText.NotEmpty}}"/>
-                </StackPanel>
-                <Border Grid.Column="2" CornerRadius="8" ClipToBounds="True" Margin="12,0,0,0" MaxHeight="110" MaxWidth="150"
-                        IsVisible="{Binding Thumbnail, Converter={x:Static ObjectConverters.IsNotNull}}">
-                  <Image Source="{Binding Thumbnail, Converter={x:Static vm:BytesToBitmapConverter.Instance}}" Stretch="Uniform"/>
-                </Border>
-              </Grid>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </Panel>
-
-    <!-- question / confirmation bars -->
-    <StackPanel Grid.Row="4" Spacing="10" Margin="0,10,0,0">
-      <Border Classes="card warn" IsVisible="{Binding HasQuestion}">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{Binding Agent.PendingQuestion}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <Grid ColumnDefinitions="*,Auto,Auto">
-            <TextBox Text="{Binding Answer}" PlaceholderText="Your answer…">
-              <TextBox.KeyBindings>
-                <KeyBinding Gesture="Enter" Command="{Binding SendAnswerCommand}"/>
-              </TextBox.KeyBindings>
-            </TextBox>
-            <Button Grid.Column="1" Classes="primary" Content="Answer" Margin="8,0,0,0" Command="{Binding SendAnswerCommand}"/>
-            <Button Grid.Column="2" Content="Skip" Margin="8,0,0,0" Command="{Binding SkipQuestionCommand}"/>
-          </Grid>
+  <Grid x:Name="All" ColumnDefinitions="Auto,*">
+    <Border x:Name="Side" Classes="side" Width="248" ZIndex="3">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="12,16,10,14">
+        <Button Classes="side" Classes.chosen="{Binding NewIsOn}" Command="{Binding NewTalkCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{x:Static vm:Icons.Plus}" Size="15"/><TextBlock Text="New conversation" VerticalAlignment="Center"/></StackPanel>
+        </Button>
+        <ScrollViewer Grid.Row="1" Margin="0,2,0,8">
+          <ItemsControl ItemsSource="{Binding Past}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PastRow">
+                <Panel>
+                  <TextBlock Classes="day" Text="{Binding Text}" IsVisible="{Binding IsDay}"/>
+                  <Panel Classes="past" IsVisible="{Binding IsTalk}">
+                    <Button Classes="side" Classes.chosen="{Binding IsOn}" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Text}" AutomationProperties.Name="{Binding Text}">
+                      <TextBlock Classes="name" Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </Button>
+                    <Button Classes="away" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding DeleteName}" ToolTip.Tip="Delete"><c:Icon Data="{x:Static vm:Icons.X}" Size="13"/></Button>
+                  </Panel>
+                </Panel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Spacing="2">
+          <Button Classes="side" Classes.chosen="{Binding ShowMemory}" Command="{Binding ToggleMemoryCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{x:Static vm:Icons.Bookmark}" Size="15"/><TextBlock Text="Memory" VerticalAlignment="Center"/></StackPanel>
+          </Button>
+          <Button Classes="side" Classes.chosen="{Binding ShowSettings}" Command="{Binding ToggleSettingsCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{x:Static vm:Icons.KeyRound}" Size="15"/><TextBlock Text="Key and voice" VerticalAlignment="Center"/></StackPanel>
+          </Button>
         </StackPanel>
+      </Grid>
+    </Border>
+    <Border x:Name="SideLine" Width="1" Background="{StaticResource HibDivider}" HorizontalAlignment="Right" Margin="0,18"/>
+
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Border x:Name="Head" Padding="14,12,14,0" IsVisible="False">
+        <Button Classes="bare" Click="OnEarlier" AutomationProperties.Name="Earlier conversations" HorizontalAlignment="Left">
+          <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Data="{x:Static vm:Icons.History}" Size="15"/><TextBlock Text="Earlier" VerticalAlignment="Center"/></StackPanel>
+        </Button>
       </Border>
-      <Border Classes="card warn" IsVisible="{Binding HasConfirmation}">
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-          <StackPanel>
-            <TextBlock Text="May it do this?" Foreground="{StaticResource HibWarning}" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding Agent.PendingConfirmation}" TextWrapping="Wrap"/>
+
+      <!-- the conversation -->
+      <Panel Grid.Row="1" IsVisible="{Binding ShowTalk}">
+        <ScrollViewer IsVisible="{Binding IsEmpty}">
+          <StackPanel VerticalAlignment="Center" Spacing="9" Margin="26,20">
+            <TextBlock Text="What can I do for you?" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,14"/>
+            <StackPanel IsVisible="{Binding NeedsKey}" Spacing="12" Margin="0,0,0,10">
+              <TextBlock Text="It needs a key to think with. One from Google is free." Classes.tried="{Binding Tried}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+              <Button Classes="primary" Content="Add a key" Command="{Binding AddKeyCommand}" HorizontalAlignment="Center" MinWidth="130"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding !NeedsKey}" Spacing="9">
+              <ContentControl Content="{Binding Last}" HorizontalAlignment="Center">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:PastRow">
+                    <Button Classes="example" Command="{Binding OpenCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{x:Static vm:Icons.History}" Size="14" Foreground="{StaticResource HibCyan}"/><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis"/></StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+              <ItemsControl ItemsSource="{Binding Examples}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="9"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Button Classes="example" Content="{Binding}" Command="{Binding $parent[ItemsControl].((vm:PhoneAgentViewModel)DataContext).TryExampleCommand}" CommandParameter="{Binding}"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding NeedsPhone}" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,10,0,0">
+              <TextBlock Text="To use your phone's apps it needs the phone's screen." Classes="muted" Classes.tried="{Binding Tried}" VerticalAlignment="Center"/>
+              <Button Classes="link" Content="Connect it" Command="{Binding ConnectPhoneCommand}"/>
+            </StackPanel>
           </StackPanel>
-          <Button Grid.Column="1" Classes="primary" Content="Yes, do it" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding ApproveCommand}"/>
-          <Button Grid.Column="2" Content="Always" ToolTip.Tip="Yes, and never ask again for this kind of thing" Margin="8,0,0,0" VerticalAlignment="Center"
-                  IsVisible="{Binding CanAlways}" Command="{Binding ApproveAlwaysCommand}"/>
-          <Button Grid.Column="3" Classes="danger" Content="No" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding DenyCommand}"/>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="Scroll" IsVisible="{Binding !IsEmpty}">
+          <StackPanel MaxWidth="700" Margin="30,22,30,14" Spacing="16">
+            <ItemsControl x:Name="Said" ItemsSource="{Binding Lines}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SaidLine">
+                  <Panel Classes.fresh="{Binding IsNew}">
+                    <Border Classes="mine" IsVisible="{Binding IsYou}"><SelectableTextBlock Classes="said" Text="{Binding Text}"/></Border>
+                    <SelectableTextBlock Classes="said" Classes.problem="{Binding IsProblem}" Text="{Binding Text}" IsVisible="{Binding !IsYou}" Margin="2,0,60,0"/>
+                  </Panel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- every step of the last one, with a picture of each -->
+            <StackPanel IsVisible="{Binding DidShown}" Spacing="10">
+              <Button Classes="link" Command="{Binding ToggleStepsCommand}" HorizontalAlignment="Left" Padding="2,2" AutomationProperties.Name="{Binding DidWords}">
+                <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding DidWords}" FontWeight="Normal"/><c:Icon x:Name="Turn" Data="{x:Static vm:Icons.ChevronDown}" Size="14" IsVisible="{Binding !ShowSteps}"/><c:Icon Data="{x:Static vm:Icons.ChevronUp}" Size="14" IsVisible="{Binding ShowSteps}"/></StackPanel>
+              </Button>
+              <ItemsControl ItemsSource="{Binding Agent.Steps}" IsVisible="{Binding ShowSteps}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="pa:PhoneAgentStep">
+                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10" IsVisible="{Binding Kind, Converter={x:Static vm:StepKindText.IsDoing}}">
+                      <Border Width="3" CornerRadius="2" Margin="2,2,13,2" Background="{Binding Kind, Converter={x:Static vm:StepKindBrushConverter.Instance}}"/>
+                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Foreground="{StaticResource HibSoft}"/>
+                        <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Detail, Converter={x:Static vm:StepKindText.NotEmpty}}"/>
+                      </StackPanel>
+                      <Border Grid.Column="2" CornerRadius="8" ClipToBounds="True" Margin="12,0,0,0" MaxHeight="110" MaxWidth="150" IsVisible="{Binding Thumbnail, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <Image Source="{Binding Thumbnail, Converter={x:Static vm:BytesToBitmapConverter.Instance}}" Stretch="Uniform"/>
+                      </Border>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- what it does now, and what it asks -->
+            <Border Classes="box" Padding="16" IsVisible="{Binding Agent.IsRunning}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Border CornerRadius="10" ClipToBounds="True" MaxHeight="170" MaxWidth="250" Margin="0,0,16,0" VerticalAlignment="Top" IsVisible="{Binding HasPicture}" BorderBrush="#26FFFFFF" BorderThickness="1">
+                  <Image Source="{Binding Picture, Converter={x:Static vm:BytesToBitmapConverter.Instance}}" Stretch="Uniform" AutomationProperties.Name="The screen it is using"/>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding DoingElsewhere}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding DoingElsewhere, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                  <StackPanel IsVisible="{Binding HasQuestion}" Spacing="10">
+                    <TextBlock Text="{Binding Agent.PendingQuestion}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <TextBox Text="{Binding Answer}" PlaceholderText="Your answer" AutomationProperties.Name="Your answer"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SendAnswerCommand}"/></TextBox.KeyBindings></TextBox>
+                      <Button Grid.Column="1" Classes="primary" Content="Answer" Margin="8,0,0,0" Command="{Binding SendAnswerCommand}"/>
+                      <Button Grid.Column="2" Content="Skip" Margin="8,0,0,0" Command="{Binding SkipQuestionCommand}"/>
+                    </Grid>
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding HasConfirmation}" Spacing="12">
+                    <TextBlock Text="{Binding Agent.PendingConfirmation}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Classes="primary" Content="Yes, do it" Command="{Binding ApproveCommand}"/>
+                      <Button Content="Always" ToolTip.Tip="Yes, and never ask again for this kind of thing" IsVisible="{Binding CanAlways}" Command="{Binding ApproveAlwaysCommand}"/>
+                      <Button Content="No" Command="{Binding DenyCommand}"/>
+                    </StackPanel>
+                  </StackPanel>
+                  <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding Works}">
+                    <StackPanel Classes="thinks" Orientation="Horizontal" Spacing="5" Margin="0,0,12,0"><Border Classes="bit a"/><Border Classes="bit b"/><Border Classes="bit c"/></StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Doing}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="2" Content="Stop" Margin="12,0,0,0" Command="{Binding StopCommand}"/>
+                  </Grid>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+
+      <!-- what it remembers -->
+      <ScrollViewer Grid.Row="1" Grid.RowSpan="2" IsVisible="{Binding ShowMemory}">
+        <StackPanel MaxWidth="700" Margin="30,24,30,30">
+          <TextBlock Text="What it knows about you" FontSize="22" FontWeight="Bold"/>
+          <TextBlock Text="It keeps what you ask it to. Only on this PC." Classes="muted" Margin="0,3,0,16"/>
+          <Border Classes="box"><StackPanel>
+            <Border Classes="note">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <c:Icon Data="{x:Static vm:Icons.Plus}" Size="15" Foreground="{StaticResource HibCyan}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Grid.Column="1" Classes="plain" Text="{Binding Adding}" PlaceholderText="Tell it something, like “I like short answers”" AutomationProperties.Name="Something to remember"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddNoteCommand}"/></TextBox.KeyBindings></TextBox>
+                <Button Grid.Column="2" Classes="primary" Content="Keep it" Command="{Binding AddNoteCommand}" IsVisible="{Binding CanAdd}"/>
+              </Grid>
+            </Border>
+            <Border Classes="note" IsVisible="{Binding MemoryNo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><TextBlock Text="{Binding MemoryNo}" Foreground="{StaticResource HibWarning}" TextWrapping="Wrap" VerticalAlignment="Center"/></Border>
+            <ItemsControl ItemsSource="{Binding Notes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MemoryRow">
+                  <Border Classes="note">
+                    <Panel>
+                      <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding !IsEditing}">
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,3,10,3"/>
+                        <Button Grid.Column="1" Classes="away" Command="{Binding EditCommand}" ToolTip.Tip="Put it right" AutomationProperties.Name="{Binding EditName}"><c:Icon Data="{x:Static vm:Icons.Pencil}" Size="14"/></Button>
+                        <Button Grid.Column="2" Classes="away" Command="{Binding ForgetCommand}" ToolTip.Tip="Forget it" AutomationProperties.Name="{Binding ForgetName}"><c:Icon Data="{x:Static vm:Icons.X}" Size="14"/></Button>
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsEditing}">
+                        <TextBox Text="{Binding Words}" TextWrapping="Wrap" AutomationProperties.Name="What it remembers"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveCommand}"/><KeyBinding Gesture="Escape" Command="{Binding CancelCommand}"/></TextBox.KeyBindings></TextBox>
+                        <Button Grid.Column="1" Classes="primary" Content="Save" Margin="8,0,0,0" Command="{Binding SaveCommand}"/>
+                        <Button Grid.Column="2" Content="Cancel" Margin="8,0,0,0" Command="{Binding CancelCommand}"/>
+                      </Grid>
+                    </Panel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel></Border>
+
+          <TextBlock Classes="part" Text="Your rules"/>
+          <TextBox Text="{Binding Rules}" AutomationProperties.Name="Your rules" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="130" PlaceholderText="Use Outlook for email. Answer in English."/>
+
+          <TextBlock Classes="part" Text="What it does by itself"/>
+          <Border Classes="box"><StackPanel>
+            <Border Classes="note" IsVisible="{Binding NoRoutines}"><TextBlock Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" Text="Say “every weekday at 8, tell me what is in my calendar”."/></Border>
+            <ItemsControl ItemsSource="{Binding Routines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RoutineRow">
+                  <Border Classes="note">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Margin="0,3,12,3"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/><TextBlock Classes="muted" Text="{Binding Says}" TextWrapping="Wrap"/></StackPanel>
+                      <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding Text}" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                      <Button Grid.Column="2" Classes="away" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove" AutomationProperties.Name="{Binding RemoveName}"><c:Icon Data="{x:Static vm:Icons.X}" Size="14"/></Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel></Border>
+
+          <Panel Margin="0,22,0,0" IsVisible="{Binding !NoNotes}">
+            <Button Classes="link" Content="Forget everything about me" HorizontalAlignment="Left" Command="{Binding AskClearCommand}" IsVisible="{Binding !IsClearing}"/>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsClearing}">
+              <TextBlock Text="{Binding ClearWords}" VerticalAlignment="Center" Margin="2,0,6,0"/>
+              <Button Classes="danger" Content="Forget" Command="{Binding ClearNotesCommand}"/><Button Content="Keep" Command="{Binding KeepNotesCommand}"/>
+            </StackPanel>
+          </Panel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- who thinks, the key, and how talking goes -->
+      <ScrollViewer Grid.Row="1" Grid.RowSpan="2" IsVisible="{Binding ShowSettings}">
+        <StackPanel MaxWidth="700" Margin="30,24,30,30" Spacing="11">
+          <TextBlock Text="Key and voice" FontSize="22" FontWeight="Bold" Margin="0,0,0,6"/>
+          <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
+            <TextBlock Text="Who thinks" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <ComboBox Grid.Column="1" AutomationProperties.Name="Who thinks" ItemsSource="{Binding ProviderOptions}" SelectedIndex="{Binding ProviderIndex}" HorizontalAlignment="Stretch"/>
+            <TextBlock Grid.Column="2" Text="Which one" VerticalAlignment="Center" Margin="16,0,10,0" IsVisible="{Binding IsGemini}"/>
+            <ComboBox Grid.Column="3" AutomationProperties.Name="Which one" ItemsSource="{Binding ModelOptions}" SelectedIndex="{Binding ModelIndex}" HorizontalAlignment="Stretch" IsVisible="{Binding IsGemini}"/>
+            <TextBox Grid.Row="1" Grid.Column="3" Margin="0,8,0,0" Text="{Binding CustomModel}" PlaceholderText="e.g. gemini-3.8-flash" IsVisible="{Binding IsCustomModel}"/>
+            <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="Claude Opus, you pay for what it uses" Classes="muted" VerticalAlignment="Center" Margin="16,0,0,0" IsVisible="{Binding !IsGemini}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+            <TextBox Text="{Binding ApiKey}" PasswordChar="•" PlaceholderText="Paste your key"/>
+            <Button Grid.Column="1" Classes="primary" Content="Save" Margin="8,0,0,0" Command="{Binding SaveKeyCommand}" IsEnabled="{Binding CanSaveKey}"/>
+            <Button Grid.Column="2" Content="Test" Margin="8,0,0,0" Command="{Binding TestKeyCommand}" IsEnabled="{Binding CanTestKey}"/>
+            <Button Grid.Column="3" Content="Remove" Margin="8,0,0,0" Command="{Binding RemoveKeyCommand}" IsEnabled="{Binding CanRemoveKey}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding KeyStatus}" IsVisible="{Binding KeyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="link" Content="{Binding KeyLinkText}" Command="{Binding GetKeyCommand}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+            <StackPanel Margin="0,0,14,0">
+              <TextBlock Text="Use my key on all my devices"/>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Then you can ask from any of them, also when this PC is off. They share the key's daily limits."/>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" AutomationProperties.Name="Use my key on all my devices" IsChecked="{Binding ShareAll}" VerticalAlignment="Top"/>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding ShareWith}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:KeyShareRow">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                  <StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding Name}"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Says}"/></StackPanel>
+                  <ToggleSwitch Grid.Column="1" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsOn}" VerticalAlignment="Top"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="part" Text="When you talk with it" Margin="0,16,0,0"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="It speaks its answers" VerticalAlignment="Center"/>
+            <ToggleSwitch Grid.Column="1" AutomationProperties.Name="It speaks its answers" IsChecked="{Binding Talk.Aloud}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="It stops listening when nobody has talked for" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <ComboBox Grid.Column="1" AutomationProperties.Name="It stops listening when nobody has talked for" ItemsSource="{Binding LeaveOptions}" SelectedIndex="{Binding LeaveIndex}" MinWidth="140"/>
+          </Grid>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="It writes down what you say with your Google key, whoever thinks. Nothing of the sound is kept."/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- the one place to begin -->
+      <StackPanel Grid.Row="2" MaxWidth="760" Margin="20,0,24,16" IsVisible="{Binding ShowTalk}">
+        <TextBlock Text="{Binding TalkNo}" Foreground="{StaticResource HibWarning}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,6" IsVisible="{Binding TalkNo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        <Grid ColumnDefinitions="Auto,*">
+          <c:TalkOrb x:Name="Orb" Width="104" Height="104" Margin="-6,-8,2,-8" Phase="{Binding Talk.Phase}" Level="{Binding Talk.Level}" IsMuted="{Binding Talk.IsMuted}" Command="{Binding ToggleTalkCommand}" AutomationProperties.Name="Talk"/>
+          <Border Grid.Column="1" Classes="bar" CornerRadius="29" Height="58" VerticalAlignment="Center" Padding="8,0">
+            <Panel>
+              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !Talk.IsOn}">
+                <TextBox x:Name="Ask" Classes="plain" Text="{Binding Agent.Prompt}" PlaceholderText="Press the light and talk, or write here" AutomationProperties.Name="Write to your assistant" FontSize="15" Padding="14,0" VerticalAlignment="Center" AcceptsReturn="False">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding RunCommand}"/></TextBox.KeyBindings>
+                </TextBox>
+                <Button Grid.Column="1" Classes="primary icon big" CornerRadius="20" Command="{Binding RunCommand}" IsEnabled="{Binding Agent.CanRun}" AutomationProperties.Name="Send" ToolTip.Tip="Send" VerticalAlignment="Center"><c:Icon Data="{x:Static vm:Icons.Send}" Size="17"/></Button>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto" IsVisible="{Binding Talk.IsOn}">
+                <TextBlock Text="{Binding TalkWords}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,8,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                <Button Grid.Column="1" Content="Stay" CornerRadius="19" Height="38" Margin="0,0,8,0" Command="{Binding StayCommand}" IsVisible="{Binding IsLeaving}" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" CornerRadius="19" Height="38" Margin="0,0,8,0" Command="{Binding MuteCommand}" VerticalAlignment="Center" AutomationProperties.Name="{Binding MuteName}">
+                  <StackPanel Orientation="Horizontal" Spacing="7"><Panel><c:Icon Data="{x:Static vm:Icons.Mic}" Size="15" IsVisible="{Binding Talk.IsMuted}"/><c:Icon Data="{x:Static vm:Icons.MicOff}" Size="15" IsVisible="{Binding !Talk.IsMuted}"/></Panel><TextBlock Text="{Binding MuteName}" VerticalAlignment="Center"/></StackPanel>
+                </Button>
+                <Button Grid.Column="3" Classes="danger" Content="End" CornerRadius="19" Height="38" Command="{Binding EndTalkCommand}" VerticalAlignment="Center"/>
+              </Grid>
+            </Panel>
+          </Border>
         </Grid>
-      </Border>
-    </StackPanel>
+      </StackPanel>
+    </Grid>
   </Grid>
 </UserControl>

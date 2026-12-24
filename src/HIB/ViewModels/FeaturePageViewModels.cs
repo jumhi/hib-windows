@@ -59,6 +59,9 @@ public static class StepKindText
         _ => "INFO",
     });
 
+    /// <summary>What it did, without what was asked and what came of it: those stand in the conversation.</summary>
+    public static readonly FuncValueConverter<PhoneAgentStepKind, bool> IsDoing = new(k => k is not (PhoneAgentStepKind.User or PhoneAgentStepKind.Done));
+
     public static readonly FuncValueConverter<string?, bool> NotEmpty = new(s => !string.IsNullOrWhiteSpace(s));
 }
 
@@ -317,14 +320,6 @@ public sealed class KeyShareRow
     public bool IsOn { get => _on; set { if (_on == value) return; _on = value; _keys.Set(Id, value); } }
 }
 
-/// <summary>One thing the assistant keeps, and the button that removes it.</summary>
-public sealed partial class HabitRow(string text, string says, Action remove)
-{
-    public string Text => text;
-    public string Says => says;
-    [RelayCommand] void Remove() => remove();
-}
-
 public partial class PhoneAgentViewModel : ViewModelBase
 {
     readonly AppController _app;
@@ -341,13 +336,14 @@ public partial class PhoneAgentViewModel : ViewModelBase
         ModelIndex = choice == PhoneAgentGeminiModel.CustomTag ? ModelOptions.Length - 1 : Math.Max(0, idx);
         CustomModel = Agent.Settings.GeminiCustomModel;
         Agent.PropertyChanged += (_, e) => Ui.Post(() => OnAgentChanged(e));
-        Agent.Steps.CollectionChanged += (_, _) => Ui.Post(() => OnPropertyChanged(nameof(HasSteps)));
+        Agent.Steps.CollectionChanged += (_, _) => Ui.Post(StepsChanged);
         app.Features!.Adb.PropertyChanged += (_, _) => Ui.Post(() => OnPropertyChanged(nameof(AdbReady)));
         _f.Keys.Changed += () => Ui.Post(UpdateKeyText);
         Agent.RefreshKeyState();
         UpdateKeyText();
         Agent.Habits.Changed += () => Ui.Post(HabitRows);
         HabitRows();
+        BeginTalks();
     }
 
     public PhoneAgentController Agent => _f.Agent;
@@ -376,7 +372,6 @@ public partial class PhoneAgentViewModel : ViewModelBase
     partial void OnApiKeyChanged(string value) => KeyButtons();
     void KeyButtons() { OnPropertyChanged(nameof(CanSaveKey)); OnPropertyChanged(nameof(CanTestKey)); OnPropertyChanged(nameof(CanRemoveKey)); }
     [ObservableProperty] public partial string Answer { get; set; } = "";
-    [ObservableProperty] public partial bool ShowSettings { get; set; }
 
     public string KeyLinkText => IsGemini ? "Get a free key" : "Get a Claude key";
 
@@ -384,11 +379,13 @@ public partial class PhoneAgentViewModel : ViewModelBase
     {
         switch (e.PropertyName)
         {
-            case nameof(Agent.PendingQuestion): OnPropertyChanged(nameof(HasQuestion)); break;
-            case nameof(Agent.PendingConfirmation): OnPropertyChanged(nameof(HasConfirmation)); OnPropertyChanged(nameof(CanAlways)); break;
+            case nameof(Agent.PendingQuestion): OnPropertyChanged(nameof(HasQuestion)); OnPropertyChanged(nameof(Works)); break;
+            case nameof(Agent.PendingConfirmation): OnPropertyChanged(nameof(HasConfirmation)); OnPropertyChanged(nameof(CanAlways)); OnPropertyChanged(nameof(Works)); OnPropertyChanged(nameof(TalkWords)); break;
             case nameof(Agent.Usage):
             case nameof(Agent.ActionCount): OnPropertyChanged(nameof(UsageText)); break;
-            case nameof(Agent.HasApiKey): UpdateKeyText(); break;
+            case nameof(Agent.HasApiKey): UpdateKeyText(); OnPropertyChanged(nameof(NeedsKey)); break;
+            case nameof(Agent.IsRunning): RunChanged(); break;
+            case nameof(Agent.Status): OnPropertyChanged(nameof(Doing)); break;
         }
     }
 
@@ -441,29 +438,28 @@ public partial class PhoneAgentViewModel : ViewModelBase
         foreach (var r in rows) ShareWith.Add(r);
     }
 
-    /// <summary>The user's own rules, what it remembers and what it does by itself (SPACE.md §25). All of it can be removed here.</summary>
+    /// <summary>The user's own rules (SPACE.md §25).</summary>
     public string Rules { get => Agent.Habits.Rules; set => Agent.Habits.Rules = value ?? ""; }
-    public System.Collections.ObjectModel.ObservableCollection<HabitRow> Habits { get; } = [];
-    public bool NoHabits => Habits.Count == 0;
-
-    void HabitRows()
-    {
-        var h = Agent.Habits;
-        Habits.Clear();
-        foreach (var n in h.Notes) Habits.Add(new HabitRow(n, "It remembers this", () => h.Remove(n)));
-        foreach (var r in h.Routines) Habits.Add(new HabitRow(r.Text, "By itself, " + r.Says(), () => h.RemoveRoutine(r.Id)));
-        OnPropertyChanged(nameof(NoHabits));
-    }
 
     /// <summary>The user gave it something to do while a part was missing: only now is that worth a warning.</summary>
     [ObservableProperty] public partial bool Tried { get; set; }
 
-    [RelayCommand] void Run() { Tried = Agent.Prompt.Trim().Length > 0 && (!Agent.HasApiKey || !AdbReady); Agent.Run(); }
+    [RelayCommand]
+    void Run()
+    {
+        if (Agent.IsRunning) return;
+        Agent.RefreshKeyState();
+        Tried = Agent.Prompt.Trim().Length > 0 && (!Agent.HasApiKey || !AdbReady);
+        ShowSettings = ShowMemory = false;
+        if (!Agent.HasApiKey) { ShowSettings = Tried; return; } // what is missing is put in there, and what was typed stays
+        if (Agent.Run()) Agent.Prompt = "";
+    }
     [RelayCommand] void Stop() => Agent.Stop();
     [RelayCommand] void Approve() => Agent.ResolveConfirmation(true);
     [RelayCommand] void ApproveAlways() => Agent.ApproveAlways();
     [RelayCommand] void Deny() => Agent.ResolveConfirmation(false);
     [RelayCommand] void ToggleSettings() => ShowSettings = !ShowSettings;
+    [RelayCommand] void ToggleMemory() => ShowMemory = !ShowMemory;
 
     [RelayCommand]
     void SendAnswer()

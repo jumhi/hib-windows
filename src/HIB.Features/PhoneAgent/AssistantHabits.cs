@@ -38,6 +38,19 @@ public static class MemoryRules
         return notes.Count >= Most ? (null, $"It remembers {Most} things at most. The user can remove some on the Assistant page.") : ([.. notes, n], null);
     }
 
+    /// <summary>The notes with one of them put right, or why not.</summary>
+    public static (List<string>? Notes, string? No) Correct(string note, string said, IReadOnlyList<string> notes)
+    {
+        var at = notes.ToList().IndexOf(note);
+        if (at < 0) return Add(said, notes);
+        var rest = notes.Where((_, i) => i != at).ToList();
+        var (n, no) = Add(said, rest);
+        if (n is null) return (null, no);
+        // Now the same as another one: one of them is enough.
+        if (n.Count > rest.Count) { var fixedUp = n[^1]; n = rest; n.Insert(at, fixedUp); }
+        return (n, null);
+    }
+
     /// <summary>The notes that are about this, by their words: one that has all of them.</summary>
     public static List<string> About(string said, IReadOnlyList<string> notes)
     {
@@ -125,6 +138,17 @@ public sealed class AssistantHabits(ISettingsStore store)
     public string? Remember(string said) { lock (_gate) { var (n, no) = MemoryRules.Add(said, Notes); if (n is not null) Keep(n); return no; } }
     public List<string> Forget(string about) { lock (_gate) { var gone = MemoryRules.About(about, Notes); if (gone.Count > 0) Keep(Notes.Except(gone)); return gone; } }
     public void Remove(string note) { lock (_gate) Keep(Notes.Where(n => n != note)); }
+    /// <summary>The user puts one right; it stays in its place. Null: kept. Else why not.</summary>
+    public string? Correct(string note, string said)
+    {
+        lock (_gate)
+        {
+            var (n, no) = MemoryRules.Correct(note, said, Notes);
+            if (n is not null) Keep(n);
+            return no;
+        }
+    }
+    public void ForgetAll() { lock (_gate) Keep(Array.Empty<string>()); }
 
     public Routine Add(string text, int hour, int minute, int[] days, DateTime? once)
     {
@@ -184,7 +208,7 @@ public sealed class RoutineClock(PhoneAgentController agent, Action<string, stri
         var typed = agent.Prompt;
         _doing = _waiting.Dequeue().R;
         agent.Prompt = _doing.Text;
-        agent.Run();
+        agent.Run(byItself: true);
         agent.Prompt = typed; // what the user was just writing stays
     }
 }

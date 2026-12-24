@@ -173,6 +173,12 @@ public sealed class FeatureHost : IDisposable
             AppNamesProvider = () => core.Hub.Apps.Values.ToDictionary(a => a.Package, a => a.Name),
             Computers = app.Assistant,
             DownloadsDirectory = core.Options.DownloadsDir,
+            Talks = new Talks(System.IO.Path.Combine(core.Options.DataDir, "talks.json")),
+        };
+        var talk = core.Options.Talk;
+        Talk = new TalkSession(Agent, () => talk.Microphone(), () => talk.Ears ?? (Agent.Keys.Load(PhoneAgentProvider.Gemini) is { Length: > 0 } key ? new GeminiEars(key, Agent.GeminiQuota) : null), () => talk.Mouth())
+        {
+            Locked = () => core.Remote.IsLocked,
         };
         // SPACE.md §24: the AI key typed in on one device works on all of them.
         Keys = new HIB.Core.Assistant.KeyShare(core.Bus, () => core.SpaceEngine.ThisDeviceName, Agent.Keys, Settings,
@@ -301,6 +307,8 @@ public sealed class FeatureHost : IDisposable
     public FindMyService FindMy { get; }
     public RingService Ring { get; }
     public PhoneAgentController Agent { get; }
+    /// <summary>Talking with it by voice.</summary>
+    public TalkSession Talk { get; }
     readonly Avalonia.Threading.DispatcherTimer _routines;
 
     void Tell(string title, string text)
@@ -397,6 +405,7 @@ public sealed class FeatureHost : IDisposable
     public void Dispose()
     {
         _routines.Stop();
+        Talk.Stop();
         Keeper.Dispose();
         _alarm?.Cancel();
         try { Mirror.StopAll(); } catch { }

@@ -41,7 +41,7 @@ public sealed class Suggestions : IDisposable
         var core = app.Core;
         core.Handoff.Offered += (o, loud) => Ui.Post(() =>
         {
-            if (loud) Pill.Ask($"Continue from {o.Name}: {o.What}", o.IsFile ? Icons.File : Icons.Globe, "Continue", 10, () => Take(o), core.Handoff.Refuse);
+            if (loud) Pill.Ask($"Continue from {o.Name}: {o.What}", o.IsFile ? Icons.File : Icons.Globe, "Continue", o.Follows ? 20 : 10, () => Take(o), core.Handoff.Refuse, o.Follows ? 1.5 : 1);
         });
         core.Handoff.Changed += () => Ui.Post(() => { _standing = core.Handoff.Standing; Look(); });
         core.Handoff.Arrived += () => Ui.Post(() => Happened("arrived"));

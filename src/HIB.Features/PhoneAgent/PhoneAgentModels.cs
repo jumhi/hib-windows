@@ -61,6 +61,8 @@ public sealed class PhoneAgentSettings
     private const string EffortKey = "hib.phoneAgent.effort";
     private const string MaxStepsKey = "hib.phoneAgent.maxSteps";
     private const string TrustedKey = "hib.agent.trusted";
+    private const string TalkLeavesKey = "hib.talk.leaves";
+    private const string TalkAloudKey = "hib.talk.aloud";
     private const string ConfirmSendingKey = "hib.phoneAgent.confirmSending";
     private const string ConfirmDeletesKey = "hib.phoneAgent.confirmDeletes";
     private const string ConfirmReachKey = "hib.phoneAgent.confirmReach";
@@ -128,6 +130,11 @@ public sealed class PhoneAgentSettings
     public bool MayRead(PhoneAgentProvider provider, AgentComputer computer) => _s.Get<bool?>(MaySeeKey(provider, computer) + ".files") ?? false;
     public void AllowReading(PhoneAgentProvider provider, AgentComputer computer) { AllowSeeing(provider, computer); _s.Set(MaySeeKey(provider, computer) + ".files", true); }
     private static string MaySeeKey(PhoneAgentProvider provider, AgentComputer computer) => $"hib.phoneAgent.maySee.{provider.Raw()}.{(computer.IsThis ? "this" : computer.Id)}";
+
+    /// <summary>Talking ends by itself after so many seconds in which nobody says anything; 0: never.</summary>
+    public int TalkLeaves { get => _s.Get<int?>(TalkLeavesKey) ?? Leaving.Usual; set => _s.Set(TalkLeavesKey, value); }
+    /// <summary>It also speaks its answers while one talks with it.</summary>
+    public bool TalkAloud { get => _s.Get<bool?>(TalkAloudKey) ?? true; set => _s.Set(TalkAloudKey, value); }
 
     /// <summary>"Do everything without asking me": the user's own standing yes to everything but paying.</summary>
     public bool Trusted { get => _s.Get<bool?>(TrustedKey) ?? false; set => _s.Set(TrustedKey, value); }
