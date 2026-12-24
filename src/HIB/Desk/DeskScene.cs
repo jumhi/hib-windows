@@ -51,7 +51,7 @@ public sealed class DeskScene
 
     readonly List<Stand> _stands = new();
     readonly List<Flight> _flights = new();
-    double _time, _moved = 1;
+    double _time, _life, _moved = 1;
     DeskCamera _from = new(new V3(0, 3, 14), new V3(0, 1.4f, 0)), _to = new(new V3(0, 3, 14), new V3(0, 1.4f, 0));
     bool _placed;
     Size _size = new(1100, 720);
@@ -80,7 +80,7 @@ public sealed class DeskScene
     /// <summary>A landscape is behind it: where the desk ends is a line you see, and it needs a sky.</summary>
     public bool HasSky { get; set { if (field == value) return; field = value; Arrange(true); } }
     /// <summary>The clock of the landscape, for what lasts; and how much of it is running.</summary>
-    public (double Time, float Alive) Moods { get; set; }
+    public (double Time, float Alive) Moods { get; set; } = (0, 1);
     /// <summary>Where the desk ends (§33.3), in parts of the picture's height from below.</summary>
     public double Edge => _edgeFrom + (_edgeTo - _edgeFrom) * Ease((float)_moved);
     /// <summary>How far the camera has gone up to a device.</summary>
@@ -442,6 +442,9 @@ public sealed class DeskScene
         s.Motion.Act(how, s.Thing.Body.Tall, Calm);
     }
 
+    /// <summary>It comes up from the desk and stays up; null: down again.</summary>
+    public void Raise(string? device) => _lifted = device;
+
     // ---------------- putting it somewhere else ----------------
 
     /// <summary>The place on the floor under a point of the window; null above where the desk ends.</summary>
@@ -534,6 +537,8 @@ public sealed class DeskScene
     {
         dt = Math.Clamp(dt, 0, 0.1);
         _time += dt;
+        // It slows down and stops where it is; it never jumps home.
+        if (!Calm) _life += dt * Moods.Alive;
         if (Moving) _moved = Math.Min(1, _moved + dt / 0.75);
         _flights.RemoveAll(f => _time - f.Start > 1);
         foreach (var s in _stands)
@@ -574,7 +579,7 @@ public sealed class DeskScene
 
     float[] Place(Stand s, float k)
     {
-        var life = Alive && !Calm && s.Thing.Device != _at ? MathF.Sin((float)(_time * Math.Tau / 4.2) + s.X) : 0;
+        var life = !Calm && s.Thing.Device != _at ? MathF.Sin((float)(_life * Math.Tau / 4.2) + s.X) : 0;
         var hop = s.Hop > 0 ? MathF.Sin(s.Hop * MathF.PI) * 0.22f : 0;
         var y = (s.Thing.Body.IsSlab && s.Thing.On ? 0.05f + 0.035f * life : 0) + hop + s.Lean * 0.09f - (1 - s.Rise) * 0.5f + s.Motion.Up + s.Lift * (0.05f + 0.05f * s.Thing.Body.Tall);
         var m = M4.Mul(M4.Move(s.Px * k, y * k, (s.Pz + 0.35f * s.Lift) * k), M4.TurnY(s.Pturn + s.Spin));
@@ -596,7 +601,7 @@ public sealed class DeskScene
         {
             var b = s.Thing.Body;
             var seen = s.Seen * MathF.Min(1, s.Rise * 1.4f);
-            var fan = Alive && !Calm && s.Thing.On ? (float)(_time * Math.Tau / 1.5 % Math.Tau) : 0;
+            var fan = !Calm && s.Thing.On ? (float)(_life * Math.Tau / 1.5 % Math.Tau) : 0;
             var shine = s.Light * (DeskMotion.Mood(s.Thing.Mood, Moods.Time, Calm ? 0 : Moods.Alive) + s.Motion.Light);
             bodies.Add(new(b, Place(s, k), shine * (1 + 0.14f * s.Lean), b.IsLaptop ? s.Open * (s.Thing.On ? 1 : 0.86f) : 1, fan, s.Thing.Picture, seen) { Arrived = s.Came, Shows = s.Motion.Arrived });
             var w = b.Half * 2;
@@ -627,7 +632,7 @@ public sealed class DeskScene
             var far = MathF.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz));
             // Between two rows it goes straight down the desk; along one row it swings towards you.
             var mz = MathF.Abs(az - bz) > 3 ? (az + bz) / 2 : MathF.Max(az, bz) + 0.7f + far * 0.09f;
-            var phase = Alive && !Calm ? (float)(_time / Math.Max(2.2, far * 0.6) % 1) : 0.6f;
+            var phase = !Calm ? (float)(_life / Math.Max(2.2, far * 0.6) % 1) : 0.6f;
             lines.Add(new(ax * k, az * k, (MathF.Abs(az - bz) > 3 ? bx : (ax + bx) / 2) * k, mz * k, bx * k, bz * k, phase, seen));
         }
         return lines;

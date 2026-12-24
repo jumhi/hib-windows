@@ -523,6 +523,14 @@
       <Setter Property="Background" Value="#D9141C41"/>
       <Setter Property="BorderBrush" Value="#805CD4FF"/>
     </Style>
+    <Style Selector="TextBlock.line"><Setter Property="Foreground" Value="{StaticResource HibSoft}"/></Style>
+    <!-- over a landscape the words stand by themselves: the land under them is darker (docs/SPACE.md §33.5) -->
+    <Style Selector="LayoutTransformControl.land Button.name">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="LayoutTransformControl.land TextBlock.line"><Setter Property="Foreground" Value="#DBFFFFFF"/></Style>
     <Style Selector="Button.small">
       <Setter Property="Padding" Value="12,5"/>
       <Setter Property="FontSize" Value="12.5"/>
@@ -735,6 +743,66 @@
     </Style>
     <Style Selector="c|Icon.cyan">
       <Setter Property="Foreground" Value="{StaticResource HibCyan}"/>
+    </Style>
+    <!-- one of a few words to choose from -->
+    <Style Selector="Button.word">
+      <Setter Property="Background" Value="#12FFFFFF"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Padding" Value="14,0"/>
+      <Setter Property="Height" Value="33"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{StaticResource HibSoft}"/>
+      <Setter Property="RenderTransform" Value="scale(1)"/>
+      <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.word:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#24FFFFFF"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.word:pressed"><Setter Property="RenderTransform" Value="scale(0.95)"/></Style>
+    <Style Selector="Button.word.chosen">
+      <Setter Property="Background" Value="#2969F2"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.word.chosen:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#4287FF"/></Style>
+    <Style Selector="Button.word.quiet.chosen">
+      <Setter Property="Background" Value="{StaticResource HibCyanSelected}"/>
+    </Style>
+    <!-- a landscape to choose, shown by itself -->
+    <Style Selector="Button.scene">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Foreground" Value="{StaticResource HibSoft}"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="RenderTransform" Value="scale(1)"/>
+      <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut"/></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.scene:pointerover"><Setter Property="RenderTransform" Value="scale(1.025)"/></Style>
+    <Style Selector="Button.scene:pressed"><Setter Property="RenderTransform" Value="scale(0.97)"/></Style>
+    <Style Selector="Button.scene:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.scene:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.scene Border.rim">
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.scene.chosen Border.rim"><Setter Property="BorderBrush" Value="{StaticResource HibCyan}"/></Style>
+    <Style Selector="Button.scene.chosen"><Setter Property="Foreground" Value="White"/></Style>
+    <!-- something that is still coming: it breathes -->
+    <Style Selector="Border.breathes">
+      <Style.Animations>
+        <Animation Duration="0:0:1.5" IterationCount="INFINITE" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.35"/></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.9"/></KeyFrame>
+        </Animation>
+      </Style.Animations>
     </Style>
     <!-- a spinner: <c:Icon Classes="spin" Data="{x:Static vm:Icons.LoaderCircle}"/> -->
     <Style Selector="c|Icon.spin">

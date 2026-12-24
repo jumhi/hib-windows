@@ -12,7 +12,7 @@
           <Ellipse Width="7" Height="7" Fill="{StaticResource HibFaint}" IsVisible="{Binding !IsOn}" VerticalAlignment="Center"/>
           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
-        <TextBlock Text="{Binding Line}" IsVisible="{Binding HasLine}" FontSize="11.5" Foreground="{StaticResource HibSoft}" MaxWidth="210"
+        <TextBlock Classes="line" Text="{Binding Line}" IsVisible="{Binding HasLine}" FontSize="11.5" MaxWidth="210"
                    TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
       </StackPanel>
     </Button>

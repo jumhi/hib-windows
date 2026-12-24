@@ -13,6 +13,8 @@ public interface IDeskSurface
 {
     /// <summary>Shows this frame; draws only when it's called.</summary>
     void Show(DeskFrame frame);
+    /// <summary>A small picture of a landscape with one of the next frames. Still pictures have none.</summary>
+    void Ask(LandPicture picture) { }
     /// <summary>True when it can keep up with motion.</summary>
     bool Moves { get; }
     /// <summary>It can't draw here (the reason, for the log). Another one takes over.</summary>
@@ -94,6 +96,9 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
         if (!_failed) RequestNextFrameRendering();
     }
 
+    readonly System.Collections.Concurrent.ConcurrentQueue<LandPicture> _asked = new();
+    public void Ask(LandPicture picture) { _asked.Enqueue(picture); if (!_failed) RequestNextFrameRendering(); }
+
     bool _began;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -114,6 +119,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
             var card = _renderer.Card;
             if (_named != card) DeskSurfaces.Log($"drawn by {_named = card} (OpenGL{(v.Type == GlProfileType.OpenGLES ? " ES" : "")} {v.Major}.{v.Minor})");
             if (DeskHealth.IsSoftware(card)) throw new DeskDoubt(DeskTrouble.Processor, "no graphics card draws here, but " + DeskHealth.Card(card));
+            _renderer.Slowed += DeskSurfaces.Log;
             _renderer.Start();
         }
         catch (Exception e) { Fail(e); }
@@ -132,6 +138,7 @@ public sealed class GlDeskSurface : OpenGlControlBase, IDeskSurface
                 probe(_renderer.Read(), HIB.Services.SelfCheck.PictureW, HIB.Services.SelfCheck.PictureH);
                 return;
             }
+            while (_asked.TryDequeue(out var small)) _renderer.Ask(small);
             var full = _sharp.Full(frame.Still, frame.Last);
             var (dw, dh) = Sharpness.Size(w, h, full);
             var asks = full && !frame.Last && _sharp.Asks;

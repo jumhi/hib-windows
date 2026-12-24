@@ -95,6 +95,7 @@ public sealed class SettingsCatalog
                 Says = () => _s.NameStatus.Length > 0 ? _s.NameStatus : "Your other devices see it. After a new name, add your phone once more",
                 Set = v => { _s.NewName = v; _s.RenameCommand.Execute(null); },
             }.Filled(),
+            new PageRow { Id = "look", Title = "How the desk looks", Says = () => "Landscape, where devices stand, how they act", Words = "background wallpaper theme scenery wind night arrange hide reactions animation", Page = "look", Go = _go },
             On("flat", "Move the desk in 3D", () => _app.DeskStart.StaysStill ? _app.DeskStart.Says
                     : !_app.Desk.Flat && HIB.Views.Desk.DeskSurfaces.Why is not null ? HIB.Views.Desk.DeskSurfaces.Says + (HIB.Views.Desk.DeskSurfaces.TriesLater ? ". It's tried again later; switch it on to try now" : ". Switch it on to try again") : "Off shows still pictures and saves power", "graphics gpu performance animation 3d flat",
                 () => !_app.Desk.Flat && !_app.DeskStart.StaysStill && HIB.Views.Desk.DeskSurfaces.Why is null,
@@ -229,7 +230,7 @@ public sealed class SettingsCatalog
     IReadOnlyList<RowGroup> Computers()
     {
         var roam = _app.Core.Roam;
-        var off = _app.Desk.Off;
+        var off = _app.Core.Space.Devices.Where(d => _app.Core.Style.Hidden(d.Id)).Select(d => (d.Id, d.Name)).ToList();
         return
         [
             Group(null,
@@ -245,7 +246,7 @@ public sealed class SettingsCatalog
                 Open("keys", "Lock, jump, switch the monitor", "hotkey", "Shortcuts for these")),
             off.Count == 0 ? null! : Group("Off the desk", off.Select(c => (Row)new PressRow
             {
-                Id = "back:" + c.Id, Title = c.Name, Says = () => "It stays connected, it just isn't shown", Words = "hidden removed computer bring back", Button = () => "Bring back", Run = () => _app.Desk.BringBack(c.Id),
+                Id = "back:" + c.Id, Title = c.Name, Says = () => "It stays connected, it just isn't shown", Words = "hidden removed computer bring back", Button = () => "Bring back", Run = () => _app.Core.Style.Set(HIB.Core.Look.StyleRules.Hide(c.Id), (bool?)null),
             }).ToArray()),
         ];
     }

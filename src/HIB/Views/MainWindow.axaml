@@ -106,7 +106,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
         <Border Classes="bar" CornerRadius="23" IsVisible="{Binding HasAssistant}" Padding="6,4" Margin="0,0,10,0">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <c:Icon Data="{x:Static vm:Icons.Sparkles}" Size="18" Foreground="{StaticResource HibCyan}" Margin="11,0,3,0"/>
@@ -119,8 +119,19 @@
         <Button Grid.Column="1" Classes="small" CornerRadius="23" Height="46" Padding="17,0" Command="{Binding AddDeviceCommand}" VerticalContentAlignment="Center" AutomationProperties.Name="Add a device">
           <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Data="{x:Static vm:Icons.Plus}" Size="17"/><TextBlock Text="Add a device" FontSize="13.5"/></StackPanel>
         </Button>
+        <Button Grid.Column="2" Classes="small" CornerRadius="23" Width="46" Height="46" Padding="0" Margin="10,0,0,0" Command="{Binding OpenLookCommand}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                AutomationProperties.Name="How your desk looks" ToolTip.Tip="How your desk looks"><c:Icon Data="{x:Static vm:Icons.Mountain}" Size="19"/></Button>
       </Grid>
     </StackPanel>
+
+    <!-- ===== arranging ===== -->
+    <Border x:Name="ArrangeBar" Classes="panel" CornerRadius="23" Padding="20,0,6,0" Height="46" Margin="18,0,18,22" VerticalAlignment="Bottom" HorizontalAlignment="Center" IsVisible="{Binding IsArranging}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Drag a device to its place" VerticalAlignment="Center" Margin="0,0,14,0"/>
+        <Button Content="Tidy up" Command="{Binding TidyUpCommand}" VerticalAlignment="Center" CornerRadius="17" Padding="15,7"/>
+        <Button Classes="primary" Content="Done" Command="{Binding BackCommand}" VerticalAlignment="Center" CornerRadius="17" Padding="19,7"/>
+      </StackPanel>
+    </Border>
 
     <!-- ===== the one line that says what's going on ===== -->
     <Border x:Name="NewsLine" Classes="panel" CornerRadius="19" Padding="16,0,8,0" Height="38" VerticalAlignment="Bottom" HorizontalAlignment="Center" IsVisible="{Binding HasNews}">

@@ -81,7 +81,7 @@ public sealed class Anywhere
         catch (JsonException) { return null; }
     }
 
-    public IEnumerable<(string Id, string Name)> All => new[] { ("self", "This PC") }.Concat(_app.Core.Space.Devices.Where(d => !_app.Desk.IsOff(d.Id)).Select(d => (d.Id, d.Name)));
+    public IEnumerable<(string Id, string Name)> All => new[] { ("self", "This PC") }.Concat(_app.Core.Space.Devices.Where(d => !_app.Core.Style.Hidden(d.Id)).Select(d => (d.Id, d.Name)));
 
     /// <summary>It's on, so it can be set up now. One that's off is only named, never offered.</summary>
     public bool IsThere(string id) => id == "self" || _app.Core.Space.Find(id) is { CanReceive: true };

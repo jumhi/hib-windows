@@ -122,7 +122,7 @@ public class DeskHealthTests
         Paint();
         Assert.Equal(new Avalonia.PixelSize(5120, 1400), paint.Drawn);
         h.Desk.Clock = () => DateTime.UtcNow.AddMinutes(5);
-        h.Desk.Step(0.02);
+        for (var i = 0; i < 14; i++) h.Desk.Step(0.1); // it slows down first
         Assert.True(paint.Frame!.Last); // asleep: this one stays
 
         var idle = 0;

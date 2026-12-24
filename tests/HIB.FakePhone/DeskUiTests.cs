@@ -36,6 +36,7 @@ public sealed class PaintedSurface : Control, IDeskSurface
     public bool Moves => true;
     public DeskTrouble Trouble { get; private set; }
     public void Break(string why, DeskTrouble trouble = DeskTrouble.Broken) { Trouble = trouble; Failed?.Invoke(why); }
+    public void Ask(LandPicture p) { if (Paints) { (_painter ??= new MacPainter()).Ask(p); InvalidateVisual(); } }
     public void Show(DeskFrame frame) { _frame = frame; Frames++; InvalidateVisual(); if (Frames == 1) Drew?.Invoke(); }
 
     public override void Render(DrawingContext c)

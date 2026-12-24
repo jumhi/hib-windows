@@ -68,19 +68,14 @@ public class DeskLogicTests
     static DeskStore Store() => new(Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8])).FullName);
 
     [Fact]
-    public void A_computer_long_gone_or_taken_off_is_not_on_the_desk()
+    public void A_computer_long_gone_is_not_on_the_desk()
     {
         var now = DateTimeOffset.Now;
         SpaceDevice D(SpaceDeviceKind kind, bool on, double days) => new("x", "X", kind, "", on, false, SpaceRoute.Unavailable, null, false) { LastSeen = now.AddDays(-days) };
-        var store = Store();
-        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, false, 20), store, now));
-        Assert.False(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, false, 22), store, now));
-        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, true, 22), store, now));
-        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Phone, false, 90), store, now));
-        store.TakeOff("x", "X");
-        Assert.False(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, true, 0), store, now));
-        store.BringBack("x");
-        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, true, 0), store, now));
+        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, false, 20), now));
+        Assert.False(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, false, 22), now));
+        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Windows, true, 22), now));
+        Assert.True(DeskViewModel.Belongs(D(SpaceDeviceKind.Phone, false, 90), now));
     }
 
     [AvaloniaFact]
@@ -288,7 +283,7 @@ public class DeskLogicTests
         desk.Wake();
         Assert.False(desk.IsRunning);
         // Something changes on the desk: one picture, with everything where it belongs, and no more.
-        h.Controller.Desk.TakeOff(DeskHarness.Office, "Office PC");
+        h.Host.Core.Style.Set(HIB.Core.Look.StyleRules.Hide(DeskHarness.Office), true);
         await RoamUiTests.PumpUntil(() => paint.Frames > had, 6000);
         Assert.Equal(had + 1, paint.Frames);
         Assert.False(desk.Scene.Busy);

@@ -10,6 +10,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using HIB.Core.Look;
 using HIB.Desk;
 using HIB.Services;
 using HIB.ViewModels;
@@ -67,6 +68,11 @@ public sealed partial class DeskView : Panel
     public static readonly TimeSpan Rest = TimeSpan.FromSeconds(45);
 
     readonly DeskScene _scene = new();
+    readonly LandClock _land = new();
+    readonly System.Diagnostics.Stopwatch _time = System.Diagnostics.Stopwatch.StartNew();
+    IReadOnlyList<(float X, float Y, float W, float H)> _words = [];
+    (string Scene, LandLight Light) _lit = ("", new(new float[18], 0));
+    bool _saves;
     readonly Canvas _names = new();
     readonly Dictionary<string, Control> _labels = new();
     Avalonia.Media.ScaleTransform _larger = new(1, 1);
@@ -124,7 +130,7 @@ public sealed partial class DeskView : Panel
     void PlaceGlass()
     {
         if (_glass is null || _main is null) return;
-        var phone = _main.ShowsPhoneGlass ? _scene.Things.FirstOrDefault(t => t.Device == _main.AtDevice) : null;
+        var phone = _main.ShowsPhoneGlass && _scene.At == _main.AtDevice ? _scene.Things.FirstOrDefault(t => t.Device == _main.AtDevice) : null;
         var show = phone is { On: true } && !_scene.Moving && _scene.Faces(phone.Id);
         if (show)
         {
@@ -137,6 +143,13 @@ public sealed partial class DeskView : Panel
         }
         _glass.IsVisible = show;
     }
+
+    /// <summary>The clock of the landscape (tests).</summary>
+    public LandClock Land => _land;
+    /// <summary>Windows saves power: one picture is enough. Tests replace it.</summary>
+    public Func<bool> Saves { get; set; } = HIB.Core.Act.SystemStats.Saves;
+    /// <summary>This computer's own time, for the light.</summary>
+    public Func<DateTime> Local { get; set; } = () => DateTime.Now;
 
     public DeskScene Scene => _scene;
     /// <summary>The names stand this far from their place (ScreenCare).</summary>
@@ -163,6 +176,7 @@ public sealed partial class DeskView : Panel
         _window.PropertyChanged += WindowChanged;
         _game.Start();
         DeskSurfaces.WhyChanged += TriesAgain;
+        LandPictures.Wanted += Pictures;
         Check();
     }
 
@@ -173,9 +187,12 @@ public sealed partial class DeskView : Panel
         if (_window is { } w) { w.Activated -= Touched; w.Deactivated -= Checked; w.PropertyChanged -= WindowChanged; }
         _game.Stop();
         DeskSurfaces.WhyChanged -= TriesAgain;
+        LandPictures.Wanted -= Pictures;
         Release();
         base.OnDetachedFromVisualTree(e);
     }
+
+    void Pictures() => Ui.Post(() => { while (_surface is IDeskSurface { Moves: true } s && LandPictures.Next() is { } p) s.Ask(p); Wake(); });
 
     void Touched(object? s, EventArgs e) { _touched = Clock(); LookForGame(); Check(); }
     void Checked(object? s, EventArgs e) => Check();
@@ -192,7 +209,15 @@ public sealed partial class DeskView : Panel
         main.Moved += () => { _touched = Clock(); Place(); Check(); };
         main.Desk.ThingsChanged += () => { Feed(); };
         main.Desk.Sent += (a, b) => { _scene.Fly(a, b); Wake(); };
-        main.Desk.Cheered += d => { _scene.Cheer(d); Wake(); };
+        main.Desk.Acted += (d, how, came) =>
+        {
+            if (!Visible || _playing) return;
+            // Pressing it is shown by the hand that chose it: it comes up and goes back.
+            if (how is "lift" or "forward") { _scene.Raise(d); DispatcherTimer.RunOnce(() => { _scene.Raise(null); Wake(); }, TimeSpan.FromSeconds(0.9)); }
+            else _scene.Act(d, how, came);
+            Wake();
+        };
+        main.Style.Changed += (_, _) => Ui.Post(Wake);
         main.Desk.Labels.CollectionChanged += (_, _) => Names();
         if (AppController.Current is { } app) app.Desk.Changed += () => Ui.Post(() => { if (_surface is not null && WantsStill != _asked) Release(); Check(); });
         if (_glass is not null) _glass.DataContext = main.Home;
@@ -221,6 +246,13 @@ public sealed partial class DeskView : Panel
             Check();
         }
         if (Holds && _dirty) OnePicture();
+        // At rest it still gets evening: a new picture when the light is another one.
+        if (Visible && !_running && !_playing && _main is not null)
+        {
+            var saves = Saves();
+            if (saves != _saves || _land.Scene != Landscapes.Blue && _lit.Scene == _land.Scene && !Landscapes.Light(_land.Scene, Hour).Near(_lit.Light)) { _saves = saves; Wake(); }
+        }
+        else if (Visible) _saves = Saves();
     }
 
     /// <summary>Everything where it ends up, in one sharp picture; looked at every three seconds, so a busy desk can't take from the game.</summary>
@@ -313,8 +345,8 @@ public sealed partial class DeskView : Panel
         var dt = (now - _last).TotalSeconds;
         _last = now;
         Step(dt);
-        if (_scene.Busy || _pressed is not null) Next(true);
-        else if (Alive) Next(false);
+        if (_scene.Busy || _pressed is not null || _land.Old is not null) Next(true);
+        else if (Alive || _land.Settling) Next(false);
         else _running = false;
     }
 
@@ -322,15 +354,35 @@ public sealed partial class DeskView : Panel
     public void Step(double dt)
     {
         var moving = _scene.Busy || _dirty;
-        _scene.Alive = Alive;
+        var alive = Alive;
+        _scene.Alive = alive;
+        if (_surface is not IDeskSurface s) { _scene.Step(dt); return; }
+        var style = _main?.Style;
+        // Still pictures of the devices stand on the original blue.
+        var scene = s.Moves && style is not null ? style.Scene : Landscapes.Blue;
+        _land.Step(dt, scene, style?.Time ?? "auto", Hour, style?.Wind ?? 45, alive, _scene.Calm || _saves);
+        _scene.HasSky = scene != Landscapes.Blue;
+        _scene.Moods = (_land.Calm, (float)_land.Speed);
         _scene.Step(dt);
-        if (_surface is not IDeskSurface s) return;
-        var still = !_scene.Busy && _pressed is null;
-        s.Show(_scene.Frame() with { Still = still, Last = still && !Alive });
-        PlaceGlass();
+        foreach (var c in _labels.Values) c.Classes.Set("land", _scene.HasSky);
+        var still = !_scene.Busy && _pressed is null && _land.Old is null;
+        var last = still && !alive && !_land.Settling;
+        _lit = (_land.Scene, Landscapes.Light(_land.Scene, _land.Hour));
         if (moving) PlaceNames();
+        s.Show(_scene.Frame() with
+        {
+            Still = still, Last = last,
+            Land = new LandDraw(_land.Scene, _land.Hour, _land.Time, _land.Air, _land.Wind, _scene.Edge, _time.Elapsed.TotalSeconds)
+            {
+                Old = _land.Old, Fade = _land.Fade, W = Bounds.Width, H = Bounds.Height, Near = _scene.Closeness, Side = _scene.Sideways, Names = _scene.HasSky ? _words : [], Rests = last,
+            },
+        });
+        PlaceGlass();
         _dirty = false;
     }
+
+    /// <summary>To the minute: more often the light needs no new picture.</summary>
+    double Hour => Math.Floor(Landscapes.Hour(_main?.Style.Time ?? "auto", Local()) * 60) / 60;
 
     void Feed()
     {
@@ -345,6 +397,7 @@ public sealed partial class DeskView : Panel
     {
         if (_main is null || Bounds.Width < 10) return;
         var stand = _main.Stand;
+        _scene.Arranging = _main.IsArranging;
         var z = DeskLayout.Zoom(Bounds.Size);
         if (_larger.ScaleX != z)
         {
@@ -354,7 +407,7 @@ public sealed partial class DeskView : Panel
         var room = DeskLayout.Room(Bounds.Size, stand, _foot);
         _scene.Room(Bounds.Size, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room);
         _scene.Go(stand == Stand.Beside ? _main.AtDevice : null, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room,
-            _main.Place == "pair" ? [DeskViewModel.Self, HIB.Core.Space.SpaceIds.Phone] : null); // beside the code only the two it is about
+            _main.Place == "pair" ? [DeskViewModel.Self, HIB.Core.Space.SpaceIds.Phone] : null, _main.Desk.Press(_main.AtDevice)); // beside the code only the two it is about
         _names.IsVisible = stand != Stand.Wide;
         PlaceGlass();
         Wake();
@@ -389,7 +442,7 @@ public sealed partial class DeskView : Panel
     void PlaceNames()
     {
         if (_main is null || Bounds.Width < 10) return;
-        var beside = _main.Stand == Stand.Beside;
+        var words = new List<(float, float, float, float)>();
         // In steps, so a battery going from 9 to 10 doesn't move the desk.
         foreach (var c in _labels.Values) if (c.DesiredSize.Width < 1) { c.IsVisible = true; c.Measure(Size.Infinity); }
         _scene.Names = _labels.Where(l => l.Value.DesiredSize.Width > 1).ToDictionary(l => l.Key, l => new Size(Math.Ceiling(l.Value.DesiredSize.Width / 24) * 24, Math.Ceiling(l.Value.DesiredSize.Height / 12) * 12));
@@ -398,7 +451,7 @@ public sealed partial class DeskView : Panel
         {
             var seen = _scene.Seen(thing);
             // At a device its page says who it is; beside "Add a phone" the whole desk still has its names.
-            var show = seen > 0.02 && !(beside && _main.AtDevice is not null);
+            var show = seen > 0.02 && _scene.At is null;
             c.IsVisible = show;
             if (!show) continue;
             c.Opacity = seen;
@@ -410,7 +463,11 @@ public sealed partial class DeskView : Panel
         {
             Canvas.SetLeft(c, Math.Round(x));
             Canvas.SetTop(c, Math.Round(y));
+            // Where the land has to be dark enough: the words, with a little around them.
+            double w = c.DesiredSize.Width, h = c.DesiredSize.Height, all = Bounds.Height;
+            if (words.Count < 12 && _names.IsVisible) words.Add(((float)((x + w / 2) / Bounds.Width), (float)(1 - (y + h / 2) / all), (float)(Math.Max(0, w / 2 - 12) / all + 0.010), (float)(Math.Max(0, h / 2 - 6) / all + 0.010)));
         }
+        _words = words;
     }
 
     /// <summary>Moves boxes at about the same height apart until none touch, and keeps them inside.</summary>
@@ -445,6 +502,7 @@ public sealed partial class DeskView : Panel
         var slept = !_running;
         _touched = Clock();
         var p = e.GetPosition(this);
+        if (_scene.Carried is not null) { _scene.Carry(p); Wake(); return; }
         if (_pressed is { } thing)
         {
             if (!_spinning && Point.Distance(p, _pressedAt) < 6) return;
@@ -456,32 +514,58 @@ public sealed partial class DeskView : Panel
             return;
         }
         var over = _main is { IsWide: false } ? _scene.Hit(p) : null;
-        Cursor = over is null ? Cursor.Default : new Cursor(_main!.IsDesk ? StandardCursorType.Hand : StandardCursorType.SizeWestEast);
+        Cursor = over is null ? Cursor.Default : new Cursor(_main!.IsArranging ? StandardCursorType.SizeAll : _main.IsDesk ? StandardCursorType.Hand : StandardCursorType.SizeWestEast);
         if (over != _scene.Hovered) { _scene.Hover(over); Wake(); }
         else if (slept && Alive) Wake();
     }
 
     void Pressed(object? s, PointerPressedEventArgs e)
     {
-        if (_main is null or { IsWide: true } || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (_main is null or { IsWide: true }) return;
         _pressedAt = e.GetPosition(this);
-        _pressed = _scene.Hit(_pressedAt);
+        var over = _scene.Hit(_pressedAt);
+        // The other button on the empty desk: how it looks.
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) { if (over is null && _main.IsDesk) { e.Handled = true; _main.Navigate("look"); } return; }
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (_main.IsArranging)
+        {
+            if (over is not null && _scene.Take(over, _pressedAt)) { e.Pointer.Capture(this); e.Handled = true; Wake(); }
+            return;
+        }
+        _pressed = over;
         _spinning = false;
         if (_pressed is not null) { e.Handled = true; Wake(); }
     }
 
     void Released(object? s, PointerReleasedEventArgs e)
     {
+        if (_scene.Carried is not null) { PutDown(); e.Pointer.Capture(null); return; }
         if (_pressed is not { } thing) return;
         var spun = _spinning;
         EndSpin();
         e.Pointer.Capture(null);
         if (spun) return;
-        if (_main is { Place: "desk" or "pair" } && _scene.Things.FirstOrDefault(t => t.Id == thing) is { } t) _main.Navigate("device:" + t.Device);
+        if (_main is { Place: "desk" or "pair" or "look" } && _scene.Things.FirstOrDefault(t => t.Id == thing) is { } t) _main.Navigate("device:" + t.Device);
+    }
+
+    void PutDown()
+    {
+        if (_scene.Put() is { } put) _main?.Style.SetStand(put.Place, put.At);
+        Wake();
+    }
+
+    /// <summary>While arranging, the arrows move the device whose name has the keyboard.</summary>
+    public bool Shove(double x, double z)
+    {
+        if (_labels.FirstOrDefault(l => l.Value.IsKeyboardFocusWithin).Key is not { } thing || _scene.Shove(thing, (float)x, (float)z) is not { } put) return false;
+        _main?.Style.SetStand(put.Place, put.At);
+        Wake();
+        return true;
     }
 
     void EndSpin()
     {
+        if (_scene.Carried is not null) PutDown();
         if (_pressed is { } thing && _spinning) _scene.LetGo(thing);
         _pressed = null;
         _spinning = false;

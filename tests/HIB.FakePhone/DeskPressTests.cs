@@ -65,7 +65,7 @@ public class DeskPressTests
                     foreach (var d in h.Host.Core.Space.Devices) h.Controller.Desk.SetNotAway(d.Id, false);
                     h.Controller.Room.Close();
                     h.Features!.Setup.Window?.Close();
-                    foreach (var off in h.Controller.Desk.Off.ToList()) h.Controller.Desk.BringBack(off.Id);
+                    foreach (var d in h.Host.Core.Space.Devices) h.Host.Core.Style.Set(HIB.Core.Look.StyleRules.Hide(d.Id), (bool?)null);
                     // What the last press started is over before the next one, or its late answer would hide this one's.
                     await RoamUiTests.PumpUntil(() => !h.Features!.Launcher.IsStarting, 5000);
                     h.Features!.Agent.Steps.Clear();

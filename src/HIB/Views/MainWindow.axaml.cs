@@ -152,7 +152,7 @@ public partial class MainWindow : Window
         Page.MinHeight = main.IsWide ? Math.Min(r.Height, 440) : 0;
         var foot = Foot.Bounds.Height > 10 ? Foot.Bounds.Height + 34 : 96;
         Desk.Foot = foot * z;
-        NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? foot - 4 : 24);
+        NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? foot - 4 : main.IsArranging ? 84 : 24);
     }
 
     void Keys(object? sender, KeyEventArgs e)
@@ -164,6 +164,10 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key is >= Key.D1 and <= Key.D9 && e.Key - Key.D1 < main.Tabs.Count) main.Navigate(main.Tabs[e.Key - Key.D1].Key);
         else if (ctrl && e.Key is Key.F or Key.OemComma) { if (!main.IsSettings) main.Navigate("settings"); Avalonia.Threading.Dispatcher.UIThread.Post(() => Search.Focus()); }
         else if (!typing && e is { Key: Key.Left or Key.Right, KeyModifiers: KeyModifiers.Shift }) { if (!Desk.Turn(e.Key == Key.Left ? -1 : 1)) return; }
+        else if (!typing && main.IsArranging && e is { Key: Key.Left or Key.Right or Key.Up or Key.Down, KeyModifiers: KeyModifiers.None })
+        {
+            if (!Desk.Shove(e.Key == Key.Left ? -0.25 : e.Key == Key.Right ? 0.25 : 0, e.Key == Key.Up ? -0.25 : e.Key == Key.Down ? 0.25 : 0)) return;
+        }
         else if (!typing && main.IsDesk && e is { Key: Key.Left or Key.Right, KeyModifiers: KeyModifiers.None }) { if (!Desk.NextName(e.Key == Key.Left ? -1 : 1)) return; }
         else return;
         e.Handled = true;

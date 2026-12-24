@@ -117,6 +117,7 @@ public partial class MainViewModel : ViewModelBase
         core.Hub.NowPlayingChanged += _ => Ui.Post(RefreshPage);
         app.DeskSays += (_, _, _) => Ui.Post(RefreshPage);
         app.Desk.Changed += () => Ui.Post(RebuildLists);
+        core.Style.Changed += (keys, _) => { if (keys.Any(k => k.StartsWith("hide."))) Ui.Post(RebuildLists); };
         app.Anywhere.Changed += () => Ui.Post(RefreshPage);
         app.Updates.Changed += () => Ui.Post(RefreshPage);
         app.Next.ActionsOf = id => new DevicePageViewModel(this, app, id).Everything();
@@ -145,6 +146,8 @@ public partial class MainViewModel : ViewModelBase
     public SettingsViewModel Settings { get; }
     public PairViewModel Pair { get; }
     public DeskViewModel Desk { get; }
+    /// <summary>The look all devices share.</summary>
+    public HIB.Core.Look.StyleHost Style => _app.Core.Style;
     public SettingsCatalog Catalog { get; }
     public AnywhereViewModel Anywhere { get; }
 
@@ -188,11 +191,14 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     public bool ShowsPermissions => _app.Features is { Agent.PendingConfirmation: not null } || _place is "s.assistant" or "agent.key" or "remote" || _app.Comparing is { IsVisible: true }
                                     || CurrentContent is FoundViewModel f && f.Groups.Any(g => g.Title == ViewModels.Area.Of(AreaId.Assistant).Title);
-    public bool IsDesk => Stand == Stand.Desk;
+    public bool IsDesk => Stand == Stand.Desk && !IsArranging;
+    /// <summary>The desk, with everything on it free to be put somewhere else.</summary>
+    public bool IsArranging { get; private set; }
+    [RelayCommand] void TidyUp() => Style.TidyUp();
     public bool IsBeside => Stand == Stand.Beside;
     public bool IsWide => Stand == Stand.Wide;
     public bool HasPage => Stand != Stand.Desk;
-    public bool CanGoBack => Stand != Stand.Desk;
+    public bool CanGoBack => Stand != Stand.Desk || IsArranging;
     public bool HasTitle => PageTitle is not null;
     public bool IsSettings { get; private set; }
     /// <summary>How the desk works, in one line, the first times and only while nothing else asks for attention.</summary>
@@ -250,7 +256,8 @@ public partial class MainViewModel : ViewModelBase
         else if (area is { } a) content = new RowsViewModel(Mark(Catalog.Rows(a), searched));
         else switch (key)
         {
-            case "desk": stand = Stand.Desk; break;
+            case "desk" or "arrange": stand = Stand.Desk; break;
+            case "look": var look = Page(key, () => new LookViewModel(_app, this)); look.Refresh(); (content, title, stand) = (look, "Your desk", Stand.Beside); break;
             case "notifications": (content, title, device, stand) = (Notifications, "Notifications", Phone, Stand.Beside); break;
             case "apps": (content, title, device, stand) = (Apps, "Apps", Phone, Stand.Beside); break;
             case "files": (content, title) = (Page(key, () => new FilesViewModel(_app)), "Files"); break;
@@ -279,6 +286,7 @@ public partial class MainViewModel : ViewModelBase
         if (detail is not null && key != "pair" && _from is { } from && from.StartsWith("device:")) (stand, device) = (Stand.Beside, from["device:".Length..].Split('#')[0]);
         if (area == AreaId.Phone) _ = Catalog.ReadCablesAsync();
         _place = key;
+        IsArranging = key == "arrange";
         IsSettings = area is not null || detail is not null && stand == Stand.Wide;
         var shown = area ?? (IsSettings ? detail!.Area : null);
         foreach (var x in Areas) x.IsSelected = shown is { } s ? x.Area.Id == s : x.IsSelected;
@@ -289,7 +297,7 @@ public partial class MainViewModel : ViewModelBase
         if (content is NotificationsViewModel n) n.MarkSeen();
         var tab = IsSettings ? "settings" : key == "agent.key" ? "agent" : Tabs.Any(t => t.Key == key) ? key : "desk";
         foreach (var t in Tabs) t.IsSelected = t.Key == tab;
-        foreach (var name in new[] { nameof(Place), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass), nameof(BackTitle), nameof(BackSpoken), nameof(PageSpoken) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(Place), nameof(IsArranging), nameof(IsDesk), nameof(IsBeside), nameof(IsWide), nameof(HasPage), nameof(CanGoBack), nameof(IsSettings), nameof(ShowsPhoneGlass), nameof(BackTitle), nameof(BackSpoken), nameof(PageSpoken) }) OnPropertyChanged(name);
         if (stand == Stand.Desk && _app.Desk.HintUses < 12) _app.Desk.HintUses++;
         RefreshPage();
         Moved?.Invoke();
@@ -305,7 +313,7 @@ public partial class MainViewModel : ViewModelBase
     string Out()
     {
         var detail = SettingsCatalog.Details.FirstOrDefault(d => d.Key == _place);
-        return _place == "agent.key" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
+        return _place == "arrange" ? "look" : _place == "agent.key" ? "s.assistant" : detail is null || _place == "pair" && _from is null or "desk" ? "desk" : _from ?? ViewModels.Area.Of(detail.Area).Key;
     }
 
     /// <summary>Where Back leads: "Desk", "Galaxy S26 Ultra", "General".</summary>
@@ -316,6 +324,7 @@ public partial class MainViewModel : ViewModelBase
             var to = Out();
             if (SettingsQuery.Length > 0) return _searchedFrom?.Title ?? "Settings";
             if (to.StartsWith("device:")) return to["device:".Length..].Split('#')[0] is var id && id == DeskViewModel.Self ? "This PC" : _app.Core.Space.Find(id)?.Name ?? "Desk";
+            if (to == "look") return "Your desk";
             return ViewModels.Area.All.FirstOrDefault(a => a.Key == to)?.Title ?? Tabs.FirstOrDefault(t => t.Key == to)?.Title ?? "Desk";
         }
     }
@@ -334,6 +343,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand] void Select(NavItem item) => Navigate(item.Key);
     [RelayCommand] void SelectArea(AreaItem item) { if (CurrentContent is FoundViewModel) ToFound(item.Area); else Navigate(item.Area.Key); }
     [RelayCommand] void AddDevice() => Navigate("pair");
+    [RelayCommand] void OpenLook() => Navigate("look");
 
     partial void OnSettingsQueryChanged(string value)
     {
@@ -426,9 +436,9 @@ public partial class MainViewModel : ViewModelBase
 
     public void TakeOff(string id, string name)
     {
-        _app.Desk.TakeOff(id, name);
+        Style.Set(HIB.Core.Look.StyleRules.Hide(id), true);
         Navigate("desk");
-        Say($"{name} is off the desk", "Undo", () => _app.Desk.BringBack(id));
+        Say($"{name} is off the desk", "Undo", () => Style.Set(HIB.Core.Look.StyleRules.Hide(id), (bool?)null));
     }
 
     public void LookAgain()

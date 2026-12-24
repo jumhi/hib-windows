@@ -1,0 +1,121 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls"
+             x:Class="HIB.Views.LookView" x:DataType="vm:LookViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <ItemsControl ItemsSource="{Binding Panes}" Margin="22,0,22,14">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:WordItem"><Button Classes="word" Classes.chosen="{Binding IsSelected}" Content="{Binding Name}" Command="{Binding PickCommand}"/></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- ===== the landscape ===== -->
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLand}" Padding="22,2,22,24">
+      <StackPanel Spacing="20">
+        <Border Classes="box" Padding="16,12" IsVisible="{Binding IsStill}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="The desk shows still pictures now. Landscapes need it to move." TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource HibSoft}"/>
+            <Button Grid.Column="1" Classes="primary" Content="Let it move" Command="{Binding MoveCommand}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Scenes}" Margin="-6,0,-6,0">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:TileGrid/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SceneItem">
+              <Button Classes="scene" Classes.chosen="{Binding IsSelected}" Command="{Binding PickCommand}" AutomationProperties.Name="{Binding Name}">
+                <StackPanel Spacing="8">
+                  <Border Classes="rim" CornerRadius="17" Padding="3">
+                    <Border CornerRadius="14" ClipToBounds="True">
+                      <Panel>
+                        <Border Classes="breathes" Background="#1F2A5C" IsVisible="{Binding IsComing}" MinHeight="90"/>
+                        <Image Source="{Binding Picture}" Stretch="UniformToFill"/>
+                      </Panel>
+                    </Border>
+                  </Border>
+                  <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" FontSize="13"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Spacing="20" IsVisible="{Binding HasWeather}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Time of day" FontWeight="SemiBold"/>
+            <ItemsControl ItemsSource="{Binding Times}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WordItem"><Button Classes="word" Classes.chosen="{Binding IsSelected}" Margin="0,0,6,6" Content="{Binding Name}" Command="{Binding PickCommand}"/></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto,*">
+            <TextBlock Text="Wind" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0"/>
+            <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Wind}" AutomationProperties.Name="Wind"/>
+          </Grid>
+        </StackPanel>
+        <Border Classes="divider" Margin="0"/>
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Text="Same look on all my devices" FontWeight="SemiBold"/>
+            <TextBlock Text="Landscape, places and movements" FontSize="12.5" Foreground="{StaticResource HibSoft}"/>
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsShared}" AutomationProperties.Name="Same look on all my devices" VerticalAlignment="Center"/>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ===== what stands on it ===== -->
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding IsThings}" Padding="22,2,22,24">
+      <StackPanel Spacing="18">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Classes="primary" Command="{Binding ArrangeCommand}" Padding="18,9">
+            <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{x:Static vm:Icons.Hand}" Size="17"/><TextBlock Text="Arrange"/></StackPanel>
+          </Button>
+          <Button Content="Tidy up" Command="{Binding TidyUpCommand}" IsVisible="{Binding IsPlaced}" Padding="16,9"/>
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding OnDesk}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:OnDeskItem">
+              <Grid ColumnDefinitions="Auto,*,Auto" Height="50">
+                <c:Icon Data="{Binding IconPath}" Size="19" Foreground="{StaticResource HibCyan}" Margin="2,0,15,0" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsShown}" AutomationProperties.Name="{Binding Name}" VerticalAlignment="Center"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ===== how they act ===== -->
+    <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding IsActs}">
+      <ItemsControl ItemsSource="{Binding Who}" Margin="22,2,22,12">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:WordItem"><Button Classes="word quiet" Classes.chosen="{Binding IsSelected}" Margin="0,0,6,6" Command="{Binding PickCommand}"><TextBlock Text="{Binding Name}" MaxWidth="170" TextTrimming="CharacterEllipsis"/></Button></DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ScrollViewer Grid.Row="1" Padding="22,2,22,24">
+        <ItemsControl ItemsSource="{Binding Acts}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ActItem">
+              <StackPanel>
+                <Button Classes="line" Height="48" Padding="2,0" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Spoken}" VerticalContentAlignment="Center">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Now}" Foreground="{StaticResource HibCyan}" VerticalAlignment="Center" IsVisible="{Binding !IsOpen}"/>
+                  </Grid>
+                </Button>
+                <ItemsControl ItemsSource="{Binding Choices}" IsVisible="{Binding IsOpen}" Margin="0,2,0,10">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WordItem"><Button Classes="word" Classes.chosen="{Binding IsSelected}" Margin="0,0,6,6" Content="{Binding Name}" Command="{Binding PickCommand}"/></DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

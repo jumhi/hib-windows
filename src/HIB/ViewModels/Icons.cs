@@ -35,6 +35,7 @@ public static class Icons
     public const string Volume2 = "M11 4.702 a0.705 0.705 0 0 0 -1.203 -0.498 L6.413 7.587 A1.4 1.4 0 0 1 5.416 8 H3 a1 1 0 0 0 -1 1 v6 a1 1 0 0 0 1 1 h2.416 a1.4 1.4 0 0 1 0.997 0.413 l3.383 3.384 A0.705 0.705 0 0 0 11 19.298 Z M16 9 a5 5 0 0 1 0 6 M19.364 18.364 a9 9 0 0 0 0 -12.728";
     public const string VolumeX = "M11 4.702 a0.705 0.705 0 0 0 -1.203 -0.498 L6.413 7.587 A1.4 1.4 0 0 1 5.416 8 H3 a1 1 0 0 0 -1 1 v6 a1 1 0 0 0 1 1 h2.416 a1.4 1.4 0 0 1 0.997 0.413 l3.383 3.384 A0.705 0.705 0 0 0 11 19.298 Z M22 9 L16 15 M16 9 L22 15";
     public const string Music = "M9 18 V5 l12 -2 v13 M3 18 A3 3 0 1 0 9 18 A3 3 0 1 0 3 18 Z M15 16 A3 3 0 1 0 21 16 A3 3 0 1 0 15 16 Z";
+    public const string Mountain = "M8 3 L12 11 L17 6 L22 21 H2 Z";
     public const string ListMusic = "M16 5 H3 M11 12 H3 M11 19 H3 M21 16 V5 M15 16 A3 3 0 1 0 21 16 A3 3 0 1 0 15 16 Z";
     public const string Play = "M5 5 a2 2 0 0 1 3.008 -1.728 l11.997 6.998 a2 2 0 0 1 0.003 3.458 l-12 7 A2 2 0 0 1 5 19 Z";
     public const string Pause = "M15 3 H18 A1 1 0 0 1 19 4 V20 A1 1 0 0 1 18 21 H15 A1 1 0 0 1 14 20 V4 A1 1 0 0 1 15 3 Z M6 3 H9 A1 1 0 0 1 10 4 V20 A1 1 0 0 1 9 21 H6 A1 1 0 0 1 5 20 V4 A1 1 0 0 1 6 3 Z";

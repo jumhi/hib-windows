@@ -57,11 +57,14 @@ public sealed partial class SystemStats : ISystemStats
     public static string PressureFor(int usedPercent) => usedPercent >= 95 ? "critical" : usedPercent >= 85 ? "warning" : "normal";
 
     /// <summary>Battery level (−1 without one) and charging (or on AC and full, like the Mac).</summary>
-    static (int Level, bool Charging) Battery()
+    public static (int Level, bool Charging) Battery()
     {
         if (!OperatingSystem.IsWindows() || !GetSystemPowerStatus(out var p)) return (-1, false);
         return BatteryFrom(p.ACLineStatus, p.BatteryFlag, p.BatteryLifePercent);
     }
+
+    /// <summary>Windows saves power, or under 20 % is left and it isn't charging (docs/SPACE.md §33.6).</summary>
+    public static bool Saves() => OperatingSystem.IsWindows() && GetSystemPowerStatus(out var p) && (p.SystemStatusFlag == 1 || BatteryFrom(p.ACLineStatus, p.BatteryFlag, p.BatteryLifePercent) is { Level: >= 0 and < 20, Charging: false });
 
     public static (int Level, bool Charging) BatteryFrom(byte acLine, byte flag, byte percent)
     {
