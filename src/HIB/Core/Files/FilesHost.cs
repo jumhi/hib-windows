@@ -107,8 +107,8 @@ public sealed class FilesHost : IDisposable
         lock (_gate) all = _askers.Where(a => a.Key != Self).SelectMany(a => a.Value.Jobs.Values).ToList();
         foreach (var j in all) { j.Why = "off"; End(j); }
     }
-    /// <summary>It may be over just now.</summary>
-    static void End(Job j) { try { j.Cts.Cancel(); } catch (ObjectDisposedException) { } }
+    /// <summary>Whoever says so doesn't wait for what comes of it. It may be over just now.</summary>
+    static void End(Job j) { try { _ = j.Cts.CancelAsync(); } catch (ObjectDisposedException) { } }
 
     void Change(Action<FilesChoice> f)
     {
