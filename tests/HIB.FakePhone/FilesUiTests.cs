@@ -210,4 +210,118 @@ public sealed class FilesUiTests : IDisposable
         h.Shot("files-shown");
         Assert.Contains("Take out", h.Texts());
     }
+
+    static object Hello(params string[] can) => new { id = DeskHarness.Mac, name = DeskHarness.Mac, platform = "mac", type = "MacBook Pro", port = 1, ips = new[] { "127.0.0.1" }, v = 1, can };
+
+    [AvaloniaFact]
+    public async Task Out_of_sight_it_asks_nobody_and_an_empty_folder_stays_calm()
+    {
+        var (h, mac, phone, _) = await StartAsync();
+        await using var a1 = h; await using var a2 = mac; await using var a3 = phone;
+        Directory.CreateDirectory(Path.Combine(_root, "mac", "Documents", "Empty"));
+        h.Host.Core.Files.Received += ReceivedFiles.Add; // as the app does when it starts
+        int Asked() => h.Link!.Of("filesDo").Count;
+        var n = 0;
+        async Task Arrives()
+        {
+            var id = "in" + ++n;
+            Put($"pc/Desktop/{id}.txt", 100, -n);
+            await h.Link!.SendAsync("fileTransferInit", new { id, name = id + ".txt", size = 4, mime = "text/plain", chunkSize = 65536 });
+            await h.Link.SendAsync("fileChunk", new { id, index = 0, chunk = "YWJjZA==" });
+            await h.Link.SendAsync("fileTransferComplete", new { id, name = id + ".txt", size = 4 });
+            await For(() => File.Exists(Path.Combine(h.Host.Downloads, id + ".txt")));
+        }
+        async Task Quiet() { var was = Asked(); await RoamUiTests.PumpUntil(() => false, 900); Assert.Equal(was, Asked()); }
+        h.Go("files");
+        var page = Page(h);
+        await For(() => page.Rows.Any(r => r.Entry.Device == DeskHarness.Mac) && !page.IsWaiting);
+        await RoamUiTests.PumpUntil(() => false, 500);
+        // In sight: what came to this PC shows, and only this PC was looked through for it.
+        var before = Asked();
+        await Arrives();
+        await For(() => page.Rows.Any(r => r.Name == "in1.txt"));
+        Assert.Contains(page.Rows, r => r.Entry.Device == DeskHarness.Mac);
+        Assert.Equal(before, Asked());
+        // Out of sight: nothing at all, and once it's seen everything is new.
+        h.Go("desk");
+        await Arrives();
+        await Arrives();
+        await Quiet();
+        h.Go("files");
+        await For(() => page.Rows.Any(r => r.Name == "in3.txt") && Asked() > before);
+        await RoamUiTests.PumpUntil(() => false, 500);
+        // The window is put away with the page in it: the same.
+        h.Window.Hide();
+        await Arrives();
+        await Quiet();
+        before = Asked();
+        h.Window.Show();
+        await For(() => page.Rows.Any(r => r.Name == "in4.txt") && Asked() > before);
+
+        // Empty is no trouble that has to be tried again whenever something changes.
+        page.Pick(DeskHarness.Mac);
+        await For(() => page.IsRoots && page.Rows.Count == 5 && !page.Rows[0].IsFaint);
+        page.Open(page.Rows.First(r => r.Name == "Documents"));
+        await For(() => page.Rows.Any(r => r.Name == "Empty"));
+        page.Open(page.Rows.First(r => r.Name == "Empty"));
+        await For(() => page.Trouble == "Nothing in here");
+        before = Asked();
+        for (var i = 0; i < 3; i++) await h.Link!.SendAsync("peerHello", Hello("files", i % 2 == 0 ? "music" : "style"));
+        await Quiet();
+        Assert.Equal((before, "Nothing in here"), (Asked(), page.Trouble));
+
+        // Its files are switched on there: seen, they come by themselves; out of sight only when it's seen.
+        await h.Link!.SendAsync("peerHello", Hello("style"));
+        await For(() => h.Host.Core.FilesAsk.Of(DeskHarness.Mac) == FilesAsk.Way.NeedsUpdate);
+        page.Pick(DeskHarness.Mac);
+        await For(() => page.Trouble.StartsWith("Update H.I.B"));
+        await h.Link.SendAsync("peerHello", Hello("files"));
+        await For(() => page.Rows.Count == 5 && !page.HasTrouble);
+        await h.Link.SendAsync("peerHello", Hello("style"));
+        await For(() => h.Host.Core.FilesAsk.Of(DeskHarness.Mac) == FilesAsk.Way.NeedsUpdate);
+        page.Pick(DeskHarness.Mac);
+        await For(() => page.HasTrouble);
+        h.Go("desk");
+        await h.Link.SendAsync("peerHello", Hello("files"));
+        await Quiet();
+        h.Go("files");
+        await For(() => page.Rows.Count == 5 && !page.HasTrouble);
+    }
+
+    [AvaloniaFact]
+    public async Task More_than_fifty_all_go_and_what_didnt_is_said()
+    {
+        var (h, mac, phone, _) = await StartAsync();
+        await using var a1 = h; await using var a2 = mac; await using var a3 = phone;
+        for (var i = 0; i < 60; i++) Put($"mac/Documents/Many/{i:00}.txt", 10, i);
+        var asked = new List<(int Files, string? To)>();
+        h.Link!.Hears = (type, d) =>
+        {
+            if (type != "filesDo") return;
+            if (d.GetProperty("op").GetString() != "fetch") { mac.Core.SharedFiles.Do("pc", d, a => _ = h.Link!.SendAsync("filesDid", a)); return; }
+            var ids = d.GetProperty("files").EnumerateArray().Select(f => f.GetString()!).ToList();
+            var to = d.TryGetProperty("to", out var t) ? t.GetString() : null;
+            lock (asked) asked.Add((ids.Count, to));
+            var id = d.GetProperty("id").GetString();
+            // The last one is gone.
+            if (to is null) _ = h.Link!.SendAsync("filesDid", new { id, ok = false, why = "notFound", end = true });
+            else if (ids.Count == 50) _ = h.Link!.SendAsync("filesDid", new { id, ok = true, count = 50, bytes = 500, end = true });
+            else _ = h.Link!.SendAsync("filesDid", new { id, ok = true, count = ids.Count - 1, bytes = 90, missing = new[] { ids[^1] }, end = true });
+        };
+        h.Go("files");
+        var page = Page(h);
+        page.Pick(DeskHarness.Mac);
+        await For(() => page.IsRoots && page.Rows.Count == 5 && !page.Rows[0].IsFaint);
+        page.Open(page.Rows.First(r => r.Name == "Documents"));
+        await For(() => page.Rows.Any(r => r.Name == "Many"));
+        page.Open(page.Rows.First(r => r.Name == "Many"));
+        await For(() => page.Rows.Count == 60);
+        page.Choose(page.Rows.ToList());
+        page.Targets.First(t => t.Id == SpaceIds.Phone).PickCommand.Execute(null);
+        await For(() => page.Coming.Count == 2 && page.Coming.All(c => c.IsOver));
+        lock (asked) Assert.Equal([(50, SpaceIds.Phone), (10, SpaceIds.Phone), (1, null)], asked);
+        Assert.Equal(["It isn't on MacBook Pro any more", "59 of 60 are on Galaxy S26 Ultra"], page.Coming.Select(c => c.Line));
+        Assert.True(page.Coming[0].CanAgain);
+        h.Shot("files-most-went");
+    }
 }

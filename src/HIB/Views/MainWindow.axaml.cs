@@ -84,6 +84,12 @@ public partial class MainWindow : Window
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (IsVisible && WindowState == WindowState.Normal) _spot = WindowFit.Where(this); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if ((change.Property == IsVisibleProperty || change.Property == WindowStateProperty) && IsVisible && WindowState != WindowState.Minimized) (DataContext as MainViewModel)?.SeenAgain();
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);

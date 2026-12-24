@@ -103,11 +103,11 @@ public sealed partial class FilesViewModel : ViewModelBase
         Kinds = [new("", "Everything", OfKind) { IsSelected = true }, new("photo", "Photos", OfKind), new("video", "Videos", OfKind), new("document", "Documents", OfKind), new("audio", "Music", OfKind)];
         app.Core.Space.Changed += () => Ui.Post(Refresh);
         app.Core.SpaceEngine.Abilities.Met += _ => Ui.Post(Refresh);
-        app.Core.SharedFiles.Changed += () => Ui.Post(() => { if (Where == FilesHost.Self) Load(true); });
+        app.Core.SharedFiles.Changed += () => Ui.Post(() => { if (Where == FilesHost.Self) Itself(true); });
         desk.ThingsChanged += () => Ui.Post(Refresh);
         app.Core.Files.Progress += p => Ui.Post(() => Arriving(p));
-        ReceivedFiles.Removed += _ => Ui.Post(() => { if (IsNewest || Where == FilesHost.Self) Load(true); });
-        ReceivedFiles.Added += _ => Ui.Post(() => { if (IsNewest || Where == FilesHost.Self) Load(true); });
+        ReceivedFiles.Removed += _ => Ui.Post(HereChanged);
+        ReceivedFiles.Added += _ => Ui.Post(HereChanged);
         Ask.Fetching += f => Ui.Post(() => { if (_fetches.TryGetValue(f, out var item)) Tell(f, item); });
         Refresh();
     }
@@ -119,8 +119,40 @@ public sealed partial class FilesViewModel : ViewModelBase
     public string Where { get; private set; } = All;
     bool _seen;
 
+    /// <summary>Somebody can see this page: it's the one that is open, in a window that isn't put away. Out of sight it asks nobody anything by itself (§35.7).</summary>
+    public Func<bool> InSight { get; init; } = () => true;
+    /// <summary>Something changed out of sight: looked at again when the page is seen.</summary>
+    bool _stale;
+    /// <summary>How the device could be asked when its folders were asked for, and whether it went away meanwhile.</summary>
+    FilesAsk.Way _way;
+    bool _gone;
+
+    /// <summary>Without anybody having pressed something.</summary>
+    void Itself(bool quiet = false) { if (InSight()) Load(quiet); else _stale = true; }
+
+    /// <summary>The window is seen again, with this page in it.</summary>
+    public void Back() { if (_stale && InSight()) Load(true); }
+
+    bool _hereSoon;
+    /// <summary>Files came to this PC, or went. Many at once are one change, and the other devices aren't asked about it.</summary>
+    void HereChanged()
+    {
+        if (_hereSoon || !IsNewest && Where != FilesHost.Self) return;
+        if (!InSight()) { _stale = true; return; }
+        _hereSoon = true;
+        _ = Soon();
+        async Task Soon()
+        {
+            do await Task.Delay(300); while (_newest is { IsCompleted: false });
+            _hereSoon = false;
+            if (!InSight()) _stale = true;
+            else if (Where == FilesHost.Self) Load(true);
+            else if (IsNewest) await NewestAsync(true, _now.Token, here: true);
+        }
+    }
+
     /// <summary>The page came into sight.</summary>
-    public void Shown() { Refresh(); if (!_seen || Rows.Count == 0 && !IsRoots || IsNewest && Query.Length == 0) { _seen = true; Load(true); } }
+    public void Shown() { Refresh(); if (_stale || !_seen || Rows.Count == 0 && !IsRoots || IsNewest && Query.Length == 0) { _seen = true; Load(true); } }
 
     void Refresh()
     {
@@ -155,14 +187,21 @@ public sealed partial class FilesViewModel : ViewModelBase
         }
         foreach (var n in new[] { nameof(CanSend), nameof(CanSendThere), nameof(CanSendChosen) }) OnPropertyChanged(n);
         // It came, or went, while its folders were asked for.
-        if (_seen && Where != All && Trouble.Length > 0 && Ask.Of(Where) is FilesAsk.Way.Full or FilesAsk.Way.Old) Load();
-        if (Where != All && Devices.All(d => d.Id != Where)) Pick(All);
+        if (_seen && Where != All)
+        {
+            var way = Ask.Of(Where);
+            var came = way is FilesAsk.Way.Full or FilesAsk.Way.Old && Trouble.Length > 0 && (way != _way || _gone);
+            _way = way;
+            if (came) Itself();
+        }
+        if (Where != All && Devices.All(d => d.Id != Where)) Pick(All, InSight());
     }
 
     string NameOf(string id) => id == FilesHost.Self ? "This PC" : _app.Core.Space.Find(id)?.Name ?? "It";
 
     /// <summary>To a device, from its first folders on.</summary>
-    public void Pick(string id)
+    public void Pick(string id) => Pick(id, true);
+    void Pick(string id, bool now)
     {
         if (id == Where && _path.Count == 0 && Query.Length == 0) { Load(); return; }
         Where = id;
@@ -170,7 +209,9 @@ public sealed partial class FilesViewModel : ViewModelBase
         if (id is not (All or FilesHost.Self)) _app.PreferredSendTarget = id;
         foreach (var d in Devices) d.IsSelected = d.Id == id;
         if (Query.Length > 0) _typed = Query = "";
-        Load();
+        if (now) { Load(); return; }
+        _now.Cancel();
+        _stale = true;
     }
 
     // ---------------- where in it ----------------
@@ -242,17 +283,22 @@ public sealed partial class FilesViewModel : ViewModelBase
         _now = new();
         var ct = _now.Token;
         (Trouble, TroubleButton, _more, IsWaiting) = ("", null, null, false);
+        (_stale, _gone, _newest) = (false, false, null);
+        if (Where != All) _way = Ask.Of(Where);
         foreach (var d in Devices) d.IsLooking = false;
         Choose([]);
         _asChosen = quiet ? _asChosen : null;
         if (IsSearch) { _ = SearchAsync(ct); return; }
         IsRoots = Where != All && _path.Count == 0;
         Here();
-        _ = Where == All ? NewestAsync(quiet, ct) : FolderAsync(quiet, ct);
+        if (Where == All) _newest = NewestAsync(quiet, ct); else _ = FolderAsync(quiet, ct);
     }
 
     /// <summary>After 150 ms, not sooner: most lists are there by then.</summary>
     async Task Wait(CancellationToken ct) { try { await Task.Delay(150, ct); if (!ct.IsCancellationRequested) IsWaiting = true; } catch (OperationCanceledException) { } }
+
+    /// <summary>It came: no shapes now, and none 150 ms after it began either.</summary>
+    void Came(CancellationTokenSource waiting) { try { waiting.Cancel(); } catch (ObjectDisposedException) { /* a late part of a search that is over */ } IsWaiting = false; }
 
     async Task FolderAsync(bool quiet, CancellationToken ct, bool again = false)
     {
@@ -270,8 +316,7 @@ public sealed partial class FilesViewModel : ViewModelBase
         if (Rows.Count == 0) _ = Wait(got.Token);
         var a = dir.Length == 0 ? await Ask.RootsAsync(device, ct) : await Ask.ListAsync(device, dir, _sort, null, ct);
         if (ct.IsCancellationRequested) return;
-        got.Cancel();
-        IsWaiting = false;
+        Came(got);
         if (a.Why == "forgotten" && !again)
         {
             // It was away for long: its folders have other names for us now. The same way again, by what they're called.
@@ -330,6 +375,7 @@ public sealed partial class FilesViewModel : ViewModelBase
 
     void Say(FileAnswer a, string name)
     {
+        _gone = a.Why == "gone";
         (Trouble, TroubleButton) = a.Why switch
         {
             "off" => ($"{name} doesn't show its files to other devices", (string?)null),
@@ -345,13 +391,22 @@ public sealed partial class FilesViewModel : ViewModelBase
 
     // ---------------- the newest of all ----------------
 
-    async Task NewestAsync(bool quiet, CancellationToken ct)
+    /// <summary>The last time all of them were asked.</summary>
+    Task? _newest;
+
+    /// <param name="here">Only what is on this PC is looked at again; the others' stay as they are.</param>
+    async Task NewestAsync(bool quiet, CancellationToken ct, bool here = false)
     {
-        AsPictures = false;
-        if (!quiet || Rows.Any(r => r.Entry.Device.Length == 0)) Rows.Clear();
-        if (Rows.Count == 0) _ = Wait(ct);
-        var all = new List<FileEntry>();
-        await Task.WhenAll(Devices.Where(d => d.Id != All && Ask.Of(d.Id) is FilesAsk.Way.Full or FilesAsk.Way.Old).Select(async d =>
+        using var got = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (!here)
+        {
+            AsPictures = false;
+            if (!quiet || Rows.Any(r => r.Entry.Device.Length == 0)) Rows.Clear();
+            if (Rows.Count == 0) _ = Wait(got.Token);
+        }
+        var all = here ? Rows.Select(r => r.Entry).Where(e => e.Device != FilesHost.Self).ToList() : [];
+        void Put() => Show(all.OrderByDescending(i => i.Changed).DistinctBy(i => (i.Device, i.Id)).Take(60).ToList(), false);
+        await Task.WhenAll(Devices.Where(d => d.Id != All && (!here || d.Id == FilesHost.Self) && Ask.Of(d.Id) is FilesAsk.Way.Full or FilesAsk.Way.Old).Select(async d =>
         {
             var roots = (await Ask.RootsAsync(d.Id, ct)).Items.Where(r => r is { Locked: false, Icon: "downloads" or "desktop" or "documents" or "camera" or "pictures" });
             foreach (var r in roots)
@@ -359,12 +414,14 @@ public sealed partial class FilesViewModel : ViewModelBase
                 var found = await Ask.ListAsync(d.Id, r.Id, "new", null, ct);
                 if (ct.IsCancellationRequested) return;
                 all.AddRange(found.Items.Where(i => !i.IsFolder).Take(20).Select(i => i with { Where = $"{NameOf(d.Id)} · {r.Name}" }));
-                IsWaiting = false;
-                Show(all.OrderByDescending(i => i.Changed).DistinctBy(i => (i.Device, i.Id)).Take(60).ToList(), false);
+                if (here) continue;
+                Came(got);
+                Put();
             }
         }));
         if (ct.IsCancellationRequested) return;
-        IsWaiting = false;
+        if (here) { Put(); if (Rows.Count > 0) Trouble = ""; }
+        Came(got);
         if (Rows.Count == 0) Trouble = "What's new on your devices shows here";
     }
 
@@ -396,7 +453,8 @@ public sealed partial class FilesViewModel : ViewModelBase
         (IsRoots, AsPictures) = (false, false);
         Here();
         Rows.Clear();
-        _ = Wait(ct);
+        using var got = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _ = Wait(got.Token);
         var text = _typed;
         var kind = _kind.Length > 0 ? _kind : null;
         var ranks = new Dictionary<FileRow, int>();
@@ -416,7 +474,7 @@ public sealed partial class FilesViewModel : ViewModelBase
                 while (at < Rows.Count && (ranks[Rows[at]] < rank || ranks[Rows[at]] == rank && Rows[at].Entry.Changed >= i.Changed)) at++;
                 Rows.Insert(at, row);
             }
-            if (Rows.Count > 0) IsWaiting = false;
+            if (Rows.Count > 0) Came(got);
         }
         var wrong = await Task.WhenAll(who.Select(async d =>
         {
@@ -428,7 +486,7 @@ public sealed partial class FilesViewModel : ViewModelBase
         // The last parts were posted before their question ended.
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
         if (ct.IsCancellationRequested) return;
-        IsWaiting = false;
+        Came(got);
         if (Rows.Count > 0) return;
         if (wrong.Length > 0 && wrong.All(a => !a.Ok)) Say(wrong[0], who.Count == 1 ? who[0].Name : "That");
         else Trouble = who.Count == 0 ? $"{NameOf(Where)} can't be searched now" : $"Nothing called “{text}”";
@@ -518,7 +576,7 @@ public sealed partial class FilesViewModel : ViewModelBase
 
     [RelayCommand] void OpenChosen() { if (One is { } o) Open(o); }
     [RelayCommand] void ShowChosen() { if (One is { } o && _app.Core.SharedFiles.OwnPath(o.Entry.Id) is { } p) PlatformShell.RevealInFolder(p); }
-    [RelayCommand] void KeepChosen() { foreach (var g in Chosen.GroupBy(c => c.Entry.Device).ToList()) if (g.Key != FilesHost.Self) foreach (var some in g.Select(c => c.Entry).Chunk(50)) Fetch(some, open: false); Choose([]); }
+    [RelayCommand] void KeepChosen() { foreach (var g in Chosen.GroupBy(c => c.Entry.Device).ToList()) if (g.Key != FilesHost.Self) foreach (var some in g.Select(c => c.Entry).Chunk(FilesHost.MostFetched)) Fetch(some, open: false); Choose([]); }
 
     [RelayCommand]
     async Task OpenThere()
@@ -559,16 +617,45 @@ public sealed partial class FilesViewModel : ViewModelBase
         Choose([]);
         foreach (var g in chosen.GroupBy(c => c.Entry.Device))
         {
-            if (g.Key == FilesHost.Self) { _ = SpaceActions.SendFilesAsync(_app, target, g.Select(r => _app.Core.SharedFiles.OwnPath(r.Entry.Id)).OfType<string>().ToList()); continue; }
-            if (g.Key == to) continue;
-            var files = g.Select(c => c.Entry).ToList();
-            var item = Add(new(files.Count == 1 ? files[0].Name : $"{files.Count} files") { Line = $"From {NameOf(g.Key)} to {target.Name}…" });
-            var a = Ask.Of(g.Key) == FilesAsk.Way.Full ? await Ask.HandOnAsync(g.Key, files, to) : new(false, "failed");
-            if (a.Ok) { End(item, $"It's on {target.Name}", false); continue; }
-            // It can't reach that one itself: by way of this PC.
-            Coming.Remove(item);
-            var f = Fetch(files, open: false);
-            if (await f.Finished) await SpaceActions.SendFilesAsync(_app, target, f.Here.Values.ToList());
+            if (g.Key == FilesHost.Self)
+            {
+                var paths = g.Select(r => _app.Core.SharedFiles.OwnPath(r.Entry.Id)).OfType<string>().ToList();
+                if (g.Count() - paths.Count is > 0 and var no) End(Add(new(no == 1 ? "1 file" : $"{no} files")), "Not on this PC any more", true);
+                if (paths.Count > 0) _ = SpaceActions.SendFilesAsync(_app, target, paths);
+                continue;
+            }
+            if (g.Key != to) await HandOn(target, g.Key, g.Select(c => c.Entry).ToList());
+        }
+    }
+
+    /// <summary>From that device straight to another one, as many at once as one question may name. What didn't get there goes by way of this PC.</summary>
+    async Task HandOn(SpaceDevice target, string from, IReadOnlyList<FileEntry> files)
+    {
+        var item = Add(new(files.Count == 1 ? files[0].Name : $"{files.Count} files") { Line = $"From {NameOf(from)} to {target.Name}…" });
+        var left = new List<FileEntry>();
+        var asked = 0;
+        foreach (var some in files.Chunk(FilesHost.MostFetched))
+        {
+            var a = Ask.Of(from) == FilesAsk.Way.Full ? await Ask.HandOnAsync(from, some, target.Id) : new(false, "failed");
+            left.AddRange(a.Ok ? some.Where(f => a.Missing.Contains(f.Id)) : some);
+            asked += some.Length;
+            if (asked < files.Count) item.Line = $"From {NameOf(from)} to {target.Name}, {asked - left.Count} of {files.Count}";
+        }
+        var there = files.Count - left.Count;
+        if (left.Count == 0) { End(item, files.Count == 1 ? $"It's on {target.Name}" : $"They're on {target.Name}", false); return; }
+        if (there > 0) End(item, $"{there} of {files.Count} are on {target.Name}", false); else item.Leaves?.Invoke();
+        await ByWayOfHere(target, left);
+    }
+
+    async Task ByWayOfHere(SpaceDevice target, IReadOnlyList<FileEntry> files)
+    {
+        foreach (var some in files.Chunk(FilesHost.MostFetched))
+        {
+            var f = Fetch(some, open: false, again: rest => _ = ByWayOfHere(target, rest));
+            await f.Finished;
+            // What came goes on, also when not everything did: the line says which didn't, and has "Again".
+            if (f.Why == "stopped") return;
+            if (!f.Here.IsEmpty) await SpaceActions.SendFilesAsync(_app, target, f.Here.Values.ToList());
         }
     }
 
@@ -594,12 +681,12 @@ public sealed partial class FilesViewModel : ViewModelBase
         _ = Task.Delay(trouble ? 15000 : 9000).ContinueWith(_ => Ui.Post(() => item.Leaves?.Invoke()), TaskScheduler.Default);
     }
 
-    FileFetch Fetch(IReadOnlyList<FileEntry> files, bool open)
+    FileFetch Fetch(IReadOnlyList<FileEntry> files, bool open, Action<IReadOnlyList<FileEntry>>? again = null)
     {
         var f = Ask.Fetch(files);
         var item = _fetches[f] = Add(new(f.Name) { Line = $"From {NameOf(f.Device)}…" });
         item.Stops = f.Stop;
-        item.Repeats = () => Fetch(files.Where(x => !f.Here.ContainsKey(x.Id)).ToList(), open);
+        item.Repeats = () => { var rest = files.Where(x => !f.Here.ContainsKey(x.Id)).ToList(); if (again is null) Fetch(rest, open); else again(rest); };
         item.Opens = () => { if (f.Here.Values.FirstOrDefault() is { } p) PlatformShell.Open(f.Here.Count == 1 && AgentFiles.MayOpen(p) ? p : Path.GetDirectoryName(p)!); };
         item.Shows = () => { if (f.Here.Values.FirstOrDefault() is { } p) PlatformShell.RevealInFolder(p); };
         // Only what is known to be harmless opens by itself.
@@ -607,6 +694,8 @@ public sealed partial class FilesViewModel : ViewModelBase
         if (f.IsOver) Tell(f, item);
         return f;
     }
+
+    static string Are(int n) => n == 1 ? "1 is here" : $"{n} are here";
 
     void Tell(FileFetch f, ComingItem item)
     {
@@ -626,7 +715,8 @@ public sealed partial class FilesViewModel : ViewModelBase
         {
             null => $"Here, from {from}",
             "stopped" => "Stopped",
-            "notFound" or "forgotten" when f.Here.Count > 0 => $"{f.Here.Count} are here, the others are gone from {from}",
+            "notFound" or "forgotten" when f.Here.Count > 0 => $"{Are(f.Here.Count)}, the others are gone from {from}",
+            "failed" or "silent" or "gone" or "off" when f.Here.Count > 0 => $"{Are(f.Here.Count)}, the others didn't come",
             "notFound" or "forgotten" => $"It isn't on {from} any more",
             "denied" => $"{from} keeps this to itself",
             "cloud" => $"It's only in {from}'s cloud",

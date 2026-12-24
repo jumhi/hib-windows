@@ -272,7 +272,7 @@ public partial class MainViewModel : ViewModelBase
             case "look": var look = Page(key, () => new LookViewModel(_app, this)); look.Refresh(); (content, title, stand) = (look, "Your desk", Stand.Beside); break;
             case "notifications": (content, title, device, stand) = (Notifications, "Notifications", Phone, Stand.Beside); break;
             case "apps": (content, title, device, stand) = (Apps, "Apps", Phone, Stand.Beside); break;
-            case "files": var files = Page(key, () => new FilesViewModel(_app, Desk)); content = files; files.Shown(); break;
+            case "files": var files = Page(key, () => new FilesViewModel(_app, Desk) { InSight = () => CurrentContent is FilesViewModel && _app.MainWindow is { IsVisible: true, WindowState: not Avalonia.Controls.WindowState.Minimized } }); content = files; files.Shown(); break;
             case "agent" or "agent.key" or "agent.memory" when _app.Features is { } f:
                 var agent = Page("agent", () => new PhoneAgentViewModel(_app, f) { Go = Navigate });
                 (agent.ShowSettings, agent.ShowMemory) = (key == "agent.key", key == "agent.memory");
@@ -522,6 +522,9 @@ public partial class MainViewModel : ViewModelBase
     }
 
     // ---------------- staying right ----------------
+
+    /// <summary>The window is seen again after it was put away.</summary>
+    public void SeenAgain() { if (CurrentContent is FilesViewModel f) f.Back(); }
 
     /// <summary>The page that's open reads everything again.</summary>
     void RefreshPage()
