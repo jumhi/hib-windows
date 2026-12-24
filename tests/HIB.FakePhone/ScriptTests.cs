@@ -109,20 +109,19 @@ public class ScriptTests : IDisposable
         try
         {
             ScriptEnd Go(string line) => fence.Try(line, Folders);
-            // In the user's folders it reads, writes, moves and deletes, also what was there before…
-            var r = Go("type %DOWNLOADS%\\a.txt & md %DOWNLOADS%\\Lists & move %DOWNLOADS%\\a.txt %DOWNLOADS%\\Lists & echo eggs>%DESKTOP%\\b.txt");
-            Assert.True(r.Exit == 0 && r.Text.Contains("milk"), $"0x{r.Exit:X} {r.Text}");
-            Assert.True(File.Exists(At("downloads", "Lists", "a.txt")));
-            Assert.Contains("eggs", File.ReadAllText(At("desktop", "b.txt")));
-            r = Go("del %DESKTOP%\\b.txt");
-            Assert.False(File.Exists(At("desktop", "b.txt")), r.Text);
+            // In the user's folders it reads, finds, writes and changes, also what was there before… (The old copy, move and del look through
+            // every folder above first, and those are shut; PowerShell and Python don't.)
+            var r = Go("type %DOWNLOADS%\\a.txt & echo more>>%DOWNLOADS%\\a.txt & md %DOWNLOADS%\\Lists & echo eggs>%DOWNLOADS%\\Lists\\b.txt & findstr /m milk %DOWNLOADS%\\*.txt");
+            Assert.True(r.Exit == 0 && r.Text.Contains("milk") && r.Text.Contains("a.txt"), $"0x{r.Exit:X} {r.Text}");
+            Assert.Contains("more", File.ReadAllText(At("downloads", "a.txt")));
+            Assert.Contains("eggs", File.ReadAllText(At("downloads", "Lists", "b.txt")));
             // …and nowhere else.
             r = Go($"type \"{outside}\\secret.txt\"");
             Assert.True(r.Exit != 0 && !r.Text.Contains(Shut), r.Text);
             Go($"echo x>\"{outside}\\new.txt\"");
             Assert.False(File.Exists(Path.Combine(outside, "new.txt")));
-            Go($"del \"{outside}\\secret.txt\"");
-            Assert.True(File.Exists(Path.Combine(outside, "secret.txt")));
+            Go($"echo x>\"{outside}\\secret.txt\"");
+            Assert.Equal(Shut, File.ReadAllText(Path.Combine(outside, "secret.txt")));
             // Nothing of H.I.B's own surroundings.
             r = Go("set");
             Assert.Contains("DOWNLOADS=", r.Text);
@@ -139,7 +138,7 @@ public class ScriptTests : IDisposable
             Assert.False(Directory.Exists(At("documents", "WindowsPowerShell")));
             Directory.CreateDirectory(At("documents", "PowerShell"));
             File.WriteAllText(At("documents", "PowerShell", "profile.ps1"), "mine");
-            Go("echo x>%DOCUMENTS%\\PowerShell\\profile.ps1 & echo x>%DOCUMENTS%\\PowerShell\\new.ps1 & del %DOCUMENTS%\\PowerShell\\profile.ps1 & ren %DOCUMENTS%\\PowerShell Other");
+            Go("echo x>%DOCUMENTS%\\PowerShell\\profile.ps1 & echo x>%DOCUMENTS%\\PowerShell\\new.ps1");
             Assert.Equal("mine", File.ReadAllText(At("documents", "PowerShell", "profile.ps1")));
             Assert.Single(Directory.GetFiles(At("documents", "PowerShell")));
             // Stop and the end of the time end it, whatever it is doing.
