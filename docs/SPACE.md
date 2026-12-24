@@ -656,6 +656,10 @@ offset) and that arrangement is what Roam's cursor follows, edge segment by edge
 `QueryDisplayConfig` target `monitorFriendlyDeviceName`), `"mmW":1196,"mmH":337` (physical size; Mac:
 `CGDisplayScreenSize`; Windows: EDID from the monitor's registry key; 0 = unknown), `"builtIn":true|false`,
 `"pxW":5120,"pxH":1440` (native pixels), `"scale":1.0`. Unknown mm → assume 0.25 mm per point/DIP.
+**A computer's screens among themselves** (2026-12-24, `localRects` / `LocalMm`, the same on every computer): what touches in the OS arrangement (within 2 points) touches in the room, each
+screen at its own size. From the primary outwards, the longest shared edge first; edges within 24 points of each other stay in line (lower or left first, then upper or right), else the middle of the shared
+part does. What touches nothing keeps desktop origin × the primary's mm per point (before this, everything did: a point of a MacBook is smaller than one of a monitor, so the monitor stood 15 cm over the MacBook
+and there was no way from one to the other).
 
 ### 10.2 Room coordinates and `roomLayout` (peer link, both ways)
 - Room space is millimetres, x right, y down. Each computer is one **group**: its screens keep the OS
@@ -1301,6 +1305,9 @@ computer that shares that monitor).
   monitor this PC: <name> <key> · guess <input> · <connector>` at start and on display changes.
 
 ### 18.7 The mouse goes where the eyes are (2026-12-23)
+- **On the Mac the computer whose screens it is stays, the other copy comes to it** (2026-12-24): rearranging displays in System Settings moves the shared monitor and the PC's copy with it, never the MacBook. The result is
+  stored and sent as an ordinary edit (a new `rev`), so the PC still stands there when the Mac's picture leaves the monitor.
+- After `ctlRelease` (someone used the other computer's own mouse) a cursor on a dark screen goes back there only once it was really moved (60 points).
 Haitham: "left of my MacBook is that monitor. If it shows Windows, I enter Windows. If it shows macOS, the mouse appears there. And put something that moves while it loads."
 - The place in the room never changes; what the mouse finds there is the computer the monitor shows (§18.4's dark screens do that).
 - **Its own button:** reads every second; a new value counts once it was read twice (0.25 s later), no answer after three times (`MonitorWatch`, same cases on both). When the computer shown changes and no
@@ -1723,3 +1730,12 @@ Haitham: "sharing the same API key, with different memory of course." So all of 
 - **Claude Code** (Mac so far: `ask_claude_code`): asked every time. It runs with its own login and limits; H.I.B never lifts them.
 - **News**: computer to phone, main link: `{"type":"aiNews","data":{"title":"…","text":"…"}}` when a routine or a job ended; title at most 80 characters, text 400. The phone shows a notification.
 - **Pointing** (`agentDo` op `show`, `x`, `y`, `says`; Mac so far): a ring on the screen of the computer that is looked at. Clicks go through it.
+
+### 25.1 The assistant's light goes to the computer you name (2026-12-24)
+Haitham: "whenever I tell you, go to JARVIS, the icon for the AI goes there."
+`{"type":"assistantHere","data":{"on":true,"side":"left|right","mood":"listening|hearing|thinking|speaking|working|asking","x":0.4,"y":0.6}}` peer link, from the computer whose assistant it is: when it goes there (it uses that
+computer, brings a file there, or was only told to go), when its mood changes, and every 4 s. `x`,`y` (0…1 of the main screen, optional): it clicks there. `{"on":false}`: it leaves.
+- The computer that hears it draws the light: in through `side` (where the other computer stands), above the taskbar, to `x`,`y` and back. Gone after 13 s of silence or with the link. Clicks go through it, it never takes the focus, and it
+  is left out of pictures of the screen. It only shows; it allows nothing.
+- "Go to JARVIS" with nothing to do there is the tool `go_to_device`: it waits there until it is called back, has work elsewhere, or ten minutes passed. No screen is looked at for that.
+- Drawn on Windows so far; sent by the Mac so far.

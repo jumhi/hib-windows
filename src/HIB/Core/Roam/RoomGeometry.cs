@@ -214,15 +214,60 @@ public static class RoomGeometry
         return (Round(w), Round(h));
     }
 
-    /// <summary>Each screen in mm relative to the computer's desktop origin (OS arrangement × mm per DIP; sizes their own).</summary>
+    /// <summary>Screens this close in the OS arrangement (DIPs) touch; edges this close line up.</summary>
+    const double Touch = 2, LineUp = 24;
+
+    /// <summary>
+    /// Each screen in mm relative to the computer's desktop origin, at its own size, arranged as in the OS: what touches there touches here (points can't
+    /// simply be multiplied: one of a MacBook is smaller than one of an ordinary monitor). From the primary outwards, always the longest shared edge next;
+    /// lower (or left) edges that line up stay lined up, else the upper (right) ones, else the middle of the shared part does. One that touches nothing:
+    /// the primary's mm per DIP. The same on every computer (the Mac's RoomGeometry.localRects).
+    /// </summary>
     public static IReadOnlyList<RoamRect> LocalMm(IReadOnlyList<RoomScreenSpec> screens)
     {
+        if (screens.Count == 0) return Array.Empty<RoamRect>();
         var k = MmPerDip(screens);
-        return screens.Select(s =>
+        var all = screens.Select(s => { var (w, h) = SizeMm(s); return new RoamRect(s.X * k, s.Y * k, w, h); }).ToArray();
+        var first = PrimaryIndex(screens);
+        var placed = new SortedSet<int> { first };
+        var left = Enumerable.Range(0, screens.Count).Where(i => i != first).ToList();
+        while (left.Count > 0)
         {
-            var (w, h) = SizeMm(s);
-            return new RoamRect(s.X * k, s.Y * k, w, h);
-        }).ToList();
+            var (bi, bj, on, best) = (-1, -1, RoamSide.Left, 0.0);
+            foreach (var i in left)
+                foreach (var j in placed)
+                {
+                    RoomScreenSpec a = screens[i], b = screens[j];
+                    var tall = Math.Min(a.Y + a.H, b.Y + b.H) - Math.Max(a.Y, b.Y);
+                    var wide = Math.Min(a.X + a.W, b.X + b.W) - Math.Max(a.X, b.X);
+                    var (side, length) = Math.Abs(a.X + a.W - b.X) <= Touch && tall > Touch ? (RoamSide.Left, tall)
+                        : Math.Abs(a.X - (b.X + b.W)) <= Touch && tall > Touch ? (RoamSide.Right, tall)
+                        : Math.Abs(a.Y + a.H - b.Y) <= Touch && wide > Touch ? (RoamSide.Above, wide)
+                        : Math.Abs(a.Y - (b.Y + b.H)) <= Touch && wide > Touch ? (RoamSide.Below, wide) : (RoamSide.Left, 0.0);
+                    if (length > best) (bi, bj, on, best) = (i, j, side, length);
+                }
+            if (bi < 0) { placed.Add(left[0]); left.RemoveAt(0); continue; }
+            RoomScreenSpec s = screens[bi], n = screens[bj];
+            var (r, own) = (all[bj], all[bi]);
+            all[bi] = on switch
+            {
+                RoamSide.Left or RoamSide.Right => new RoamRect(on == RoamSide.Left ? r.X - own.W : r.X + r.W, Along(s.Y, s.Y + s.H, own.H, n.Y, n.Y + n.H, r.Y, r.H, true), own.W, own.H),
+                _ => new RoamRect(Along(s.X, s.X + s.W, own.W, n.X, n.X + n.W, r.X, r.W, false), on == RoamSide.Above ? r.Y - own.H : r.Y + r.H, own.W, own.H),
+            };
+            placed.Add(bi);
+            left.Remove(bi);
+        }
+        return all;
+    }
+
+    /// <summary>Where a screen [a0, a1] (DIPs) of <paramref name="size"/> mm begins beside its neighbour [n0, n1], which lies at r0 and is r mm long.</summary>
+    static double Along(double a0, double a1, double size, double n0, double n1, double r0, double r, bool farFirst)
+    {
+        bool near = Math.Abs(a0 - n0) <= LineUp, far = Math.Abs(a1 - n1) <= LineUp;
+        if (far && (farFirst || !near)) return r0 + r - size;
+        if (near) return r0;
+        var c = (Math.Max(a0, n0) + Math.Min(a1, n1)) / 2;
+        return r0 + (c - n0) / (n1 - n0) * r - (c - a0) / (a1 - a0) * size;
     }
 
     public static RoamRect LocalBounds(IReadOnlyList<RoomScreenSpec> screens) => RoamRect.Union(LocalMm(screens));

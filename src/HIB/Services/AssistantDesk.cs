@@ -25,6 +25,7 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
     {
         _app = app;
         _computers = app.Core.Assistant;
+        Visit = new AssistantVisit(app);
         _computers.Host.Changed += () => Ui.Post(Sync);
         _computers.Host.Stopped += (owner, run) =>
         {
@@ -34,6 +35,9 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
 
     /// <summary>Does H.I.B show the assistant's own switches or its question? Set by the window's view model.</summary>
     public Func<bool> ShowsPermissions { set => _computers.Host.ShowsPermissions = value; }
+
+    /// <summary>Another computer's assistant whose light is here now.</summary>
+    public AssistantVisit Visit { get; }
 
     // ---------------- the pill ----------------
 
@@ -88,6 +92,7 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
 
     public void Dispose()
     {
+        Visit.Dispose();
         Pill?.Close();
         Pill = null;
     }

@@ -222,7 +222,11 @@ public sealed class RoamController
     RoomMap RoomFull => _roomFull ?? _room;
 
     /// <summary>§18.4: this computer's dark screens (a shared monitor showing another computer).</summary>
-    public void SetDark(IReadOnlyList<RoamDarkScreen> dark) => _dark = dark.ToList();
+    public void SetDark(IReadOnlyList<RoamDarkScreen> dark)
+    {
+        if (!dark.SequenceEqual(_dark)) _handsThere = null; // the monitor changed: the cursor goes where the eyes are
+        _dark = dark.ToList();
+    }
 
     public IReadOnlyList<RoamDarkScreen> Dark => _dark;
 
@@ -298,6 +302,13 @@ public sealed class RoamController
         if (RoamGeometry.ScreenAt(cx, cy, _pixels) is var di and >= 0 && _dark.FirstOrDefault(x => x.LocalScreen == _displays[di].Id) is { } dark)
         {
             SetHint(null);
+            // Someone just used the other computer's own mouse: this one goes back there when it is really moved, not when the desk shakes.
+            if (_handsThere is { } was)
+            {
+                if (was == default) _handsThere = (cx, cy);
+                else if (Math.Abs(cx - was.X) + Math.Abs(cy - was.Y) > 60 * scale) _handsThere = null;
+                if (_handsThere is not null) return;
+            }
             if (!anyButton) CrossDark(dark, _displays[di], cx, cy);
             return; // never by an edge from a dark screen
         }
@@ -542,6 +553,7 @@ public sealed class RoamController
     /// <summary>Goes to <paramref name="n"/> at (<paramref name="vx"/>, <paramref name="vy"/>) (its DIPs), leaving this PC over <paramref name="side"/> at (cx, cy).</summary>
     void Enter(RoamNeighbor n, double vx, double vy, RoamSide side, double cx, double cy, double scale, double? inset = null)
     {
+        _handsThere = null;
         _target = n;
         _vx = vx;
         _vy = vy;
@@ -1082,8 +1094,11 @@ public sealed class RoamController
     /// <summary>ctlRelease: someone touched the target's own mouse/keyboard — come home where we left.</summary>
     public void Released(string peerId)
     {
-        if (_target is { } t && string.Equals(t.PeerId, peerId, StringComparison.OrdinalIgnoreCase)) ComeHome(_exit, sendLeave: true);
+        if (_target is { } t && string.Equals(t.PeerId, peerId, StringComparison.OrdinalIgnoreCase)) { _handsThere = default((double, double)); ComeHome(_exit, sendLeave: true); }
     }
+
+    /// <summary>Since the other computer's own mouse was used: where the cursor stood here then (default: not known yet).</summary>
+    (double X, double Y)? _handsThere;
 
     /// <summary>The link went away: release at once, nothing sent.</summary>
     public void LinkLost(string peerId)

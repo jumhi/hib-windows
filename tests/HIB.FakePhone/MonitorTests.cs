@@ -399,6 +399,36 @@ public class MonitorTests
         Assert.Equal((960.0, 540.0), h.Uncaptured);
     }
 
+    [Fact]
+    public void After_the_other_computers_own_mouse_was_used_a_shaking_desk_doesnt_take_the_cursor_back()
+    {
+        var h = new RecordingHost();
+        var c = new RoamController(h);
+        c.SetDisplays(new[] { PcDell });
+        var there = new RoamRect(1512, 0, 1920, 1080);
+        c.SetNeighbors(new[] { new RoamNeighbor(Mac, Mac, RoamSide.Left, new[] { new RoamRect(0, 0, 1512, 982), there }, "mac", true) });
+        c.SetDark(new[] { new RoamDarkScreen(PcDell.Id, Mac, there) });
+        void Used()
+        {
+            c.Handle(RoamInput.Pointer(480, 270, false));
+            if (c.Mode == RoamMode.Home) c.Handle(RoamInput.Pointer(580, 270, false));
+            Assert.Equal(RoamMode.Away, c.Mode);
+            c.Released(Mac);
+            Assert.Equal(RoamMode.Home, c.Mode);
+        }
+        Used();
+        for (var i = 0; i < 20; i++) c.Handle(RoamInput.Pointer(480 + i % 3, 270 - i % 2, false));
+        Assert.Equal(RoamMode.Home, c.Mode);
+        c.Handle(RoamInput.Pointer(530, 300, false)); // really moved
+        Assert.Equal(RoamMode.Away, c.Mode);
+        // The monitor changed and came back in between: at once again.
+        c.Released(Mac);
+        c.SetDark(Array.Empty<RoamDarkScreen>());
+        c.SetDark(new[] { new RoamDarkScreen(PcDell.Id, Mac, there) });
+        c.Handle(RoamInput.Pointer(480, 270, false));
+        Assert.Equal(RoamMode.Away, c.Mode);
+    }
+
     // ---------------- over the peer link ----------------
 
     sealed class SharedDesk : IAsyncDisposable
@@ -480,6 +510,20 @@ public class MonitorTests
         // On the PC its own screen isn't dark: moving mid-screen stays here.
         d.PcInput.Raise(RoamInput.Pointer(960, 540, false));
         Assert.Equal(RoamMode.Home, d.Pc.Core.Roam.Mode);
+    }
+
+    [Fact]
+    public void Screens_that_touch_in_macOS_touch_in_the_room_whatever_their_points_measure()
+    {
+        // Haitham's desk on 2026-12-24 (the same numbers in the Mac's MonitorLogicTests).
+        RoomScreenSpec retina = new("r", "Retina", 0, 0, 1728, 1117, 344, 223, BuiltIn: true), shared = new("l", "L24-4e", -1920, 37, 1920, 1080, 530, 301);
+        var mm = RoomGeometry.LocalMm([retina, shared]);
+        Assert.Equal(new RoamRect(0, 0, 344, 223), mm[0]);
+        Assert.Equal(new RoamRect(-530, -78, 530, 301), mm[1]); // left of it, the lower edges in line
+        var above = RoomGeometry.LocalMm([retina, shared with { X = 0, Y = -1080 }]);
+        Assert.Equal(new RoamRect(0, -301, 530, 301), above[1]);
+        var far = RoomGeometry.LocalMm([retina, shared with { X = 3000 }]); // touches nothing: as it was
+        Assert.Equal(3000 * 344 / 1728.0, far[1].X, 6);
     }
 
     [Fact]

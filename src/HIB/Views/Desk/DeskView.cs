@@ -548,7 +548,7 @@ public sealed partial class DeskView : Panel
     private static partial bool SystemParametersInfo(uint action, uint param, ref int value, uint flags);
 
     /// <summary>Windows › Accessibility › Visual effects › Animation effects is off.</summary>
-    static bool SystemWantsCalm()
+    internal static bool SystemWantsCalm()
     {
         if (!OperatingSystem.IsWindows()) return false;
         try { var on = 1; return SystemParametersInfo(0x1042, 0, ref on, 0) && on == 0; }
