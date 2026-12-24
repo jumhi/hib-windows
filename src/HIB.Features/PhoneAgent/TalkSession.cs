@@ -174,7 +174,8 @@ public sealed class TalkSession : ObservableObject
             if (_agent.Ended is { } end) await SayAsync(end.Text, ct);
             Again();
         }
-        catch (OperationCanceledException) { }
+        catch when (ct.IsCancellationRequested) { } // it was ended meanwhile
+        catch (OperationCanceledException) { Again(); }
         catch (Exception ex) { Problem = ex is PhoneAgentApiException ? ex.Message : "That didn't get through. Say it again?"; Again(); }
     }
 

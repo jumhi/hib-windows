@@ -95,7 +95,7 @@
             <TextBlock Text="What can I do for you?" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,14"/>
             <StackPanel IsVisible="{Binding NeedsKey}" Spacing="12" Margin="0,0,0,10">
               <TextBlock Text="It needs a key to think with. One from Google is free." Classes.tried="{Binding Tried}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
-              <Button Classes="primary" Content="Add a key" Command="{Binding AddKeyCommand}" HorizontalAlignment="Center" MinWidth="130"/>
+              <Button Classes="primary" Content="Add a key" Command="{Binding AddKeyCommand}" HorizontalAlignment="Center" HorizontalContentAlignment="Center" MinWidth="130"/>
             </StackPanel>
             <StackPanel IsVisible="{Binding !NeedsKey}" Spacing="9">
               <ContentControl Content="{Binding Last}" HorizontalAlignment="Center">

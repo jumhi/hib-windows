@@ -171,14 +171,14 @@ The Mac's tenth page, Automations, is left out until Windows can run them (row 1
 
 | # | Today | New place |
 |---|---|---|
-| 93 ✓ | Ask, Run, Stop, status, usage | Bar: Assistant; Desk: the ask bar |
-| 94 ✓ | Steps with a picture after each | Bar: Assistant |
+| 93 ✓ | Ask, Stop, what it does now; talking with it | Bar: Assistant, at the bottom; Desk: the ask bar |
+| 94 ✓ | Steps with a picture after each | Bar: Assistant, under the last answer: "What it did"; while it works its last picture. Memory, rules and routines: Memory |
 | 95 ✓ | Its questions (answer, skip) and approvals | Assistant; a line at the bottom of every page |
-| 96 ✓ | Gemini or Claude, model, own model name | Settings › Assistant |
-| 97 ✓ | Key: save, test, remove, where to get one (kept with DPAPI) | Settings › Assistant |
+| 96 ✓ | Gemini or Claude, model, own model name | Assistant: Key and voice; Settings › Assistant |
+| 97 ✓ | Key: save, test, remove, where to get one (kept with DPAPI) | Assistant: Key and voice; Settings › Assistant |
 | 98 ✓ | It uses the phone, this PC, and the other computers | Same |
 | 99 ✓ | Let my assistant use this computer | Settings › Assistant |
-| 100 ✓ | What it can't use now (wireless debugging off, no key) | Assistant: said there, with Change its key; Phone › Controls: Connect its screen |
+| 100 ✓ | What it can't use now (wireless debugging off, no key) | Assistant: said there, with Add a key and Connect it; Phone › Controls: Connect its screen |
 
 ## This PC
 
@@ -251,8 +251,15 @@ They work and are stored, but can't be reached in 1.13.0. They get one, on the d
 | N9 ✓ | Came from it lately, arrived here lately | Device pages |
 | N10 ✓ | Move mouse there | Computer › Controls |
 | N11 ✓ | Keep my mouse on this PC, as a switch (a shortcut today) | This PC › Controls |
-| N12 – | Live voice assistant ("Hey Jarvis", or a button). Only after everything above is good | Not in: a separate stage later |
+| N12 ✓ | Talk with the assistant: press the light, mute, it leaves by itself and counts the last seconds. Calling it by its name is not in | Assistant, at the bottom; Key and voice |
 | N13 ✓ | A newer H.I.B is told, once a day at most, and loaded only on Update, checked against the release's checksums (`Services/Updates.cs`) | Settings › General, Desk |
+| N14 ✓ | Living landscapes behind the desk, with the light of the hour and wind | Your desk (from the desk; Settings › General: How the desk looks) |
+| N15 ✓ | Devices put anywhere on the desk, hidden, and how each one acts; the same on all devices | Your desk |
+| N16 ✓ | The music of every device: control it, pull it onto another one | Desk: the cover in the corner |
+| N17 ✓ | This PC's sound on another device | Desk: the cover; Settings › Sound: Play this PC's sound on my other devices |
+| N18 ✓ | The last ten conversations, on this PC only | Assistant, at the side |
+| N19 ✓ | What it remembers: read, put right, forget | Assistant: Memory; Settings › Assistant: What it remembers |
+| N20 ✓ | Follow me: the page he left is offered where he sits down; the music too if he wants | Settings › General: Follow me, Take music along |
 
 ## On the Mac, not on Windows
 

@@ -250,6 +250,26 @@ public class AssistantPageTests
     }
 
     [AvaloniaFact]
+    public async Task What_follows_him_is_offered_large_enough_for_two_steps_away()
+    {
+        static async Task<Size> Of(double size, string? name)
+        {
+            var took = false;
+            var w = new HintPillWindow("Continue from Studio Mac: example.org", Icons.Globe, "Continue", false, () => took = true, () => { }, size);
+            w.Show();
+            for (var i = 0; i < 30; i++) { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); await RoamUiTests.PumpUntil(() => false, 30); }
+            if (name is not null && Environment.GetEnvironmentVariable("HIB_DESIGN_DIR") is { } dir) w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name + ".png"));
+            w.Main!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(took);
+            var s = w.Bounds.Size;
+            w.Close();
+            return s;
+        }
+        var (usual, large) = (await Of(1, null), await Of(1.5, "follow-pill"));
+        Assert.InRange(large.Width / usual.Width, 1.4, 1.6);
+    }
+
+    [AvaloniaFact]
     public async Task In_a_small_window_the_earlier_ones_come_when_they_are_asked_for()
     {
         var (h, _) = await StartAsync(new Size(820, 560));

@@ -56,7 +56,7 @@ If a new version doesn't suit you: **Start › Go back to the H.I.B from before*
   a text box. It works away from home too, with Tailscale
 - The phone's screen in a window, phone apps in their own windows, and the phone's sound on the PC
 - Find the phone, or ring it
-- **Assistant:** tell it what to do, and it uses your phone, this PC or your other computers, step by step.
+- **Assistant:** tell it what to do, by voice or in writing, and it uses your phone, this PC or your other computers, step by step.
   It finds files on any of them and sends them to any other
 - Take a picture with the phone, and it lands here, ready to paste
 

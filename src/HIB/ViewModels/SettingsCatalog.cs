@@ -102,7 +102,7 @@ public sealed class SettingsCatalog
                 v => { if (v) { _app.DeskStart.TryAgain(); HIB.Views.Desk.DeskSurfaces.TryAgain(); } _app.Desk.Flat = !v; })),
         Group("By itself",
             On("handoff", "Offer to carry on where I was", "The page you had in front on the other device, when you come here", "continue handoff resume browser tab page", () => _app.Core.Handoff.On, v => _app.Core.Handoff.On = v),
-            On("follow", "Follow me", "When you walk to another device, that page is offered there at once. This PC notices you by its mouse and keyboard; it has no camera part",
+            On("followme", "Follow me", "When you walk to another device, that page is offered there at once. This PC notices you by its mouse and keyboard; it has no camera part",
                 "near walk presence come along", () => _app.Core.Follow.On, v => _app.Core.Follow.On = v, () => _app.Core.Handoff.On),
             On("followmusic", "Take music along", "What plays here goes on there", "near walk follow song", () => _app.Core.Follow.WithMusic, v => _app.Core.Follow.WithMusic = v, () => _app.Core.Handoff.On && _app.Core.Follow.On),
             On("suggest", "Suggest what I usually do", () => _app.Next.ByThemselves is var n and > 0 ? $"{n} {(n == 1 ? "thing happens" : "things happen")} by itself" : "Learned on this PC, and it stays here", "predict suggestions habits routine learn", () => _app.Next.On, v => _app.Next.On = v),
