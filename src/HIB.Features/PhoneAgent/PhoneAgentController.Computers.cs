@@ -99,20 +99,59 @@ public sealed partial class PhoneAgentController
     private static readonly HashSet<string> ForThePhone = ["tap", "long_press", "swipe", "key"];
     private static readonly HashSet<string> OnEither = ["type_text", "open_app", "list_apps", "screenshot"];
 
+    /// <summary>Which computer it draws on: the one that was named, the one in use, or this PC. It takes hold of it by itself, so "write that on
+    /// my Mac" is one step.</summary>
+    private async Task<ToolResult> DrawAsync(JsonObject input, CancellationToken ct)
+    {
+        string Str(string k) => (Json.Str(input[k]) ?? "").Trim();
+        var on = _using;
+        if (Str("device") is { Length: > 0 } said)
+        {
+            var (phone, c) = AgentWords.Find(said, PhoneName, AllComputers());
+            if (phone) return new ToolResult("Drawing works on the computers, not on the phone's screen yet. Offer to draw it on a computer.", IsError: true);
+            if (c is null) return NoSuchDevice();
+            on = c;
+        }
+        on ??= AllComputers().FirstOrDefault(c => c.IsThis);
+        if (on is null) return NoSuchDevice();
+        if (on.Problem is not null) return new ToolResult(AgentWords.Problem(on.Problem, on.Called), IsError: true);
+        // Something written needs no look at that screen, so nothing of it is seen either.
+        if (Str("kind") is "write" or "board" or "change" or "clear")
+        {
+            if (_opened.Add(on.Id) && await AskAsync(on, "begin", Begin(), ct) is var b && Json.Bool(b["ok"]) != true)
+            {
+                _opened.Remove(on.Id);
+                return Json.Str(b["error"]) == "stopped" ? StoppedByUser(on) : new ToolResult(Explain(b, on), IsError: true);
+            }
+            return await ShowAsync(on, input, ct);
+        }
+        if (_using?.Id == on.Id) return await ShowAsync(on, input, ct);
+        var use = await UseAsync(on.Name, ct);
+        if (use.IsError) return use;
+        if (Str("kind") == "sketch" || Str("on").Length == 0) return new ToolResult($"You are on {on.Called} now and this is its screen. Nothing is drawn yet: call show_on_screen again with the words on the thing, or its place in this picture.", ChangesScreen: true);
+        foreach (var k in new[] { "x", "y", "x2", "y2" }) input[k] = 0; // a place in another screen's picture
+        await SeeAsync(ct); // that computer finds it by its words in what it shows now
+        return await ShowAsync(on, input, ct) with { ChangesScreen = true };
+    }
+
     /// <summary>Draws on that computer's screen. With <c>wait</c> it comes back when the person has pressed there or let a minute pass.</summary>
     private async Task<ToolResult> ShowAsync(AgentComputer c, JsonObject input, CancellationToken ct)
     {
         string kind = Json.Str(input["kind"]) ?? "circle", says = Json.Str(input["says"]) ?? "";
         var wait = Json.Bool(input["wait"]) == true;
-        if (kind != "clear") AppendAction(kind == "write" ? "Write on the screen" : $"Show {(says.Length == 0 ? "where" : says.Length > 60 ? says[..60] + "…" : says)}");
+        if (kind != "clear") AppendAction(kind switch { "write" => "Write on the screen", "board" => "Build a dashboard", "sketch" => "Draw a picture", "change" => "Change what it drew", _ => null } ?? $"Show {(says.Length == 0 ? "where" : says.Length > 60 ? says[..60] + "…" : says)}");
         var fields = new JsonObject { ["kind"] = kind, ["says"] = says, ["wait"] = wait };
-        foreach (var k in new[] { "x", "y", "x2", "y2" }) fields[k] = JsonValue.Create(Json.Number(input[k]));
+        foreach (var k in new[] { "x", "y", "x2", "y2", "size" }) if (input[k] is not null) fields[k] = JsonValue.Create(Json.Number(input[k]));
+        foreach (var k in new[] { "on", "place", "color", "points" }) if (Json.Str(input[k]) is { Length: > 0 } v) fields[k] = v;
+        if (Json.Bool(input["stay"]) == true) fields["stay"] = true;
         var r = await AskAsync(c, "show", fields, ct);
         if (Json.Str(r["error"]) == "stopped") return StoppedByUser(c);
         if (Json.Bool(r["ok"]) != true) return new ToolResult(Json.Str(r["text"]) ?? "H.I.B there can't draw on its screen yet: it needs the newest version. Say in words where it is.", IsError: true);
         var on = Json.Str(r["on"]) is { Length: > 0 } label ? $" It is around “{label}”." : "";
         if (kind == "clear") return new ToolResult("The screen is clear again.");
-        if (kind == "write") return new ToolResult("The user can read it on the screen now.");
+        if (kind == "change") return new ToolResult("Changed. The user sees it now.");
+        if (kind == "sketch") return new ToolResult("The user sees the drawing now. It stays half a minute, or until they say so with stay.");
+        if (kind is "write" or "board") return new ToolResult("The user can read it on the screen now.");
         if (!wait || r["id"] is null) return new ToolResult($"The user sees it now.{on} It goes by itself. If that isn't the right thing, look again and show the right one.");
         for (var i = 0; i < 150; i++)
         {
@@ -139,6 +178,7 @@ public sealed partial class PhoneAgentController
             AppendAction($"Wake {sleeper.Name}");
             return new ToolResult(await all.WakeAsync(sleeper.Id, ct));
         }
+        if (name == "show_on_screen") return await DrawAsync(input, ct);
         if (_using is not { } c)
         {
             if (ForComputers.Contains(name))
@@ -195,7 +235,6 @@ public sealed partial class PhoneAgentController
                 fields = new JsonObject { ["query"] = Str("query") };
                 line = $"See the apps on {c.Called}";
                 break;
-            case "show_on_screen": return await ShowAsync(c, input, ct);
             case "screenshot":
                 AppendAction($"Look at {c.Called}");
                 return new ToolResult("Fresh screenshot attached.", ChangesScreen: true);

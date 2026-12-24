@@ -1475,7 +1475,7 @@ folder's id or a path ("" = home, "Desktop/Work", "Documents"). A computer that 
 | `write` | `path` ("" = desktop), `name`, `text` | `files` with the new one |
 | `arrange` | `do` = `move` `copy` `rename` `zip` `trash` `new_folder`, `file`, `path`, `name` | `files` with the result |
 | `picture` | `what` = `wallpaper` `screen` `window` `clipboard`, `name` | `files` with the new one, in Pictures/H.I.B |
-| `script` | `lang` = `applescript` `shell`, `code`; Mac only so far, Windows says so in `text` | `text` (≤ 8000 letters) or `failed` with `text`; 60 s; `end` with the same `run` stops it |
+| `script` | `lang`, `code`, `arg` (§37.1; before that `applescript` and `shell` on a Mac only) | `text` (≤ 8000 letters) or `failed` with `text`; 60 s; `end` with the same `run` stops it |
 - **The computer itself keeps these, whatever the asking side allowed:** only the user's own folders and connected disks; never hidden folders, app data, the
   system. Links are resolved first. Main folders are never moved. Nothing is ever replaced ("name (2)"). `trash` is the Trash/Recycle Bin, never a real delete.
   Files that look like keys or password lists aren't read. It writes words, never something that runs, and a rename keeps the extension.
@@ -2376,3 +2376,13 @@ Two ops of §20.5. The asking computer shows the user every word of a script bef
 - One at a time, 60 seconds, 24 processes, 1.5 GB, all in one job: Stop, the end of the time or of H.I.B ends everything it started. H.I.B needs no administrator for it.
 - Words that would lead out (other users' rights, services, tasks, the registry, starting programs, the internet, files that hold keys, H.I.B itself) are refused before anybody is asked. That is a courtesy; the fence is what holds.
 - Files that hold keys in one of those folders could still be read by a script that hides their name; the user sees the script first, and the internet is shut.
+
+### 37.2 More to draw with, also on Windows (2026-12-25)
+§25.2 grows; what it says about clicks, passwords and pictures holds for all of this.
+- New `kind`s of `show`: `highlight` (a marker over the words, line by line), `spotlight` (everything but the thing goes dark; one at a time), `sketch` (its own picture), `board` (a dashboard), and `change` (the last thing drawn, a card before anything else: `size` times what it is, `place`, `says`, `color`, `stay`; it grows instead of being drawn again).
+- New fields: `on` (the words on the thing: it is found by them in what the screen shows now, before `x`,`y`), `size` (1 is normal; a card from 8 on fills the screen), `place` (`center`, `top left`…), `stay` (ten minutes, or until it is cleared),
+  `color` (blue, lime, yellow, orange, red, pink, purple, white, black; for a card its ground), `points` (a sketch: `x,y x,y; x,y x,y`, a semicolon where the pen lifts, at most 700 points).
+- A `board` is plain lines, at most 1400 characters and nine parts: `# Title`, `Sales = 12,400 | +8%`, `bars Steps: Mon 4200, Tue 8000`, `line Visits: 3, 5, 8`, `ring Battery: 72%` or `3 of 4`, `[x] done`, `[ ] open`, or a sentence. Numbers count up, bars grow, a ring fills. It stays 90 s.
+- A line looks like a brush's: thick in the middle, never quite even, three slightly different ones in turn, so it lives. Sparks when it comes to rest and when it was pressed. Still at once where the system is asked for less motion.
+- The mark goes along when its window is moved, and can't be seen while that window is put away or something lies on it. (Mac: also when the page is scrolled.) A small cross at its corner takes it away when the pointer rests on it: the only part that takes a click.
+- `begin` answers `"ink":2` where all of this is known. Without it: `highlight` is sent as `underline`, `spotlight` as `circle`, a `board` as a `write` with its lines in words, and no `sketch`.

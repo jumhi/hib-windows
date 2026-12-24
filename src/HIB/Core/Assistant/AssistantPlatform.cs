@@ -31,6 +31,8 @@ public interface IAssistantPlatform : IDisposable
     bool CanReach((int X, int Y)? point);
     /// <summary>The window at this desktop pixel, or the one the keyboard goes to (null). Null: the desktop, or none.</summary>
     AssistantWindow? WindowAt((int X, int Y)? point) => null;
+    /// <summary>How far this window goes from where it is now, and whether that point of it can be seen; the answer is null when it is closed. Null: can't be told.</summary>
+    Func<(int Dx, int Dy, bool Seen)?>? Follow(AssistantWindow window, (int X, int Y) point) => null;
     /// <summary>
     /// The words of the button at this desktop pixel, or of the button that has the focus (null), and whether the field with the focus
     /// looks something up. What is written in a field is never read. Empty when it takes longer than <paramref name="limit"/>.

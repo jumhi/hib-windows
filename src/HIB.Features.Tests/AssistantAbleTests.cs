@@ -50,4 +50,21 @@ public partial class AssistantTests
         await r.RunAsync("how are things");
         Assert.Contains(r.Model.Replies, x => x.Text.Contains("older version"));
     }
+
+    [Fact]
+    public async Task It_writes_on_another_computer_in_one_step_and_looks_before_it_points()
+    {
+        var c = new Computers { Answer = (_, op) => op == "show" ? Json_("""{"ok":true,"id":3,"on":"Send"}""") : null };
+        var r = Make(null, c, [Call("show_on_screen", new { kind = "board", device = "MacBook", says = "# Today\nSteps = 4,200" })],
+            [Call("show_on_screen", new { kind = "change", size = 2, color = "red" })],
+            [Call("show_on_screen", new { kind = "circle", device = "MacBook", on = "Send", x = 5, y = 6, says = "Here" })],
+            [Call("show_on_screen", new { kind = "arrow", device = "this PC", x = 5, y = 6, says = "Here" })], [Call("done", new { summary = "x" })]);
+        await r.RunAsync("show me");
+        Assert.Equal(["mac-1 begin", "mac-1 show"], c.Ops.Take(2)); // nothing of its screen was looked at for that
+        var shows = c.Asked.Where(a => a.Op == "show").ToList();
+        Assert.Equal(("", 2.0, "red"), (shows[1].Id, shows[1].Fields["size"]!.GetValue<double>(), shows[1].Fields["color"]!.GetValue<string>())); // no device in use: this PC
+        Assert.Equal(("mac-1", "Send", 0.0), (shows[2].Id, shows[2].Fields["on"]!.GetValue<string>(), shows[2].Fields["x"]!.GetValue<double>())); // by its words, not by a place in another picture
+        Assert.Equal(3, shows.Count); // without words it looks first
+        Assert.Contains(r.Model.Replies, x => x.Text.Contains("Nothing is drawn yet"));
+    }
 }

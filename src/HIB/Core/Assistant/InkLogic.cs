@@ -7,7 +7,10 @@ using System.Text.RegularExpressions;
 
 namespace HIB.Core.Assistant;
 
-public enum InkKind { Box, Circle, Underline, Arrow, Step, Write, Clear, Change }
+public enum InkKind { Box, Circle, Underline, Arrow, Step, Write, Clear, Change, Highlight, Spotlight, Sketch, Board }
+
+/// <summary>The colours it draws in; "in red" is meant as it is said.</summary>
+public enum InkTone { Blue, Lime, Yellow, Orange, Red, Pink, Purple, White, Black }
 
 public readonly record struct InkPoint(double X, double Y);
 
@@ -70,7 +73,15 @@ public sealed record InkMark(InkKind Kind, InkRect Frame, string Says = "", InkP
         double Of(double x, double y) => x + (y - x) * e;
         return (new InkRect(Of(a.X, Frame.X), Of(a.Y, Frame.Y), Math.Max(8, Of(a.W, Frame.W)), Math.Max(8, Of(a.H, Frame.H))), Math.Max(0.3, Of(WasK, K)));
     }
-    public bool Points => Kind is InkKind.Box or InkKind.Circle or InkKind.Underline or InkKind.Arrow;
+    /// <summary>Null: H.I.B's own blue.</summary>
+    public InkTone? Tone { get; init; }
+    /// <summary>What a sketch is made of, each line from 0 to 1 across its frame, so it can grow and move.</summary>
+    public IReadOnlyList<IReadOnlyList<InkPoint>> Lines { get; init; } = [];
+    public double PressedAt { get; init; }
+    /// <summary>Points at one thing. A step and a card stay beside others.</summary>
+    public bool Points => Kind is InkKind.Box or InkKind.Circle or InkKind.Underline or InkKind.Highlight or InkKind.Arrow or InkKind.Spotlight;
+    /// <summary>Paper with words on it, not a line around a thing.</summary>
+    public bool Card => Kind is InkKind.Write or InkKind.Board;
 }
 
 public static partial class InkRules
@@ -138,8 +149,8 @@ public static partial class InkRules
     public static string? Words(string? s, InkKind kind)
     {
         var lines = (s ?? "").Replace("\\n", "\n").Split('\n').Select(l => Spaces().Replace(l, " ").Trim()).Where(l => l.Length > 0);
-        var t = string.Join(kind == InkKind.Write ? "\n" : " ", lines);
-        var most = kind == InkKind.Write ? Longest : 90;
+        var t = string.Join(kind is InkKind.Write or InkKind.Board or InkKind.Change ? "\n" : " ", lines);
+        var most = kind switch { InkKind.Board or InkKind.Change => InkSheet.Longest, InkKind.Write => Longest, _ => 90 };
         if (t.Length > most) t = t[..(char.IsHighSurrogate(t[most - 1]) ? most - 1 : most)];
         return Secret().IsMatch(t) || SecretArabic().IsMatch(t) ? null : t;
     }
@@ -220,6 +231,18 @@ public static partial class InkRules
             case InkKind.Underline:
                 for (var i = 0; i <= 20; i++) list.Add(new InkPoint(f.X + f.W * i / 20, f.Bottom + 1 + Math.Sin(i / 20.0 * Math.PI * 2) * 1.6));
                 break;
+            case InkKind.Highlight: // a marker, line by line
+            {
+                var rows = Math.Clamp((int)Math.Round(f.H / 26), 1, 6);
+                for (var i = 0; i < rows; i++)
+                    for (var j = 0; j <= 10; j++) { double y = f.Y + f.H / rows * (i + 0.5), u = i % 2 == 0 ? j / 10.0 : 1 - j / 10.0; list.Add(new InkPoint(f.X + f.W * u, y + 1 - 2 * u)); }
+                break;
+            }
+            case InkKind.Spotlight:
+                for (var i = 0; i <= 32; i++) { var t = Math.PI * 0.75 + i / 32.0 * Math.PI * 2; list.Add(new InkPoint(f.MidX + Math.Cos(t) * (f.W / 2 + 16), f.MidY + Math.Sin(t) * (f.H / 2 + 16))); }
+                break;
+            case InkKind.Sketch: list.AddRange(Strokes(m, w, h).SelectMany(s => s)); break;
+            case InkKind.Board: list.AddRange(new InkSheet(m.Says).Tour(m)); break;
             case InkKind.Arrow:
                 var (from, to) = Arrow(f, m.From, w, h);
                 var (dx, dy) = (to.X - from.X, to.Y - from.Y);
@@ -273,18 +296,28 @@ public sealed class InkBoard
             m = m with { Number = _steps };
         }
         // One thing at a time: what was pointed at before makes room. Several in one breath stay together.
-        _marks.RemoveAll(x => x.Points && m.Kind != InkKind.Write && now - x.Begins > 3 || x.Kind == InkKind.Write && m.Kind == InkKind.Write || x.Ends <= now || x.Waits && m.Waits);
+        _marks.RemoveAll(x => x.Points && !m.Card && now - x.Begins > 3 || x.Card && m.Card || x.Kind == InkKind.Spotlight && m.Kind == InkKind.Spotlight || x.Ends <= now || x.Waits && m.Waits);
         while (_marks.Count >= InkRules.Most) _marks.RemoveAt(0);
-        var card = m.Kind == InkKind.Write;
+        var card = m.Card;
         var begins = Math.Max(now, _penFree);
-        var draws = card ? Math.Min(3.5, m.Says.Length / 90.0) : InkRules.Time(InkRules.Path(m, w, h));
+        var draws = m.Kind == InkKind.Board ? new InkSheet(m.Says).Time : card ? Math.Min(3.5, m.Says.Length / 90.0) : m.Kind == InkKind.Sketch ? Math.Clamp(InkRules.Length(InkRules.Path(m, w, h)) / 620, 0.6, 7) : InkRules.Time(InkRules.Path(m, w, h)); // a drawing is watched
         var seen = begins + draws + (card ? 0 : Reach);
         _penFree = card ? begins : seen + 0.15;
-        m = m with { Id = ++_last, Begins = begins, Draws = draws, Ends = seen + (m.Stays ? 600 : m.Waits ? 60 : card ? Math.Min(60, Math.Max(14, m.Says.Length / 11.0)) : m.Kind == InkKind.Step ? 30 : 12) };
+        m = m with { Id = ++_last, Begins = begins, Draws = draws, Ends = seen + Stay(m, 12) };
         _marks.Add(m);
         return m;
     }
 
+    static double Stay(InkMark m, double other) => m.Stays ? 600 : m.Waits ? 60 : m.Kind switch { InkKind.Board => 90, InkKind.Write => Math.Clamp(m.Says.Length / 11.0, 14, 60), InkKind.Step or InkKind.Sketch => 30, _ => other };
+    /// <summary>One of them taken away by the person.</summary>
+    public void Drop(int id) => _marks.RemoveAll(m => m.Id == id);
+    /// <summary>What it is around went somewhere else, and the mark with it.</summary>
+    public void Move(int id, double dx, double dy)
+    {
+        if (_marks.FindIndex(m => m.Id == id) is not (>= 0 and var i)) return;
+        var m = _marks[i];
+        _marks[i] = m with { Frame = m.Frame with { X = m.Frame.X + dx, Y = m.Frame.Y + dy }, From = m.From is { } f ? new InkPoint(f.X + dx, f.Y + dy) : null };
+    }
     public void Clear() { _marks.Clear(); _steps = 0; _penFree = 0; _gone = null; }
     public void Tidy(double now) { _gone = _marks.LastOrDefault(m => m.Ends <= now) ?? _gone; _marks.RemoveAll(m => m.Ends <= now); }
     /// <summary>The last one that went by itself: "make it bigger" still means it.</summary>
@@ -292,12 +325,12 @@ public sealed class InkBoard
 
     /// <summary>"Bigger", "in the middle", "ten times": the last thing drawn, a card before anything else. It stays the same one, so it grows
     /// instead of being drawn again. <paramref name="lay"/>: a card's frame at a size.</summary>
-    public InkMark? Change(double scale, string? says, bool stays, double w, double h, double now, Func<InkMark, InkMark> lay)
+    public InkMark? Change(double scale, string? says, bool stays, double w, double h, double now, Func<InkMark, InkMark> lay, InkTone? tone = null)
     {
         Tidy(now);
-        if ((_marks.LastOrDefault(x => x.Kind == InkKind.Write) ?? _marks.LastOrDefault() ?? _gone) is not { } old) return null;
-        var m = old with { K = InkRules.Scale(old.K * scale), Says = string.IsNullOrEmpty(says) ? old.Says : says, Stays = old.Stays || stays };
-        if (m.Kind == InkKind.Write) m = lay(m);
+        if ((_marks.LastOrDefault(x => x.Card) ?? _marks.LastOrDefault() ?? _gone) is not { } old) return null;
+        var m = old with { K = InkRules.Scale(old.K * scale), Says = string.IsNullOrEmpty(says) ? old.Says : says, Stays = old.Stays || stays, Tone = tone ?? old.Tone };
+        if (m.Card) m = lay(m);
         else if (m.Kind != InkKind.Arrow)
         {
             double fw = m.Frame.W * scale, fh = m.Frame.H * scale;
@@ -305,7 +338,7 @@ public sealed class InkBoard
         }
         var at = _marks.FindIndex(x => x.Id == old.Id);
         var (f, k) = old.At(now);
-        m = m with { Ends = now + (m.Stays ? 600 : m.Waits ? 60 : m.Kind == InkKind.Write ? Math.Min(60, Math.Max(14, m.Says.Length / 11.0)) : 14), Was = at < 0 ? null : f, WasK = k, ChangedAt = now };
+        m = m with { Ends = now + Stay(m, 14), Was = at < 0 ? null : f, WasK = k, ChangedAt = now };
         if (at >= 0) _marks[at] = m;
         else { _marks.Add(m = m with { Begins = now }); _gone = null; } // it had gone: it comes back
         return m;
@@ -318,9 +351,9 @@ public sealed class InkBoard
         for (var i = 0; i < _marks.Count; i++)
         {
             var m = _marks[i];
-            if (m.Kind is InkKind.Write or InkKind.Clear or InkKind.Change || m.Pressed || now <= m.Begins || !m.Frame.Grow(6).Has(p)) continue;
+            if (m.Card || m.Kind is InkKind.Clear or InkKind.Change or InkKind.Sketch || m.Pressed || now <= m.Begins || !m.Frame.Grow(6).Has(p)) continue;
             _pressed.Add(m.Id);
-            _marks[i] = m with { Pressed = true, Waits = false, Ends = Math.Min(m.Ends, now + 0.7) };
+            _marks[i] = m with { Pressed = true, PressedAt = now, Waits = false, Ends = Math.Min(m.Ends, now + 0.7) };
             any = true;
         }
         return any;
@@ -333,6 +366,11 @@ public sealed record InkAsk(InkKind Kind, string Says, bool Waits, (int X, int Y
     public double Scale { get; init; } = 1;
     public InkPlace? Place { get; init; }
     public bool Stays { get; init; }
+    public InkTone? Tone { get; init; }
+    /// <summary>The lines of a sketch.</summary>
+    public IReadOnlyList<IReadOnlyList<(int X, int Y)>> Lines { get; init; } = [];
+    /// <summary>How far the window under it has moved since, and whether the thing can be seen; null: the window is gone.</summary>
+    public Func<(int Dx, int Dy, bool Seen)?>? Follow { get; init; }
 }
 
 /// <summary>A box in desktop pixels.</summary>

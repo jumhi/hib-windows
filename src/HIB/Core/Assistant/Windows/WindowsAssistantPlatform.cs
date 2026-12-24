@@ -261,6 +261,23 @@ public sealed unsafe partial class WindowsAssistantPlatform : IAssistantPlatform
         return new string(buf, 0, Math.Max(0, InternalGetWindowText(hwnd, buf, 512))); // never waits for a hung app
     }
 
+    public Func<(int Dx, int Dy, bool Seen)?>? Follow(AssistantWindow window, (int X, int Y) point)
+    {
+        var hwnd = (nint)window.Handle;
+        RECT r = default;
+        using (Physical.Enter()) if (!GetWindowRect(hwnd, &r)) return null;
+        int x = r.Left, y = r.Top;
+        return () =>
+        {
+            using var physical = Physical.Enter();
+            RECT now = default;
+            if (!GetWindowRect(hwnd, &now)) return null;
+            if (IsIconic(hwnd) || !IsWindowVisible(hwnd)) return (0, 0, false);
+            int dx = now.Left - x, dy = now.Top - y;
+            return (dx, dy, GetAncestor(WindowFromPoint(new POINT { X = point.X + dx, Y = point.Y + dy }), 2) == hwnd);
+        };
+    }
+
     public AssistantWindow? WindowAt((int X, int Y)? point)
     {
         using var physical = Physical.Enter();
