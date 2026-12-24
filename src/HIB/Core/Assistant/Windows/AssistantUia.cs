@@ -1,6 +1,7 @@
 // H.I.B assistant on Windows: UI Automation, asked with a hard time limit (docs/SPACE.md §20). Plain COM through vtables, the
 // same way as Remote/Windows/UiaFocusWatcher:
 //  - IUIAutomation: slot 6 ElementFromHandle, 7 ElementFromPoint, 8 GetFocusedElement, 14 ControlViewWalker, 18 ControlViewCondition, 20 CreateCacheRequest.
+//    23 CreatePropertyCondition; IUIAutomationElement: 5 FindFirst.
 //  - IUIAutomationTreeWalker: slot 3 GetParentElement. IUIAutomationCacheRequest: slot 3 AddProperty. IUIAutomationElement: 8 FindAllBuildCache, 10 GetCurrentPropertyValue,
 //    12 GetCachedPropertyValue. IUIAutomationElementArray: 3 Length, 4 GetElement.
 // Each question runs on a thread of its own. An app that doesn't answer in time costs nothing but its answer, and no second
@@ -24,7 +25,7 @@ sealed unsafe partial class AssistantUia : IDisposable
     const int Descendants = 4;
     const int MostRead = 1500;
 
-    int _elementsBusy, _passwordBusy, _underBusy;
+    int _addressBusy, _elementsBusy, _passwordBusy, _underBusy;
 
     static Task<T> Ask<T>(Func<nint, T> question, T otherwise, Action done)
     {
@@ -150,6 +151,34 @@ sealed unsafe partial class AssistantUia : IDisposable
             WindowsAssistantPlatform.Release(e);
             WindowsAssistantPlatform.Release(walker);
         }
+    }
+
+    // ---------------- a browser's address (§27) ----------------
+
+    /// <summary>What the window is called and what stands in its first box to type in. Null: it has none, or didn't answer in time.</summary>
+    public Task<(string Title, string Address)?> AddressAsync(nint hwnd, TimeSpan limit)
+    {
+        if (Interlocked.CompareExchange(ref _addressBusy, 1, 0) != 0) return Task.FromResult<(string, string)?>(null);
+        var asked = Ask<(string, string)?>(uia =>
+        {
+            nint window = 0, edits = 0, box = 0;
+            try
+            {
+                if (((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)(*(nint**)uia)[6])(uia, hwnd, &window) < 0 || window == 0) return null;
+                VARIANT edit = default;
+                (edit.vt, edit.intVal) = (3, 50004 /* UIA_EditControlTypeId */);
+                if (((delegate* unmanaged[Stdcall]<nint, int, VARIANT, nint*, int>)(*(nint**)uia)[23])(uia, ControlType, edit, &edits) < 0 || edits == 0) return null;
+                if (((delegate* unmanaged[Stdcall]<nint, int, nint, nint*, int>)(*(nint**)window)[5])(window, Descendants, edits, &box) < 0 || box == 0) return null;
+                return Bool(box, IsPassword, cached: false) == true || Text(box, 30045 /* UIA_ValueValuePropertyId */, cached: false) is not { Length: > 0 } address ? null : (Text(window, Name, cached: false) ?? "", address);
+            }
+            finally
+            {
+                WindowsAssistantPlatform.Release(box);
+                WindowsAssistantPlatform.Release(edits);
+                WindowsAssistantPlatform.Release(window);
+            }
+        }, null, () => Volatile.Write(ref _addressBusy, 0));
+        return InTime.OrAsync(asked, limit, null);
     }
 
     // ---------------- password fields ----------------

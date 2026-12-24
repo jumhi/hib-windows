@@ -53,6 +53,11 @@ public sealed class AppController
         // Room: "Your desk" from the Devices tab, and by itself when a new computer joins (SPACE.md §10.4).
         Room = new RoomPresenter(this, autoOpen: lifetime is not null);
 
+        // §26 to §29: carrying on here, what you usually do next, and what H.I.B does by itself.
+        if (OperatingSystem.IsWindows()) core.Handoff.Front = HIB.Core.Assistant.Windows.FrontPage.ReadAsync;
+        Next = new Suggestions(this);
+        if (lifetime is not null) Next.Start();
+
         core.Link.ConnectionChanged += (_, connected) =>
         {
             if (connected) _connectedAt = DateTime.UtcNow;
@@ -128,6 +133,8 @@ public sealed class AppController
     public RoamHost Roam { get; }
     public RemoteHost Remote { get; }
     public AssistantDesk Assistant { get; }
+    /// <summary>What can be carried on here, and what you usually do now.</summary>
+    public Suggestions Next { get; }
     public RoomPresenter Room { get; }
     public HIB.Views.Flick.FlickCardManager Cards { get; }
     public SpaceUiHost? SpaceUi { get; }
@@ -174,6 +181,7 @@ public sealed class AppController
         try { SpaceUi?.Dispose(); } catch { }
         try { Roam.Dispose(); } catch { }
         try { Remote.Dispose(); } catch { }
+        try { Next.Dispose(); } catch { }
         try { Assistant.Dispose(); } catch { }
         try { Features?.Dispose(); } catch { }
         try { Core.Dispose(); } catch { }

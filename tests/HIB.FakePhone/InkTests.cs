@@ -93,6 +93,39 @@ public class InkTests
         foreach (var s in new[] { "This is where you change your password", "Click Send", "The PIN settings are here", "اضغط هنا" }) Assert.NotNull(InkRules.Words(s, InkKind.Box));
     }
 
+    [Fact]
+    public void Bigger_in_the_middle_and_over_the_whole_screen()
+    {
+        // Letters half as wide as they are high, lines a quarter apart.
+        static (double W, double H) Measure(double k, double width) => (9 * 7.5 * k, Math.Ceiling(60 * 7.5 * k / width) * 19 * k);
+        var normal = InkRules.Sheet(1, W, H, Measure);
+        Assert.Equal((350, 1, false), (normal.W, normal.K, normal.Full));
+        var twice = InkRules.Sheet(2, W, H, Measure);
+        Assert.True(twice.K == 2 && twice.W > 500 && !twice.Full);
+        var whole = InkRules.Sheet(10, W, H, Measure);
+        Assert.True(whole.Full && whole.W == W && whole.H == H && whole.K > 4);
+        Assert.Equal(1, InkRules.Scale(double.NaN));
+        Assert.Equal(new InkRect((W - 400) / 2, (H - 200) / 2, 400, 200), InkRules.Spot(400, 200, InkPlace.Of("Centered")!.Value, W, H));
+        Assert.Equal(new InkPlace(1, 0), InkPlace.Of("top right"));
+        Assert.Null(InkPlace.Of("somewhere"));
+        var b = new InkBoard();
+        Assert.Null(b.Change(2, null, false, W, H, 0, m => m));
+        var card = b.Add(new InkMark(InkKind.Write, new InkRect(10, 10, 350, 100), "Hello"), W, H, 0);
+        var big = b.Change(2, null, true, W, H, 1, m => m with { Frame = new InkRect(0, 0, 700, 200) })!;
+        Assert.Equal((card.Id, 2.0, true, 1), (big.Id, big.K, big.Stays, b.Marks.Count));
+        Assert.Equal(new InkRect(10, 10, 350, 100), big.At(1).Frame); // it grows from where it was
+        Assert.InRange(big.At(1.2).Frame.W, 351, 800);
+        Assert.Equal(700, big.At(3).Frame.W);
+        b.Clear();
+        b.Add(new InkMark(InkKind.Box, new InkRect(100, 100, 50, 20), "This"), W, H, 0);
+        b.Tidy(500); // it went by itself; "make it bigger" still means it
+        Assert.Equal(new InkRect(75, 90, 100, 40), b.Change(2, null, false, W, H, 501, m => m)!.Frame);
+        Assert.Single(b.Marks);
+        (string, double, double)[] all = [("Send", 10, 10), ("Send later", 200, 200), ("Senden", 5, 5), ("Send", 900, 900)];
+        Assert.Equal((0, 3, 1), (InkRules.Named("send", all, (0, 0)), InkRules.Named("Send", all, (800, 800)), InkRules.Named("Send later…", all, null)));
+        Assert.Null(InkRules.Named("Delete", all, null));
+    }
+
     sealed class Paper : IAssistantInk
     {
         public InkAsk? Asked;
@@ -119,6 +152,13 @@ public class InkTests
         Assert.Equal(new PixelBoxed(200, 200, 100, 40), paper.Asked!.Thing);
         Assert.True(paper.Asked.Waits);
         Assert.False((await Do("shown", new { id = 7 }))["pressed"]!.GetValue<bool>());
+        // By its words: it is found where it is now, whatever the picture said.
+        r = await Do("show", new { kind = "circle", x = 900, y = 600, on = "send", says = "Here" });
+        Assert.Equal("Send", r["on"]!.GetValue<string>());
+        Assert.Equal(new PixelBoxed(200, 200, 100, 40), paper.Asked!.Thing);
+        r = await Do("show", new { kind = "change", size = 10, place = "center", stay = true });
+        Assert.True(r["ok"]!.GetValue<bool>());
+        Assert.Equal((InkKind.Change, 10.0, InkPlace.Middle, true), (paper.Asked!.Kind, paper.Asked.Scale, paper.Asked.Place!.Value, paper.Asked.Stays));
         paper.Pressed = true;
         Assert.True((await Do("shown", new { id = 7 }))["pressed"]!.GetValue<bool>());
         Assert.False((await Do("show", new { kind = "write", says = "Type your password here" }))["ok"]!.GetValue<bool>());
@@ -154,6 +194,19 @@ public class InkTests
             Assert.Equal((false, true), ink.State(id));
             Assert.InRange(light.At.X, 280, 330); // beside what it shows
             Shot("ink-windows");
+            async Task Change(double by, string? place, string shot)
+            {
+                Assert.True(await ink.ShowAsync(new InkAsk(InkKind.Change, "", false, null, null, null, null, display) { Scale = by, Place = InkPlace.Of(place), Stays = true }) > 0);
+                await RoamUiTests.PumpUntil(() => false, 900);
+                Shot(shot);
+            }
+            await Change(2, "center", "ink-windows-bigger");
+            var bigger = ink.Marks.First(m => m.Kind == InkKind.Write);
+            Assert.InRange(bigger.Frame.MidX, 499, 501);
+            await Change(10, null, "ink-windows-whole");
+            Assert.True(ink.Marks.First(m => m.Kind == InkKind.Write) is { Full: true, Frame: { W: 1000, H: 640 } });
+            await Change(0.1, "bottom right", "ink-windows-small");
+            Assert.False(ink.Marks.First(m => m.Kind == InkKind.Write).Full);
             hand = (900, 600, true); // a click elsewhere is nothing
             await RoamUiTests.PumpUntil(() => false, 150);
             hand = (230, 212, false);

@@ -119,6 +119,9 @@ public partial class MainViewModel : ViewModelBase
         app.Desk.Changed += () => Ui.Post(RebuildLists);
         app.Anywhere.Changed += () => Ui.Post(RefreshPage);
         app.Updates.Changed += () => Ui.Post(RefreshPage);
+        app.Next.ActionsOf = id => new DevicePageViewModel(this, app, id).Everything();
+        app.Next.Changed += () => Ui.Post(ShowNext);
+        ShowNext();
         Notifications.CountChanged += _ => RefreshPage();
         if (app.Features is { } f)
         {
@@ -162,6 +165,18 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] public partial string DesktopName { get; set; } = "";
     /// <summary>What's typed in Settings' search.</summary>
     [ObservableProperty] public partial string SettingsQuery { get; set; } = "";
+    /// <summary>What can be carried on, and what you usually do now.</summary>
+    public ObservableCollection<NextItem> Next { get; } = new();
+    public bool HasNext => Next.Count > 0;
+    void ShowNext()
+    {
+        for (var i = 0; i < _app.Next.Items.Count; i++)
+            if (i >= Next.Count) Next.Add(_app.Next.Items[i]); else if (!Next[i].Equals(_app.Next.Items[i])) Next[i] = _app.Next.Items[i];
+        while (Next.Count > _app.Next.Items.Count) Next.RemoveAt(Next.Count - 1);
+        OnPropertyChanged(nameof(HasNext));
+        OnPropertyChanged(nameof(ShowsHint));
+    }
+
     /// <summary>What's typed in the desk's ask bar.</summary>
     [ObservableProperty] public partial string Ask { get; set; } = "";
     public Bitmap? AppIcon { get; } = ImageUtil.AppIcon();
@@ -181,7 +196,7 @@ public partial class MainViewModel : ViewModelBase
     public bool HasTitle => PageTitle is not null;
     public bool IsSettings { get; private set; }
     /// <summary>How the desk works, in one line, the first times and only while nothing else asks for attention.</summary>
-    public bool ShowsHint => IsDesk && _app.Desk.HintUses < 12 && !Anywhere.Asks && !HasNews;
+    public bool ShowsHint => IsDesk && _app.Desk.HintUses < 12 && !Anywhere.Asks && !HasNews && !HasNext;
     public bool HasAssistant => _app.Features is not null;
     public bool ShowsPhoneGlass => IsBeside && AtDevice == SpaceIds.Phone;
     /// <summary>What a screen reader says on arriving at a page.</summary>

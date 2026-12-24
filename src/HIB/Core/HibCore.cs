@@ -153,6 +153,18 @@ public sealed class HibCore : IDisposable
         Roam.GuardLines = GuardsElsewhere;
         Wake = new HIB.Core.Wake.WakeHost(Bus, () => space.ThisDeviceName, Options.DataDir, Options.Wake);
         Wake.Log += AddLog;
+        // §26 to §29: one clipboard also without the phone, carrying on, and looking after itself.
+        Everyday = new HIB.Core.Everyday.EverydayStore(Options.DataDir);
+        ClipPeers = new HIB.Core.Phone.ClipPeers(Bus, space, () => Clipboard, () => ClipboardBridge, () => Roam.Mode == HIB.Core.Roam.RoamMode.Away, space.PhoneHas, Path.Combine(Options.DataDir, "clipboard"));
+        ClipPeers.Log += AddLog;
+        Handoff = new HIB.Core.Everyday.Handoff(Bus, space, Everyday);
+        Handoff.Log += AddLog;
+        Care = new HIB.Core.Everyday.Care(Everyday)
+        {
+            Folders = () => [ClipPeers.Folder, Path.Combine(Options.DataDir, "incoming"), Path.Combine(Options.DataDir, "outgoing")],
+            LookAgain = space.FindLost,
+        };
+        Care.Log += AddLog;
         Link.ConnectionChanged += (_, connected) =>
         {
             if (!connected && Udp is not null) _ = Udp.BurstAsync();
@@ -192,6 +204,14 @@ public sealed class HibCore : IDisposable
     public HIB.Core.Guard.GuardDevices GuardsElsewhere { get; }
     /// <summary>Waking computers over the network (SPACE.md §23.7).</summary>
     public HIB.Core.Wake.WakeHost Wake { get; }
+    /// <summary>What §26 to §29 keep on this computer.</summary>
+    public HIB.Core.Everyday.EverydayStore Everyday { get; }
+    /// <summary>One clipboard for all computers (SPACE.md §26).</summary>
+    public HIB.Core.Phone.ClipPeers ClipPeers { get; }
+    /// <summary>Carry on where you were (SPACE.md §27).</summary>
+    public HIB.Core.Everyday.Handoff Handoff { get; }
+    /// <summary>H.I.B looks after itself (SPACE.md §29).</summary>
+    public HIB.Core.Everyday.Care Care { get; }
     /// <summary>The computers the assistant can use, this one included (SPACE.md §20).</summary>
     public HIB.Core.Assistant.AssistantComputers Assistant { get; }
 
@@ -235,6 +255,7 @@ public sealed class HibCore : IDisposable
         // SPACE.md §16: every clipboard write (phone link, Roam crossings, Flick text, login codes) goes through this one.
         Clipboard = new ClipboardSync(Link, Hub, Settings, bridge, interval, () => Space.ThisDeviceName);
         Clipboard.Log += AddLog;
+        ClipPeers.Use(Clipboard);
         Clipboard.Start();
     }
 
@@ -254,6 +275,7 @@ public sealed class HibCore : IDisposable
         SpaceEngine.Start();
         Guard.Start();
         Wake.Start();
+        if (Environment.GetEnvironmentVariable("HIB_PORT") is null) Care.Start();
         if (Options.EnableDiscovery && Settings.Discovery) StartDiscovery();
     }
 
@@ -355,6 +377,9 @@ public sealed class HibCore : IDisposable
 
     public void Dispose()
     {
+        ClipPeers.Dispose();
+        Handoff.Dispose();
+        Care.Dispose();
         Clipboard?.Dispose();
         Udp?.Dispose();
         Mdns?.Dispose();

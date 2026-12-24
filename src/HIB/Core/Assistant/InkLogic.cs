@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace HIB.Core.Assistant;
 
-public enum InkKind { Box, Circle, Underline, Arrow, Step, Write, Clear }
+public enum InkKind { Box, Circle, Underline, Arrow, Step, Write, Clear, Change }
 
 public readonly record struct InkPoint(double X, double Y);
 
@@ -27,6 +27,19 @@ public readonly record struct InkRect(double X, double Y, double W, double H)
     }
 }
 
+/// <summary>Where on the screen a card stands: 0 left or top, 0.5 the middle, 1 right or bottom.</summary>
+public readonly record struct InkPlace(double X, double Y)
+{
+    public static readonly InkPlace Middle = new(0.5, 0.5);
+    /// <summary>"center", "top left", "bottom"…; null: nothing said.</summary>
+    public static InkPlace? Of(string? s)
+    {
+        var t = (s ?? "").ToLowerInvariant();
+        bool l = t.Contains("left"), r = t.Contains("right"), u = t.Contains("top") || t.Contains("upper"), d = t.Contains("bottom") || t.Contains("lower");
+        return l || r || u || d || t.Contains("cent") || t.Contains("middle") ? new InkPlace(l ? 0 : r ? 1 : 0.5, u ? 0 : d ? 1 : 0.5) : null;
+    }
+}
+
 /// <summary>One mark, in DIPs of its screen. Seconds: when its drawing begins, how long that takes, when it goes.</summary>
 public sealed record InkMark(InkKind Kind, InkRect Frame, string Says = "", InkPoint? From = null, bool Waits = false)
 {
@@ -36,12 +49,88 @@ public sealed record InkMark(InkKind Kind, InkRect Frame, string Says = "", InkP
     public double Draws { get; init; }
     public double Ends { get; init; }
     public bool Pressed { get; init; }
+    /// <summary>How big its words and lines are; 1 is normal.</summary>
+    public double K { get; init; } = 1;
+    /// <summary>A card over the whole screen.</summary>
+    public bool Full { get; init; }
+    /// <summary>Until somebody clears it.</summary>
+    public bool Stays { get; init; }
+    /// <summary>What it was before the last change, and when that was: it grows instead of jumping.</summary>
+    public InkRect? Was { get; init; }
+    public double WasK { get; init; } = 1;
+    public double ChangedAt { get; init; } = -1000;
+
+    /// <summary>Its frame and size at this moment.</summary>
+    public (InkRect Frame, double K) At(double now)
+    {
+        if (Was is not { } a) return (Frame, K);
+        var t = Math.Clamp((now - ChangedAt) / 0.6, 0, 1);
+        if (t >= 1) return (Frame, K);
+        var e = 1 - Math.Exp(-7 * t) * Math.Cos(7 * t); // a spring that goes a little too far once
+        double Of(double x, double y) => x + (y - x) * e;
+        return (new InkRect(Of(a.X, Frame.X), Of(a.Y, Frame.Y), Math.Max(8, Of(a.W, Frame.W)), Math.Max(8, Of(a.H, Frame.H))), Math.Max(0.3, Of(WasK, K)));
+    }
     public bool Points => Kind is InkKind.Box or InkKind.Circle or InkKind.Underline or InkKind.Arrow;
 }
 
 public static partial class InkRules
 {
     public const int Most = 8, Longest = 600;
+
+    public const double Smallest = 0.6, Biggest = 40, Whole = 8;
+    public static double Scale(double k) => double.IsFinite(k) && k > 0 ? Math.Clamp(k, Smallest, Biggest) : 1;
+    /// <summary>Letters of labels grow, but a label stays a label.</summary>
+    public static double Letters(double k) => Math.Clamp(k, 0.8, 4);
+
+    /// <summary>How a card is laid out at a size: the biggest letters that size allows and the screen has room for. From eight times on it is the
+    /// whole screen. <paramref name="measure"/>: how wide the longest word and how high all of it is, at a letter size, in a width.</summary>
+    public static (double W, double H, double K, bool Full) Sheet(double wanted, double w, double h, Func<double, double, (double W, double H)> measure)
+    {
+        var k = Scale(wanted);
+        var full = k >= Whole;
+        double cw = full ? w : Math.Min(w - 40, 350 * Math.Max(1, Math.Pow(k, 0.8))), most = full ? h : h - 150;
+        (double, double) Pad(double q) => full ? (w * 0.12, h * 0.16) : (36 * Math.Clamp(q, 1, 2.6), 54 * Math.Clamp(q, 1, 2.2));
+        double? Fits(double q)
+        {
+            var (px, py) = Pad(q);
+            var m = measure(q, cw - px);
+            return m.W <= cw - px + 0.5 && m.H + py <= most ? full ? h : Math.Ceiling(m.H + py) : null;
+        }
+        if (Fits(k) is { } easy) return (cw, easy, k, full);
+        double low = 0.5, high = k;
+        for (var i = 0; i < 14; i++) { var mid = (low + high) / 2; if (Fits(mid) is not null) low = mid; else high = mid; }
+        return (cw, Fits(low) ?? most, low, full);
+    }
+
+    public static InkRect Spot(double cw, double ch, InkPlace p, double w, double h)
+    {
+        var x = p.X == 0 ? 28 : p.X == 1 ? w - cw - 28 : (w - cw) / 2;
+        var y = p.Y == 0 ? 48 : p.Y == 1 ? h - ch - 100 : (h - ch) / 2;
+        return new InkRect(Math.Max(0, x), Math.Max(0, y), cw, ch);
+    }
+
+    /// <summary>The thing with these words on it: the same words before a part of them, and of several the one nearest to where it was seen.</summary>
+    public static int? Named(string? words, IReadOnlyList<(string Label, double X, double Y)> all, (double X, double Y)? near)
+    {
+        static string Plain(string s)
+        {
+            var d = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD).Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark);
+            return string.Join(' ', new string(d.Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        }
+        var w = Plain(words ?? "");
+        if (w.Length == 0) return null;
+        int Good(string l)
+        {
+            var t = Plain(l);
+            if (t == w) return 3;
+            if (w.Length > 1 && $" {t} ".Contains($" {w} ")) return t.Length < w.Length * 4 + 12 ? 2 : 1;
+            return t.Length > 3 && $" {w} ".Contains($" {t} ") && t.Length * 2 >= w.Length ? 1 : 0;
+        }
+        double Far((string, double X, double Y) a) => near is { } p ? Math.Sqrt(Math.Pow(a.X - p.X, 2) + Math.Pow(a.Y - p.Y, 2)) : 0;
+        var rated = all.Select((a, i) => (I: i, Good: Good(a.Label), Far: Far(a))).ToList();
+        var top = rated.Count == 0 ? 0 : rated.Max(r => r.Good);
+        return top == 0 ? null : rated.Where(r => r.Good == top).MinBy(r => r.Far).I;
+    }
 
     public static InkKind Kind(string? s) => Enum.TryParse<InkKind>(s, true, out var k) && Enum.IsDefined(k) ? k : InkKind.Circle;
 
@@ -191,13 +280,36 @@ public sealed class InkBoard
         var draws = card ? Math.Min(3.5, m.Says.Length / 90.0) : InkRules.Time(InkRules.Path(m, w, h));
         var seen = begins + draws + (card ? 0 : Reach);
         _penFree = card ? begins : seen + 0.15;
-        m = m with { Id = ++_last, Begins = begins, Draws = draws, Ends = seen + (m.Waits ? 60 : card ? Math.Min(60, Math.Max(14, m.Says.Length / 11.0)) : m.Kind == InkKind.Step ? 30 : 12) };
+        m = m with { Id = ++_last, Begins = begins, Draws = draws, Ends = seen + (m.Stays ? 600 : m.Waits ? 60 : card ? Math.Min(60, Math.Max(14, m.Says.Length / 11.0)) : m.Kind == InkKind.Step ? 30 : 12) };
         _marks.Add(m);
         return m;
     }
 
-    public void Clear() { _marks.Clear(); _steps = 0; _penFree = 0; }
-    public void Tidy(double now) => _marks.RemoveAll(m => m.Ends <= now);
+    public void Clear() { _marks.Clear(); _steps = 0; _penFree = 0; _gone = null; }
+    public void Tidy(double now) { _gone = _marks.LastOrDefault(m => m.Ends <= now) ?? _gone; _marks.RemoveAll(m => m.Ends <= now); }
+    /// <summary>The last one that went by itself: "make it bigger" still means it.</summary>
+    InkMark? _gone;
+
+    /// <summary>"Bigger", "in the middle", "ten times": the last thing drawn, a card before anything else. It stays the same one, so it grows
+    /// instead of being drawn again. <paramref name="lay"/>: a card's frame at a size.</summary>
+    public InkMark? Change(double scale, string? says, bool stays, double w, double h, double now, Func<InkMark, InkMark> lay)
+    {
+        Tidy(now);
+        if ((_marks.LastOrDefault(x => x.Kind == InkKind.Write) ?? _marks.LastOrDefault() ?? _gone) is not { } old) return null;
+        var m = old with { K = InkRules.Scale(old.K * scale), Says = string.IsNullOrEmpty(says) ? old.Says : says, Stays = old.Stays || stays };
+        if (m.Kind == InkKind.Write) m = lay(m);
+        else if (m.Kind != InkKind.Arrow)
+        {
+            double fw = m.Frame.W * scale, fh = m.Frame.H * scale;
+            m = m with { Frame = new InkRect(m.Frame.MidX - fw / 2, m.Frame.MidY - fh / 2, fw, fh).With(new InkRect(6, 6, w - 12, h - 12)) ?? m.Frame };
+        }
+        var at = _marks.FindIndex(x => x.Id == old.Id);
+        var (f, k) = old.At(now);
+        m = m with { Ends = now + (m.Stays ? 600 : m.Waits ? 60 : m.Kind == InkKind.Write ? Math.Min(60, Math.Max(14, m.Says.Length / 11.0)) : 14), Was = at < 0 ? null : f, WasK = k, ChangedAt = now };
+        if (at >= 0) _marks[at] = m;
+        else { _marks.Add(m = m with { Begins = now }); _gone = null; } // it had gone: it comes back
+        return m;
+    }
 
     /// <summary>The person pressed there. A mark around it did its work and goes.</summary>
     public bool Press(InkPoint p, double now)
@@ -206,7 +318,7 @@ public sealed class InkBoard
         for (var i = 0; i < _marks.Count; i++)
         {
             var m = _marks[i];
-            if (m.Kind is InkKind.Write or InkKind.Clear || m.Pressed || now <= m.Begins || !m.Frame.Grow(6).Has(p)) continue;
+            if (m.Kind is InkKind.Write or InkKind.Clear or InkKind.Change || m.Pressed || now <= m.Begins || !m.Frame.Grow(6).Has(p)) continue;
             _pressed.Add(m.Id);
             _marks[i] = m with { Pressed = true, Waits = false, Ends = Math.Min(m.Ends, now + 0.7) };
             any = true;
@@ -216,7 +328,12 @@ public sealed class InkBoard
 }
 
 /// <summary>What to show, in desktop pixels of <paramref name="Display"/>.</summary>
-public sealed record InkAsk(InkKind Kind, string Says, bool Waits, (int X, int Y)? At, PixelBoxed? Asked, PixelBoxed? Thing, (int X, int Y)? From, HIB.Core.Remote.PixelBox Display);
+public sealed record InkAsk(InkKind Kind, string Says, bool Waits, (int X, int Y)? At, PixelBoxed? Asked, PixelBoxed? Thing, (int X, int Y)? From, HIB.Core.Remote.PixelBox Display)
+{
+    public double Scale { get; init; } = 1;
+    public InkPlace? Place { get; init; }
+    public bool Stays { get; init; }
+}
 
 /// <summary>A box in desktop pixels.</summary>
 public readonly record struct PixelBoxed(int X, int Y, int W, int H);
@@ -224,6 +341,7 @@ public readonly record struct PixelBoxed(int X, int Y, int W, int H);
 /// <summary>Draws on this computer's screen (the app has one; tests and no screen: none).</summary>
 public interface IAssistantInk
 {
+    /// <summary>The mark's number; 0: there was nothing to change.</summary>
     System.Threading.Tasks.Task<int> ShowAsync(InkAsk ask);
     (bool Pressed, bool There) State(int id);
     void Hide();

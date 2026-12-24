@@ -27,6 +27,12 @@ public interface IClipboardBridge
     /// <summary>Puts files on the clipboard; false when this clipboard can't.</summary>
     Task<bool> SetFilesAsync(System.Collections.Generic.IReadOnlyList<string> paths) => Task.FromResult(false);
     Task ClearAsync() => Task.CompletedTask;
+    /// <summary>§26: the formatting of the text that is there, and whether the app that copied it calls it a secret.</summary>
+    Task<(string? Html, bool Secret)> AboutAsync() => Task.FromResult<(string?, bool)>((null, false));
+    /// <summary>§26: text with its formatting, marked as a secret when it is one.</summary>
+    Task SetRichAsync(string text, string? html, bool secret) => SetTextAsync(text);
+    /// <summary>§26: the files and folders that were copied; null: none.</summary>
+    Task<System.Collections.Generic.IReadOnlyList<string>?> GetFilesAsync() => Task.FromResult<System.Collections.Generic.IReadOnlyList<string>?>(null);
     /// <summary>Cheap change counter (Windows GetClipboardSequenceNumber); null if unsupported.</summary>
     uint? ChangeCount { get; }
 }
@@ -37,6 +43,22 @@ public sealed record ClipboardEntry(bool FromPhone, string? Text, byte[]? Image,
 /// the origin's §2 id (<c>"phone"</c> for the phone).</summary>
 public sealed record Clip(string? Text, byte[]? Png, string Id, long Ts, string Origin)
 {
+    /// <summary>The same text with its formatting (§26).</summary>
+    public string? Html { get; init; }
+    /// <summary>A password: pasted like anything else, kept nowhere (§26).</summary>
+    public bool Secret { get; init; }
+    public const int MaxHtml = 500_000;
+
+    /// <summary>On the wire, to a computer (<c>clip</c>) or, without a picture, to the phone.</summary>
+    public System.Text.Json.Nodes.JsonObject ToWire()
+    {
+        var o = new System.Text.Json.Nodes.JsonObject { ["id"] = Id, ["ts"] = Ts, ["origin"] = Origin };
+        if (Text is not null) o["text"] = Text; else o["png"] = Convert.ToBase64String(Png ?? []);
+        if (Text is not null && Html is { Length: > 0 } h && Encoding.UTF8.GetByteCount(h) <= MaxHtml) o["html"] = h;
+        if (Secret) o["secret"] = true;
+        return o;
+    }
+
     public bool IsEmpty => string.IsNullOrEmpty(Text) && Png is not { Length: > 0 };
 
     /// <summary>What it holds (kind + sha256), to tell content apart.</summary>
@@ -81,7 +103,11 @@ public static class ClipIdentity
         var id = d.Str("id") is { Length: > 0 and <= 128 } i ? i : ContentId(text, png);
         var ts = d.Long("ts") is { } t && t > 0 ? t : now;
         var origin = d.Str("origin") is { Length: > 0 } o ? o : fallbackOrigin;
-        return new Clip(text, png, id, ts, origin);
+        return new Clip(text, png, id, ts, origin)
+        {
+            Html = text is not null && d.Str("html") is { Length: > 0 } h && Encoding.UTF8.GetByteCount(h) <= Clip.MaxHtml ? h : null,
+            Secret = d.Bool("secret") ?? false,
+        };
     }
 
     static byte[] Content(string? text, byte[]? png) => text is not null ? Encoding.UTF8.GetBytes(text) : png ?? Array.Empty<byte>();
@@ -118,7 +144,7 @@ public sealed class SeenIds
 }
 
 /// <summary>
-/// Two-way clipboard sync (SPACE.md §16). Watches the desktop clipboard every 2.5 s (connected or not; the Windows
+/// Two-way clipboard sync (SPACE.md §16). Watches the desktop clipboard twice a second (connected or not; the Windows
 /// sequence number makes an unchanged clipboard free), gives every user copy a new id, and is the only writer of the
 /// clipboard: what it applies is never sent out again as a copy. Text wins over images; text ≤ 1 MB, PNG ≤ 8 000 000.
 /// </summary>
@@ -171,7 +197,7 @@ public sealed class ClipboardSync : IDisposable
         _clipboard = clipboard;
         _ownId = ownId ?? (() => link.DesktopName);
         _clock = clock ?? ClipIdentity.NowMs;
-        _interval = interval ?? TimeSpan.FromSeconds(2.5);
+        _interval = interval ?? TimeSpan.FromSeconds(0.5);
         hub.ClipReceived += OnPhoneClip;
         link.ConnectionChanged += OnConnectionChanged;
     }
@@ -197,6 +223,12 @@ public sealed class ClipboardSync : IDisposable
 
     public event Action<ClipboardEntry>? EntryAdded;
     public event Action<string>? Log;
+    /// <summary>§26: something was copied here. Raised under the gate: don't wait in it.</summary>
+    public event Action<Clip>? Copied;
+    /// <summary>§26: files were copied here (when).</summary>
+    public event Action<long>? FilesCopied;
+    /// <summary>§26: a clip from elsewhere is on the clipboard now, and how it came.</summary>
+    public event Action<Clip, string>? Applied;
 
     string Own => _ownId();
 
@@ -270,6 +302,8 @@ public sealed class ClipboardSync : IDisposable
 
         string? text = null;
         byte[]? png = null;
+        (string? Html, bool Secret) about = (null, false);
+        var files = false;
         string? failure = null;
         var ok = false;
         for (var i = 0; i < attempts; i++)
@@ -290,7 +324,9 @@ public sealed class ClipboardSync : IDisposable
                     text = null;
                     if (_settings.ClipboardImages && _settings.ClipboardSync)
                         png = await _clipboard.GetImagePngAsync().WaitAsync(budget * 3).ConfigureAwait(false);
+                    if (png is not { Length: > 0 }) files = await _clipboard.GetFilesAsync().WaitAsync(budget).ConfigureAwait(false) is { Count: > 0 };
                 }
+                else about = await _clipboard.AboutAsync().WaitAsync(budget).ConfigureAwait(false);
                 ok = true;
                 break;
             }
@@ -315,6 +351,13 @@ public sealed class ClipboardSync : IDisposable
         if (text is null && png is null)
         {
             _lastChangeCount = count;
+            if (files && _baselined)
+            {
+                // Copied files: an older clip mustn't land on top of them.
+                Volatile.Write(ref _current, null);
+                (_currentSha, _localTs) = (null, _clock());
+                FilesCopied?.Invoke(_localTs);
+            }
             _baselined = true;
             return (true, null);
         }
@@ -337,10 +380,11 @@ public sealed class ClipboardSync : IDisposable
         // Without a counter only a content change can be seen; with one, copying the same thing again is a new clip.
         if (count is null && sha == _currentSha) return (true, null);
 
-        var clip = new Clip(text, png, ClipIdentity.NewId(), now, Own);
+        var clip = new Clip(text, png, ClipIdentity.NewId(), now, Own) { Html = about.Html, Secret = about.Secret };
         SetCurrent(clip, sha, now);
         _appliedSha = _appliedReadbackSha = null;
         Event("copied", clip, "local");
+        if (_settings.ClipboardSync && !clip.TooBig && (clip.Png is null || _settings.ClipboardImages)) Copied?.Invoke(clip);
         return (true, clip);
     }
 
@@ -369,7 +413,7 @@ public sealed class ClipboardSync : IDisposable
         if (!ok) return false;
         _seen.Add(clip.Id);
         Event(catchUp ? "sent(catch-up)" : "sent", clip, "phone");
-        if (!catchUp) EntryAdded?.Invoke(new ClipboardEntry(false, clip.Text, clip.Png, DateTimeOffset.Now));
+        if (!catchUp && !clip.Secret) EntryAdded?.Invoke(new ClipboardEntry(false, clip.Text, clip.Png, DateTimeOffset.Now));
         return true;
     }
 
@@ -381,7 +425,7 @@ public sealed class ClipboardSync : IDisposable
         {
             await ObserveLockedAsync(ReadAttempts, ReadRetryDelay).ConfigureAwait(false);
             // Never back to where it came from (a clip from the phone), never one of unknown age.
-            if (_current is not { IsEmpty: false } c || string.Equals(c.Origin, ClipIdentity.Phone, StringComparison.OrdinalIgnoreCase) || c.Ts <= 0) return;
+            if (_current is not { IsEmpty: false } c || string.Equals(c.Origin, ClipIdentity.Phone, StringComparison.OrdinalIgnoreCase) || c.Ts <= 0 || c.Secret) return;
             if (_clock() - c.Ts > (long)CatchUpMaxAge.TotalMilliseconds) return;
             await SendLockedAsync(c, catchUp: true).ConfigureAwait(false);
         }
@@ -413,6 +457,9 @@ public sealed class ClipboardSync : IDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            // The plain text came first and is still there: now its formatting is here too.
+            if (clip.Html is not null && _current is { Html: null } plain && plain.Id == clip.Id && _currentSha == clip.Sha)
+                return await WriteLockedAsync(clip).ConfigureAwait(false);
             if (_seen.Contains(clip.Id))
             {
                 Event("ignored(seen)", clip, via);
@@ -437,7 +484,8 @@ public sealed class ClipboardSync : IDisposable
             Event("applied", clip, via);
         }
         finally { _gate.Release(); }
-        if (via == "phone") EntryAdded?.Invoke(new ClipboardEntry(true, clip.Text, clip.Png, DateTimeOffset.Now));
+        Applied?.Invoke(clip, via);
+        if (via == "phone" && !clip.Secret) EntryAdded?.Invoke(new ClipboardEntry(true, clip.Text, clip.Png, DateTimeOffset.Now));
         return applied;
     }
 
@@ -448,7 +496,8 @@ public sealed class ClipboardSync : IDisposable
         {
             try
             {
-                if (clip.Text is { } text) await _clipboard.SetTextAsync(text).ConfigureAwait(false);
+                if (clip.Text is { } rich && (clip.Html is not null || clip.Secret)) await _clipboard.SetRichAsync(rich, clip.Html, clip.Secret).ConfigureAwait(false);
+                else if (clip.Text is { } text) await _clipboard.SetTextAsync(text).ConfigureAwait(false);
                 else await _clipboard.SetImageAsync(clip.Png!).ConfigureAwait(false);
                 string? readback = null;
                 if (clip.Png is not null)
@@ -521,6 +570,52 @@ public sealed class ClipboardSync : IDisposable
             if (ok) Event("applied", clip, "local");
             return ok;
         }
+        finally { _gate.Release(); }
+    }
+
+    // ---------------- the other computers (§26) ----------------
+
+    /// <summary>What a computer that was just linked gets: the clip here, if it is a real one, fresh, and not from there.</summary>
+    public async Task<Clip?> CatchUpForAsync(string device)
+    {
+        if (!_settings.ClipboardSync) return null;
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await ObserveLockedAsync(ReadAttempts, ReadRetryDelay).ConfigureAwait(false);
+            return _current is { IsEmpty: false, TooBig: false, Secret: false, Ts: > 0 } c && !HIB.Core.Space.SpaceIds.Same(c.Origin, device) && _clock() - c.Ts <= (long)CatchUpMaxAge.TotalMilliseconds
+                   && (c.Png is null || _settings.ClipboardImages) ? c : null;
+        }
+        catch (Exception ex) { Say("[clip] catch-up failed: " + ex.GetType().Name); return null; }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>A clip from another computer that the phone can't have: it goes on to the phone as the same clip.</summary>
+    public Task PassToPhoneAsync(Clip clip) => SendIfCurrentAsync(clip);
+
+    public bool IsOn => _settings.ClipboardSync;
+
+    /// <summary>Something was copied here after <paramref name="ts"/>.</summary>
+    public async Task<bool> HasNewerAsync(long ts)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try { await ObserveLockedAsync(1, TimeSpan.Zero).ConfigureAwait(false); return _localTs > ts - SkewAllowanceMs; }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>Files that came from another computer, ready to paste. False: something newer was copied meanwhile.</summary>
+    public async Task<bool> PutFilesAsync(IReadOnlyList<string> paths, long ts)
+    {
+        if (await HasNewerAsync(ts).ConfigureAwait(false)) return false;
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!await _clipboard.SetFilesAsync(paths).ConfigureAwait(false)) return false;
+            Volatile.Write(ref _current, null);
+            (_currentSha, _localTs, _lastChangeCount, _baselined) = (null, ts, _clipboard.ChangeCount, true);
+            return true;
+        }
+        catch (Exception ex) { Say("[clip] write failed: " + ex.GetType().Name); return false; }
         finally { _gate.Release(); }
     }
 

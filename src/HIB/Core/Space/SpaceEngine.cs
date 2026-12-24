@@ -198,6 +198,21 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
 
     public PeerNetwork Network => _net;
 
+    /// <summary>§27: the linked computer somebody used last, at most this many seconds ago.</summary>
+    public string? LastUsed(double within)
+        => _net.Links.Select(l => (l.PeerId, Ago: l.PeerLastActiveAt is { } at ? (DateTime.UtcNow - at).TotalSeconds : double.MaxValue)).Where(x => x.Ago < within).OrderBy(x => x.Ago).Select(x => x.PeerId).FirstOrDefault();
+
+    /// <summary>§26: that computer is on the phone's own link too.</summary>
+    public bool PhoneHas(string id) { lock (_gate) return _list.Desktops.Any(d => d.Connected && SpaceIds.Same(d.Id, id)); }
+
+    /// <summary>§29: known computers that aren't linked are called again. How many.</summary>
+    public int FindLost()
+    {
+        var lost = _peers.All.Count(p => !SpaceIds.Same(p.Id, ThisDeviceName) && !_net.IsLinked(p.Id));
+        if (lost > 0) LookAgain();
+        return lost;
+    }
+
     public ActivitySample OwnActivity { get { lock (_gate) return _own; } }
 
     public override bool HasSpaceKey => _keys.Load() is not null;
@@ -448,7 +463,7 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
     {
         var ips = new List<string>();
         try { ips.AddRange(NetworkInfo.GetLocalIPv4().Select(a => a.Address)); } catch { }
-        return new PeerHello(ThisDeviceName, ThisDeviceName, SpaceIds.ThisPlatform, SpaceIds.ThisType, _server.Port, ips, 1) { Agent = 1 };
+        return new PeerHello(ThisDeviceName, ThisDeviceName, SpaceIds.ThisPlatform, SpaceIds.ThisType, _server.Port, ips, 1) { Agent = 1, Clip = 1 };
     }
 
     void OnPeerHello(PeerLink link)

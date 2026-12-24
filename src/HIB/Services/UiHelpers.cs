@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia;
@@ -102,6 +103,36 @@ public sealed class AvaloniaClipboardBridge : IClipboardBridge
         if (data.Items.Count == 0) return false;
         await RequireClipboard().SetDataAsync(data);
         return true;
+    });
+
+    // §26. The names are Windows' own; other systems simply don't have them.
+    static readonly DataFormat<byte[]> Html = DataFormat.CreateBytesPlatformFormat("HTML Format");
+    static readonly DataFormat<byte[]>[] Hidden =
+        [DataFormat.CreateBytesPlatformFormat("ExcludeClipboardContentFromMonitorProcessing"), DataFormat.CreateBytesPlatformFormat("CanIncludeInClipboardHistory"), DataFormat.CreateBytesPlatformFormat("CanUploadToCloudClipboard")];
+
+    public Task<(string? Html, bool Secret)> AboutAsync() => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        using var data = await RequireClipboard().TryGetDataAsync();
+        if (data is null) return ((string?)null, false);
+        var secret = data.Contains(Hidden[0]) || data.Contains(Hidden[1]) && await data.TryGetValueAsync(Hidden[1]) is { Length: >= 4 } v && BitConverter.ToInt32(v) == 0;
+        return (secret || !data.Contains(Html) ? null : ClipHtml.Read(await data.TryGetValueAsync(Html)), secret);
+    });
+
+    public Task SetRichAsync(string text, string? html, bool secret) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var item = new DataTransferItem();
+        item.SetText(text);
+        if (html is not null) item.Set(Html, ClipHtml.Write(html));
+        if (secret) foreach (var f in Hidden) item.Set(f, BitConverter.GetBytes(0));
+        var data = new DataTransfer();
+        data.Add(item);
+        await RequireClipboard().SetDataAsync(data);
+    });
+
+    public Task<System.Collections.Generic.IReadOnlyList<string>?> GetFilesAsync() => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var items = await RequireClipboard().TryGetFilesAsync();
+        return (System.Collections.Generic.IReadOnlyList<string>?)items?.Select(i => i.TryGetLocalPath()).Where(p => !string.IsNullOrEmpty(p)).Select(p => p!).ToList();
     });
 
     public Task ClearAsync() => Dispatcher.UIThread.InvokeAsync(async () => await RequireClipboard().ClearAsync());

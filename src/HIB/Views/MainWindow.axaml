@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls"
-        xmlns:d="using:HIB.Views.Desk"
+        xmlns:d="using:HIB.Views.Desk" xmlns:s="using:HIB.Services"
         x:Class="HIB.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="H.I.B"
@@ -85,6 +85,27 @@
         </StackPanel>
       </Border>
       <TextBlock Text="Press a device to go to it. Drag it to turn it around." FontSize="12.5" Foreground="{StaticResource HibSoft}" HorizontalAlignment="Center" IsVisible="{Binding ShowsHint}"/>
+      <ItemsControl x:Name="NextUp" ItemsSource="{Binding Next}" IsVisible="{Binding HasNext}" HorizontalAlignment="Center">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="s:NextItem">
+            <Border Classes="panel next" Classes.main="{Binding IsMain}" CornerRadius="15" Padding="0" Margin="4,0,4,6" Height="46" MaxWidth="320">
+              <StackPanel Orientation="Horizontal">
+                <Button Background="Transparent" BorderThickness="0" Command="{Binding Press}" Padding="13,0,10,0" Height="46" CornerRadius="15" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Spoken}">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <c:Icon Data="{Binding Icon}" Size="18" Foreground="{StaticResource HibCyan}"/>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Why}" FontSize="11.5" Foreground="{StaticResource HibSoft}" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+                <Button Background="Transparent" BorderThickness="0" Command="{Binding Refuse}" IsVisible="{Binding HasNo}" Width="32" Height="46" Padding="0" CornerRadius="15" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Don't suggest this" AutomationProperties.Name="{Binding SpokenNo}"><c:Icon Data="{x:Static vm:Icons.X}" Size="13" Foreground="{StaticResource HibSoft}"/></Button>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <Grid ColumnDefinitions="*,Auto">
         <Border Classes="bar" CornerRadius="23" IsVisible="{Binding HasAssistant}" Padding="6,4" Margin="0,0,10,0">
           <Grid ColumnDefinitions="Auto,*,Auto">

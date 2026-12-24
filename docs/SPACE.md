@@ -153,8 +153,7 @@ Every field from §6.22 stays the same. The new fields are:
        flies in saying "From <name>", and the file goes to the Flick destination.
   - **Text or a link:** `flickStart {id, kind: "text"|"link", text, from, fromPlatform}`. The receiver
     shows the card. A link opens if auto-open is on; text is copied.
-  - **Not sent on the link:** `clipboardUpdate`. The phone already shares the clipboard with every
-    computer, so sending it here would cause loops.
+  - **Not sent on the link:** `clipboardUpdate`. Copies go straight to the other computers as `clip` (§26).
   - **Diagnostics (read another computer's log):**
     - Request: `{"type":"peerDiag","data":{}}`
     - Reply: `{"type":"peerDiagLog","data":{"version":"4.1.0","text":"<the last 256 KB of the log>"}}`
@@ -1754,3 +1753,51 @@ Companion's lasso (both MIT, read, no code taken); waiting for the click is ours
 - Words: 90 characters on a mark, 600 on a card. **Nothing on the screen in H.I.B's name ever asks for a password, a PIN, a card number or a code** (English and Arabic): refused.
 - Clicks go through, the focus stays where it is, the assistant's pictures of the screen don't have it. Not on the phone.
 - An H.I.B that doesn't know `show` answers `failed`: the assistant then says in words where it is.
+
+## 26. One clipboard, also without the phone (2026-12-24)
+Haitham: "universal clipboard across devices." §16 stays; this closes its gaps: two computers shared nothing while the phone was away, copied files and formatting stayed behind, and a copied password was kept like any other text.
+Peer link §3.3, after a valid `peerHello`; `peerHello` says `"clip":1` when a computer knows §26 and §27, and only such a computer gets these messages.
+- `{"type":"clip","data":{"text":"…"|"png":"<base64>","html":"…","secret":true,"id":"…","ts":…,"origin":"…"}}`: sent at once to every linked computer when the person copies here, and on link-up (§16.2 catch-up, never to its `origin`).
+  The rules of §16.2 decide (`via=direct`). Whoever gets one passes it on, as the same `id`, only to one that can't get it otherwise: a clip from the phone to a linked computer the phone isn't connected to, a clip from a computer the phone isn't connected to to the phone. The same `id` arriving twice is ignored.
+- `html` (≤ 500 000 bytes): the same text with its formatting. Both are put on the clipboard. When the plain one came first through the phone (same `id`, still on the clipboard), the formatting is added to it.
+- `secret`: the app that copied it asked for that (Mac `org.nspasteboard.ConcealedType`; Windows `ExcludeClipboardContentFromMonitorProcessing` or `CanIncludeInClipboardHistory` = 0). It is pasted like anything else,
+  is marked the same way where it lands (phone: `EXTRA_IS_SENSITIVE`), and is in no history, card or notification of H.I.B's. `clipboardUpdate` carries it too.
+- **Files.** `{"type":"clipFiles","data":{"id","ts","origin","files":[{"name":"Plan.pdf","size":1234}]}}`: files were copied: at most 50, 200 MB together, no folders; names only, never a path. The newest offer counts, for 10 minutes, and only while nothing newer was copied here.
+  They are fetched when the person comes to that computer, not before: `{"type":"clipFilesGet","data":{"id":"…"}}` → `{"type":"clipFile","data":{"id":"…","i":0,"at":0,"b":"<base64, ≤ 96 KB>","end":false}}` in order, `{"id","gone":true}` when they aren't there any more.
+  They land in H.I.B's own cache (names made safe, never more bytes than announced) and go on the clipboard when all are there. Over 5 MB something moves on the screen meanwhile. The cache is emptied by §29.
+- The clipboard's change number is looked at twice a second (it costs nothing while nothing changed).
+
+## 27. Carry on where you were (2026-12-24)
+Haitham: "zero-config handoffs." Nothing to set up: who comes to a device is asked whether to go on with what was in front on the one they left.
+- Peer link and main link: `{"type":"nowAsk","data":{}}` → `{"type":"nowHas","data":{"key":"…","app":"Safari","kind":"page|file","what":"example.com|Plan.pdf"}}`, or `{}` for nothing. `{"type":"nowGet","data":{"key":"…"}}` → `{"type":"nowTake","data":{"key":"…","url":"https://…"}}`; a file comes as an ordinary Flick.
+- **The address is only sent when the person says yes.** Before that only the site's name. Never offered: private windows (as far as the browser says it is one), anything but http and https, files outside the home folder, over 200 MB, or that would run.
+- **When:** a computer that wasn't in use for at least 120 s is (§3.1), and another was within 15 minutes; or the shared mouse has been there for 1.5 s. The phone asks when H.I.B is opened.
+- **Not a nuisance:** the same thing is offered once; five minutes between two; after three in a row that nobody took it only stands in H.I.B's window and menu, until one is taken there.
+- Shown for 10 s at the bottom: "Continue from MacBook · youtube.com" with one button. Settings: "Offer to carry on where I was", on by itself.
+
+## 28. What you usually do next (2026-12-24)
+Haitham: "predictive action triggers." Counted on each device for that device; it never leaves it, and holds no words, names of files or addresses: only which button, when, and what happened just before (§28.1). "Forget it all" in Settings.
+### 28.1 The rule (the same everywhere, so it can be explained)
+- A **moment** is a time (±60 minutes, on workdays or on days off) or an event in the last three minutes (`arrived`, `phone`, `monitor`, `woke`).
+- A button belongs to a moment when it was pressed there on at least **3 different days**, and on at least **60 %** of the days (time: the last 14 of that kind on which H.I.B ran; event: the last 14 on which it happened) since the first time.
+- Shown: the best two that can be done now and weren't done in this moment yet today. A press on the × costs it two more days.
+- It says why: "Most workdays around 9:00".
+### 28.2 By itself
+After a suggestion was taken three times: "Do this by itself?" Only a yes makes it so, and only for what can be undone and disturbs nobody: turning the shared monitor, hearing the phone here, quiet notifications, sharing the mouse.
+Never by itself: sending, ringing, locking, calling, deleting, paying, unlocking. It says what it did, with Undo; undone twice, it stops.
+
+## 29. It looks after itself (2026-12-24)
+Haitham: "ambient maintenance." When nobody has touched the device for 5 minutes, at most every 6 hours, first 20 minutes after the start. Only H.I.B's own things, nothing of the person's:
+- files from other clipboards (§26) older than a day, and transfers that were never finished and are older than a day;
+- wireless-debugging ports that refused 12 times in a row are forgotten (the phone says its new one);
+- known devices that should be linked and aren't: dialled again now; the input helper that doesn't answer: started again;
+- pictures and pages kept only to be quick are let go when H.I.B uses more than 600 MB and its window isn't seen.
+Said only when the person has to do something: less than 5 GB free here (once a week). Settings › General: "Looks after itself", when it last did and what it found. Log: `[care] …`.
+
+## 30. Bigger, in the middle, over the whole screen (2026-12-24, adds to §25.2)
+Haitham: "make the font bigger, make it centered, make it times 10 bigger, it should cover the whole screen, seamlessly." `show` (§25.2) also takes:
+- `on`: the words on the thing itself ("Send"). It is looked for in the app in front as it is now: the same words before a part of them, of several the one nearest to `x`,`y`. A picture's place is only close and may be old.
+- `size`: 1 is normal, 0.6 to 40. A card gets the largest letters that size allows and the screen has room for; from 8 on it covers the whole screen. Marks get thicker lines (up to 3 times) and larger words (up to 4 times).
+- `place`: `center`, `top`, `bottom`, `left`, `right` or two of them. `stay`: until it is cleared.
+- `kind: "change"`: the last thing drawn (a card before a mark), also one that went by itself: `size` multiplies, `place` moves, `says` rewords. It keeps its `id` and grows from where it is. Nothing there: `ok:false`, with a sentence that says to draw it again.
+- Writing and changing need no look at the screen first.

@@ -319,7 +319,7 @@ public sealed class PhoneHub
     public Task<bool> SendClipboardTextAsync(string text, Clip? clip = null)
     {
         clip ??= new Clip(text, null, ClipIdentity.NewId(), ClipIdentity.NowMs(), _link.DesktopName);
-        return _link.SendAsync("clipboardUpdate", new { text, id = clip.Id, ts = clip.Ts, origin = clip.Origin });
+        return _link.SendAsync("clipboardUpdate", clip.ToWire());
     }
 
     public Task<bool> SendClipboardImageAsync(byte[] png, Clip? clip = null)

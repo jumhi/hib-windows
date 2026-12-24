@@ -44,14 +44,18 @@ public sealed partial class ScreenInk : IAssistantInk, IDisposable
         InkMark m;
         lock (_gate)
         {
-            InkRect f;
-            if (ask.Kind == InkKind.Write)
+            if (ask.Kind == InkKind.Change)
             {
-                var (cw, ch) = InkWindow.CardSize(ask.Says);
-                f = InkRules.Card(cw, ch, ask.At is { } c ? P(c) : null, _board.Marks.Where(x => x.Kind != InkKind.Write).Select(x => x.Frame).ToList(), w, h);
+                if (_board.Change(ask.Scale, ask.Says, ask.Stays, w, h, Now, x => Lay(x, new InkPoint(x.Frame.X, x.Frame.Y), ask.Place, w, h, true)) is not { } changed) return 0;
+                m = changed;
             }
-            else f = InkRules.Around(P(ask.At!.Value), ask.Asked is { } a ? R(a) : null, ask.Thing is { } t ? R(t) : null, w, h);
-            m = _board.Add(new InkMark(ask.Kind, f, ask.Says, ask.From is { } from ? P(from) : null, ask.Waits && ask.Kind != InkKind.Write), w, h, Now);
+            else
+            {
+                m = new InkMark(ask.Kind, default, ask.Says, ask.From is { } from ? P(from) : null, ask.Waits && ask.Kind != InkKind.Write) { K = InkRules.Scale(ask.Scale), Stays = ask.Stays };
+                m = ask.Kind == InkKind.Write ? Lay(m, ask.At is { } c ? P(c) : null, ask.Place, w, h, false)
+                    : m with { Frame = InkRules.Around(P(ask.At!.Value), ask.Asked is { } a ? R(a) : null, ask.Thing is { } t ? R(t) : null, w, h) };
+                m = _board.Add(m, w, h, Now);
+            }
         }
         if (Window is null)
         {
@@ -60,6 +64,20 @@ public sealed partial class ScreenInk : IAssistantInk, IDisposable
             Window.ShowOn(screen);
         }
         return m.Id;
+    }
+
+    /// <summary>A card's size and place for its letters.</summary>
+    InkMark Lay(InkMark old, InkPoint? p, InkPlace? place, double w, double h, bool keep)
+    {
+        var s = InkRules.Sheet(old.K, w, h, (k, width) => InkWindow.Measure(old.Says, k, width));
+        var big = s.K >= 1.8 || s.Full;
+        InkRect f;
+        if (s.Full) f = new InkRect(0, 0, w, h);
+        else if (place is { } at) f = InkRules.Spot(s.W, s.H, at, w, h);
+        else if (big && (!keep || old.Frame.W < 400)) f = InkRules.Spot(s.W, s.H, InkPlace.Middle, w, h);
+        else if (keep) f = InkRules.Card(s.W, s.H, new InkPoint(old.Frame.MidX - s.W / 2, old.Frame.MidY - s.H / 2), [], w, h); // grown around its own middle
+        else f = InkRules.Card(s.W, s.H, p, _board.Marks.Where(x => x.Kind != InkKind.Write).Select(x => x.Frame).ToList(), w, h);
+        return old with { K = s.K, Full = s.Full, Frame = f };
     }
 
     public (bool Pressed, bool There) State(int id) { lock (_gate) return (_board.WasPressed(id), _board.Marks.Any(m => m.Id == id && m.Ends > Now)); }

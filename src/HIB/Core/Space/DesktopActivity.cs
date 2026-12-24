@@ -35,6 +35,14 @@ public static partial class DesktopActivity
         }
     }
 
+    /// <summary>Seconds since the last key or movement here; null where it can't be told.</summary>
+    public static double? Idle()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0 : null;
+    }
+
     /// <summary>The secure desktop (lock screen / UAC) can't be opened by a normal process.</summary>
     static bool IsLocked()
     {

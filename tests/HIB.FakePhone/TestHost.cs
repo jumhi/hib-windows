@@ -29,8 +29,7 @@ public sealed class FakeClipboard : IClipboardBridge
     /// <summary>The user copies text here (Ctrl+C): the content and the counter change.</summary>
     public void Copy(string text)
     {
-        Text = text;
-        Image = null;
+        (Text, Image, Files, Html, Secret) = (text, null, null, null, false);
         _count++;
     }
 
@@ -55,7 +54,7 @@ public sealed class FakeClipboard : IClipboardBridge
             FailWrites--;
             throw new InvalidOperationException("OpenClipboard failed (busy)");
         }
-        Text = text; Image = null; Sets++; _count++;
+        (Text, Image, Files, Html, Secret) = (text, null, null, null, false); Sets++; _count++;
         return Task.CompletedTask;
     }
 
@@ -71,6 +70,12 @@ public sealed class FakeClipboard : IClipboardBridge
     }
 
     public IReadOnlyList<string>? Files;
+    public string? Html;
+    public bool Secret;
+    public Task<(string? Html, bool Secret)> AboutAsync() => Task.FromResult((Html, Secret));
+    public async Task SetRichAsync(string text, string? html, bool secret) { await SetTextAsync(text); (Html, Secret) = (html, secret); }
+    public Task<IReadOnlyList<string>?> GetFilesAsync() => Task.FromResult(Files);
+    public void CopyFiles(params string[] paths) { (Files, Text, Image, Html, Secret) = (paths, null, null, null, false); _count++; }
 
     public Task<bool> SetFilesAsync(IReadOnlyList<string> paths)
     {

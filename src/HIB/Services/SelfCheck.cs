@@ -168,6 +168,11 @@ public sealed class SelfCheck(string? file)
                 // Without its view a page shows its own class name.
                 if (page is null or TextBlock) throw new InvalidOperationException("the page is empty");
             }
+            if (Environment.GetEnvironmentVariable("HIB_CHECK_CLIPBOARD") is { Length: > 0 } there)
+            {
+                _at = "clipboard";
+                await ClipboardAsync(new AvaloniaClipboardBridge(() => window), there, root);
+            }
         }
         finally
         {
@@ -176,6 +181,25 @@ public sealed class SelfCheck(string? file)
             try { core?.Dispose(); } catch { }
             try { Directory.Delete(root, true); } catch { }
         }
+    }
+
+    /// <summary>Only on the build machine, which says what it put there: this clears the clipboard. Formatting, secrets and files go in and come out.</summary>
+    static async Task ClipboardAsync(IClipboardBridge c, string there, string root)
+    {
+        static void Must(bool ok, string what) { if (!ok) throw new InvalidOperationException(what); }
+        var (html, secret) = await c.AboutAsync();
+        Must(!secret && html?.Contains(there) == true, "formatted text from another program wasn't read: " + (html ?? "none"));
+        await c.SetRichAsync("Grüße", "<b>Grüße</b>", false);
+        Must(await c.GetTextAsync() == "Grüße" && await c.AboutAsync() is { Html: "<b>Grüße</b>", Secret: false }, "formatted text didn't come back");
+        await c.SetRichAsync("quiet", null, true);
+        Must(await c.GetTextAsync() == "quiet" && (await c.AboutAsync()).Secret, "a secret isn't marked");
+        await c.SetTextAsync("plain");
+        Must(await c.AboutAsync() is { Html: null, Secret: false } && await c.GetFilesAsync() is null or { Count: 0 }, "plain text isn't plain");
+        Directory.CreateDirectory(root);
+        var file = Path.Combine(root, "a file.txt");
+        File.WriteAllText(file, "x");
+        Must(await c.SetFilesAsync([file]) && await c.GetFilesAsync() is { Count: 1 } l && string.Equals(l[0], file, StringComparison.OrdinalIgnoreCase), "a file didn't come back");
+        await c.ClearAsync();
     }
 
     static async Task Settle()

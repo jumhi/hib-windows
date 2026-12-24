@@ -307,27 +307,51 @@ public sealed class AssistantHost : IDisposable
         if (kind == InkKind.Clear) { ink.Hide(); return Ok(); }
         AssistantPicture? picture;
         lock (_gate) picture = _picture;
+        // Something written needs no look at the screen first.
+        if (picture is null && kind is InkKind.Write or InkKind.Change && AssistantDisplays.Pick(null, platform.Displays()) is { } main) picture = new AssistantPicture(main, main.Bounds.W, main.Bounds.H);
         if (picture is null) return No(AssistantError.Failed, LookFirst);
         if (InkRules.Words(d.Str("says"), kind) is not { } says) return No(AssistantError.Failed, "Nothing on the screen may ask for a password, a code or a card number. The user knows to type those alone.");
         double N(string k) => d.Double(k) is { } v && double.IsFinite(v) ? v : 0;
+        bool Is(string k) => d.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+        var (scale, place, stays) = (N("size") > 0 ? N("size") : 1, InkPlace.Of(d.Str("place")), Is("stay"));
+        if (kind == InkKind.Change)
+        {
+            var same = await ink.ShowAsync(new InkAsk(kind, says, false, null, null, null, null, picture.Display.Bounds) { Scale = scale, Place = place, Stays = stays }).ConfigureAwait(false);
+            if (same == 0) return No(AssistantError.Failed, "Nothing is drawn there now. Draw it again, at the size and place the user wants.");
+            var changed = Ok();
+            changed["id"] = same;
+            return changed;
+        }
         var at = N("x") + N("y") > 0 ? picture.ToDesktop(N("x"), N("y")) : null;
+        PixelBoxed? named = null;
+        var label = "";
+        if (kind != InkKind.Write && d.Str("on") is { Length: > 0 } on && Front(Apps(platform))?.Windows.FirstOrDefault(w => w.Front) is { } front)
+        {
+            // The thing with those words on it, as the screen is now: a picture is only close.
+            var all = (await platform.ElementsAsync(front, _options.ElementsLimit).ConfigureAwait(false)).Where(e => e.Name.Length > 0 && e.Box is { W: > 4, H: > 4 }).ToList();
+            if (InkRules.Named(on, all.Select(e => (e.Name, e.Box.X + e.Box.W / 2.0, e.Box.Y + e.Box.H / 2.0)).ToList(), at is { } n ? (n.X, n.Y) : null) is { } i)
+            {
+                var r = all[i].Box;
+                (named, at, label) = (new PixelBoxed(r.X, r.Y, r.W, r.H), (r.X + r.W / 2, r.Y + r.H / 2), AssistantApps.Shorten(all[i].Name, 80));
+            }
+        }
         if (at is null && kind != InkKind.Write) return No(AssistantError.Failed, LookFirst);
         PixelBoxed? asked = null, thing = null;
         (int X, int Y)? from = null;
-        if (at is { } a && N("x2") + N("y2") > 0 && picture.ToDesktop(N("x2"), N("y2")) is { } b)
+        if (at is { } a && (named is null || kind == InkKind.Arrow) && N("x2") + N("y2") > 0 && picture.ToDesktop(N("x2"), N("y2")) is { } b)
         {
             if (kind == InkKind.Arrow) from = b;
             else if (b.X > a.X + 4 && b.Y > a.Y + 4) { asked = new PixelBoxed(a.X, a.Y, b.X - a.X, b.Y - a.Y); at = ((a.X + b.X) / 2, (a.Y + b.Y) / 2); }
         }
-        var label = "";
-        if (kind != InkKind.Write && at is { } p && (platform.WindowAt(p) ?? Front(Apps(platform))?.Windows.FirstOrDefault(w => w.Front)) is { } window)
+        if (named is not null) thing = named;
+        else if (kind != InkKind.Write && at is { } p && (platform.WindowAt(p) ?? Front(Apps(platform))?.Windows.FirstOrDefault(w => w.Front)) is { } window)
         {
             var found = (await platform.ElementsAsync(window, _options.ElementsLimit).ConfigureAwait(false))
                 .Where(e => e.Box is { W: > 4, H: > 4 } r && p.X >= r.X && p.X <= r.Right && p.Y >= r.Y && p.Y <= r.Bottom).OrderBy(e => (long)e.Box.W * e.Box.H).ToList();
             if (found.Count > 0) { var r = found[0].Box; (thing, label) = (new PixelBoxed(r.X, r.Y, r.W, r.H), AssistantApps.Shorten(found[0].Name, 80)); }
         }
         var o = Ok();
-        o["id"] = await ink.ShowAsync(new InkAsk(kind, says, d.TryGetProperty("wait", out var wait) && wait.ValueKind == JsonValueKind.True, at, asked, thing, from, picture.Display.Bounds)).ConfigureAwait(false);
+        o["id"] = await ink.ShowAsync(new InkAsk(kind, says, Is("wait"), at, asked, thing, from, picture.Display.Bounds) { Scale = scale, Place = place, Stays = stays }).ConfigureAwait(false);
         o["on"] = label;
         return o;
     }

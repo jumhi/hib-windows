@@ -21,7 +21,7 @@ namespace HIB.ViewModels;
 /// <summary>A button of a device's page. <see cref="IsGoing"/>: it's on right now, pressing ends it.</summary>
 public sealed record DeskAction(string Id, string Label, string Icon, Action Run, bool IsGoing = false)
 {
-    public IRelayCommand Press { get; } = new RelayCommand(Run);
+    public IRelayCommand Press => field ??= new RelayCommand(Run);
     // Compared by what is seen, so a refresh that changes nothing leaves the buttons alone.
     public bool Equals(DeskAction? o) => o is not null && (Id, Label, Icon, IsGoing) == (o.Id, o.Label, o.Icon, o.IsGoing);
     public override int GetHashCode() => HashCode.Combine(Id, Label, IsGoing);
@@ -149,7 +149,22 @@ public sealed partial class DevicePageViewModel : ViewModelBase
 
     // ---------------- what you can do ----------------
 
+    /// <summary>Everything it can do now, for the suggestions.</summary>
+    public IReadOnlyList<DeskAction> Everything()
+    {
+        var (main, second, tiles) = Actions(Device);
+        return new[] { main, second }.OfType<DeskAction>().Concat(tiles).ToList();
+    }
+
+    /// <summary>What a person presses here is counted (§28), only here.</summary>
     (DeskAction?, DeskAction?, IReadOnlyList<DeskAction>) Actions(SpaceDevice? d)
+    {
+        var (main, second, tiles) = AllActions(d);
+        DeskAction? Counted(DeskAction? a) => a is null ? null : a with { Run = () => { _app.Next.Used(a.Id, Id, a.Id is "play" or "here" or "sound" ? !a.IsGoing : null); a.Run(); } };
+        return (Counted(main), Counted(second), tiles.Select(t => Counted(t)!).ToList());
+    }
+
+    (DeskAction?, DeskAction?, IReadOnlyList<DeskAction>) AllActions(SpaceDevice? d)
     {
         var tiles = new List<DeskAction>();
         void Tile(string id, string label, string icon, Action run, bool going = false) => tiles.Add(new(id, label, icon, run, going));
@@ -271,7 +286,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
             Id = "monitor", Title = monitor()?.Name is { Length: > 0 } n ? n : "The monitor you share", Icon = Icons.Monitor, Shown = () => monitor() is not null && (IsSelf || Device is { Online: true }),
             Says = () => monitor() is not { } m ? "" : m.Hint is { Length: > 0 } h ? h : $"{(m.Shows is null ? "It's shared" : "Shows " + (m.Copy(m.Shows) is { IsSelf: true } ? "this PC" : m.ShowsName))}. {Roam.Shortcuts.MonitorText} switches it",
             Button = () => monitor() is { NeedsInput: not null } ? "Choose its input" : monitor() is { } m && Next(m) is { } to ? to.IsSelf ? "Show this PC" : $"Show {to.Name}" : "",
-            Run = () => { if (monitor() is not { } m) return; if (m.NeedsInput is not null) _app.Room.Show(); else if (Next(m) is { } to) Roam.SwitchMonitor(m.Key, to.Computer); },
+            Run = () => { if (monitor() is not { } m) return; if (m.NeedsInput is not null) _app.Room.Show(); else if (Next(m) is { } to) { _app.Next.Used("monitor", to.Computer); Roam.SwitchMonitor(m.Key, to.Computer); } },
         };
     }
 
