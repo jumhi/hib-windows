@@ -1729,7 +1729,7 @@ Haitham: "sharing the same API key, with different memory of course." So all of 
 - **Background jobs** (Mac so far: `start_job`, `check_job`): a shell command in one folder that isn't a whole main folder. The fence lets it read and write in that folder and its own temporary one and nowhere else among the user's things; no keys, `.env`, git hooks, Apple events, clipboard. The internet is asked for once per folder, always. Three at a time, an hour at most.
 - **Claude Code** (Mac so far: `ask_claude_code`): asked every time. It runs with its own login and limits; H.I.B never lifts them.
 - **News**: computer to phone, main link: `{"type":"aiNews","data":{"title":"…","text":"…"}}` when a routine or a job ended; title at most 80 characters, text 400. The phone shows a notification.
-- **Pointing** (`agentDo` op `show`, `x`, `y`, `says`; Mac so far): a ring on the screen of the computer that is looked at. Clicks go through it.
+- **Pointing**: §25.2.
 
 ### 25.1 The assistant's light goes to the computer you name (2026-12-24)
 Haitham: "whenever I tell you, go to JARVIS, the icon for the AI goes there."
@@ -1739,3 +1739,16 @@ computer, brings a file there, or was only told to go), when its mood changes, a
   is left out of pictures of the screen. It only shows; it allows nothing.
 - "Go to JARVIS" with nothing to do there is the tool `go_to_device`: it waits there until it is called back, has work elsewhere, or ten minutes passed. No screen is looked at for that.
 - Drawn on Windows so far; sent by the Mac so far.
+
+### 25.2 It shows you on the screen (2026-12-24)
+Haitham: "He can write, he can point. If I ask him where is it, he can point it out for me." The user asked to see it, not to have it done: nothing is clicked. Ideas from Freefall's Guide mode and the NŪS
+Companion's lasso (both MIT, read, no code taken); waiting for the click is ours.
+- `agentDo` op `show`: `{"kind":"box|circle|underline|arrow|step|write|clear","x":…,"y":…,"x2":…,"y2":…,"says":"…","wait":false}`, points in the picture of the last `look`. `x`,`y`: the middle of the thing. `x2`,`y2` (0: none):
+  the lower right corner of an area whose upper left is `x`,`y`; for an arrow where it comes from. Answer `{"ok":true,"id":3,"on":"Send"}`: `on` is the button the system found there. The mark goes around that button, not around
+  the model's guess (over 30 % shared with a given area, or under the point; never something over 30 % of the screen).
+- op `shown`: `{"id":3}` → `{"ok":true,"pressed":false,"there":true}`. With `wait` a mark breathes and stays a minute, until the person pressed there; the assistant asks every 0.35 s and then shows the next step on the new screen.
+- The assistant's light flies there (0.42 s) and draws the line itself (0.4–1.1 s); then it stands beside it. Marks go by themselves: 12 s, a step 30 s, a card 14–60 s by its length. One thing at a time: what was pointed at more
+  than 3 s ago makes room; steps are counted and stay; one card; at most 8. Before the assistant clicks anything itself they are gone.
+- Words: 90 characters on a mark, 600 on a card. **Nothing on the screen in H.I.B's name ever asks for a password, a PIN, a card number or a code** (English and Arabic): refused.
+- Clicks go through, the focus stays where it is, the assistant's pictures of the screen don't have it. Not on the phone.
+- An H.I.B that doesn't know `show` answers `failed`: the assistant then says in words where it is.

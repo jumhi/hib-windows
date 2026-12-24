@@ -63,6 +63,29 @@ public sealed class AssistantVisit : IDisposable
         if (at is { } p) Light.Point(p.X, p.Y);
     }
 
+    // ---------------- drawing (§25.2) ----------------
+
+    bool _own;
+
+    /// <summary>The light to draw with: another computer's that is here, or one of this PC's own assistant that comes up for it.</summary>
+    internal AssistantLightWindow? LightFor(Avalonia.Platform.Screen screen)
+    {
+        if (Light is { IsLeaving: false } there) return there;
+        var w = new AssistantLightWindow(screen, true, Calm());
+        w.Closed += (_, _) => { if (ReferenceEquals(Light, w)) Light = null; };
+        (Light, _own) = (w, true);
+        w.Mood = "speaking";
+        w.Arrive();
+        return w;
+    }
+
+    /// <summary>Nothing left to show.</summary>
+    internal void LightDone()
+    {
+        if (_own && _from is null) Light?.Leave();
+        _own = false;
+    }
+
     void Go()
     {
         _quiet.Stop();

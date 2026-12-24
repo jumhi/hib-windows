@@ -90,10 +90,23 @@ public sealed partial class AssistantLightWindow : Window
         _homeAt = _clock.Elapsed.TotalSeconds + 2.6;
     }
 
+    /// <summary>It draws: over there, along the line, and then it stands beside it for a while.</summary>
+    public void Trace(System.Collections.Generic.IReadOnlyList<HIB.Core.Assistant.InkPoint> way, HIB.Core.Assistant.InkPoint beside, double reach, double draws, double stays)
+    {
+        if (_leaving || way.Count < 2) return;
+        Fly(new Point(way[0].X, way[0].Y), reach);
+        (_way, _wayStart, _wayLength, _beside) = (way, _clock.Elapsed.TotalSeconds + (_calm ? 0 : reach), Math.Max(0.01, draws), new Point(beside.X, beside.Y));
+        _homeAt = _clock.Elapsed.TotalSeconds + Math.Max(1, stays);
+        _drop.Text = "";
+    }
+    System.Collections.Generic.IReadOnlyList<HIB.Core.Assistant.InkPoint>? _way;
+    double _wayStart, _wayLength;
+    Point _beside;
+
     public void Leave()
     {
         if (_leaving) return;
-        (_leaving, _homeAt) = (true, null);
+        (_leaving, _homeAt, _way) = (true, null, null);
         _drop.Text = "";
         if (_calm || !IsVisible) { Close(); return; }
         Fly(Door, 0.6);
@@ -114,7 +127,14 @@ public sealed partial class AssistantLightWindow : Window
         var u = 1 - e;
         _now = q >= 1 ? _to : new Point(u * u * _from.X + 2 * u * e * _bend.X + e * e * _to.X, u * u * _from.Y + 2 * u * e * _bend.Y + e * e * _to.Y);
         if (q >= 1 && _leaving) { Close(); return; }
-        if (q >= 1 && _homeAt is { } h && t > h) { _homeAt = null; Fly(Home, 0.5); }
+        if (_way is { } way && t >= _wayStart)
+        {
+            var part = Math.Clamp((t - _wayStart) / _wayLength, 0, 1);
+            var end = HIB.Core.Assistant.InkRules.Part(way, part * part * (3 - 2 * part))[^1];
+            (_now, _to, q) = (new Point(end.X, end.Y), new Point(end.X, end.Y), 0);
+            if (part >= 1) { _way = null; Fly(_beside, 0.3); }
+        }
+        if (q >= 1 && _homeAt is { } h && t > h) { _homeAt = null; _drop.Text = Words(Mood); Fly(Home, 0.5); }
         if (_now != was) Put();
         // Standing still it only breathes and blinks: a third of the pictures is enough for that.
         _frame.Interval = TimeSpan.FromMilliseconds(q < 1 ? 16 : _calm ? 500 : 45);

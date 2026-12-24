@@ -94,9 +94,36 @@ public sealed partial class PhoneAgentController
         return AgentWords.Problem(Json.Str(r["error"]), c.Called) + (string.IsNullOrWhiteSpace(said) ? "" : " " + (said.Length > 300 ? said[..300] : said));
     }
 
-    private static readonly HashSet<string> ForComputers = ["click", "double_click", "right_click", "drag", "scroll", "press_keys", "open_page"];
+    private static readonly HashSet<string> ForComputers = ["click", "double_click", "right_click", "drag", "scroll", "press_keys", "open_page", "show_on_screen"];
     private static readonly HashSet<string> ForThePhone = ["tap", "long_press", "swipe", "key"];
     private static readonly HashSet<string> OnEither = ["type_text", "open_app", "list_apps", "screenshot"];
+
+    /// <summary>Draws on that computer's screen. With <c>wait</c> it comes back when the person has pressed there or let a minute pass.</summary>
+    private async Task<ToolResult> ShowAsync(AgentComputer c, JsonObject input, CancellationToken ct)
+    {
+        string kind = Json.Str(input["kind"]) ?? "circle", says = Json.Str(input["says"]) ?? "";
+        var wait = Json.Bool(input["wait"]) == true;
+        if (kind != "clear") AppendAction(kind == "write" ? "Write on the screen" : $"Show {(says.Length == 0 ? "where" : says.Length > 60 ? says[..60] + "…" : says)}");
+        var fields = new JsonObject { ["kind"] = kind, ["says"] = says, ["wait"] = wait };
+        foreach (var k in new[] { "x", "y", "x2", "y2" }) fields[k] = JsonValue.Create(Json.Number(input[k]));
+        var r = await AskAsync(c, "show", fields, ct);
+        if (Json.Str(r["error"]) == "stopped") return StoppedByUser(c);
+        if (Json.Bool(r["ok"]) != true) return new ToolResult(Json.Str(r["text"]) ?? "H.I.B there can't draw on its screen yet: it needs the newest version. Say in words where it is.", IsError: true);
+        var on = Json.Str(r["on"]) is { Length: > 0 } label ? $" It is around “{label}”." : "";
+        if (kind == "clear") return new ToolResult("The screen is clear again.");
+        if (kind == "write") return new ToolResult("The user can read it on the screen now.");
+        if (!wait || r["id"] is null) return new ToolResult($"The user sees it now.{on} It goes by itself. If that isn't the right thing, look again and show the right one.");
+        for (var i = 0; i < 150; i++)
+        {
+            var s = await AskAsync(c, "shown", new JsonObject { ["id"] = r["id"]!.DeepClone() }, ct);
+            if (Json.Str(s["error"]) == "stopped") return StoppedByUser(c);
+            if (Json.Bool(s["pressed"]) is not { } pressed) break;
+            if (pressed) { await Task.Delay(500, ct); return new ToolResult($"The user pressed it.{on} Look at the new screen and show the next step, or say that it's done.", ChangesScreen: true); }
+            if (Json.Bool(s["there"]) != true) break;
+            await Task.Delay(350, ct);
+        }
+        return new ToolResult($"The user hasn't pressed it yet.{on} Ask if they need help.");
+    }
 
     /// <summary>A tool for the computer in use, or a word about using the wrong one; null: the phone (or no device) does it.</summary>
     private async Task<ToolResult?> OnComputerAsync(string name, JsonObject input, CancellationToken ct)
@@ -167,6 +194,7 @@ public sealed partial class PhoneAgentController
                 fields = new JsonObject { ["query"] = Str("query") };
                 line = $"See the apps on {c.Called}";
                 break;
+            case "show_on_screen": return await ShowAsync(c, input, ct);
             case "screenshot":
                 AppendAction($"Look at {c.Called}");
                 return new ToolResult("Fresh screenshot attached.", ChangesScreen: true);

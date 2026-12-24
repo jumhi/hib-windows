@@ -250,6 +250,14 @@ public sealed class AssistantHost : IDisposable
             }
             case "look": return await LookAsync(platform, d).ConfigureAwait(false);
             case "what": return await WhatAsync(platform, d).ConfigureAwait(false);
+            case "show": return await ShowAsync(platform, d).ConfigureAwait(false);
+            case "shown": // did the person press there?
+            {
+                var (pressed, there) = Ink?.State(d.Int("id") ?? 0) ?? (false, false);
+                var o = Ok();
+                (o["pressed"], o["there"]) = (pressed, there);
+                return o;
+            }
             case "open":
                 return await HandsAsync(owner, run).ConfigureAwait(false) is { } busy ? No(busy) : await OpenAsync(platform, owner, run, d).ConfigureAwait(false);
             case "click":
@@ -258,6 +266,7 @@ public sealed class AssistantHost : IDisposable
             case "type":
             case "press":
                 if (await HandsAsync(owner, run).ConfigureAwait(false) is { } wait) return No(wait);
+                Ink?.Hide();
                 return await InputAsync(platform, owner, run, op, d).ConfigureAwait(false);
             default: return No(AssistantError.Failed);
         }
@@ -284,6 +293,42 @@ public sealed class AssistantHost : IDisposable
         o["title"] = window is null ? "" : AssistantApps.Shorten(window.Title, 200);
         if (window is not null && AssistantElements.Lines(await platform.ElementsAsync(window, _options.ElementsLimit).ConfigureAwait(false), picture) is { } lines)
             o["elements"] = new JsonArray(lines.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
+        return o;
+    }
+
+    /// <summary>§25.2: draws on this screen; null where nothing can.</summary>
+    public IAssistantInk? Ink { get; set; }
+
+    /// <summary>§25.2: shows something here instead of doing it: around the real button there, when Windows knows it.</summary>
+    async Task<JsonObject> ShowAsync(IAssistantPlatform platform, JsonElement d)
+    {
+        if (Ink is not { } ink) return No(AssistantError.Failed);
+        var kind = InkRules.Kind(d.Str("kind"));
+        if (kind == InkKind.Clear) { ink.Hide(); return Ok(); }
+        AssistantPicture? picture;
+        lock (_gate) picture = _picture;
+        if (picture is null) return No(AssistantError.Failed, LookFirst);
+        if (InkRules.Words(d.Str("says"), kind) is not { } says) return No(AssistantError.Failed, "Nothing on the screen may ask for a password, a code or a card number. The user knows to type those alone.");
+        double N(string k) => d.Double(k) is { } v && double.IsFinite(v) ? v : 0;
+        var at = N("x") + N("y") > 0 ? picture.ToDesktop(N("x"), N("y")) : null;
+        if (at is null && kind != InkKind.Write) return No(AssistantError.Failed, LookFirst);
+        PixelBoxed? asked = null, thing = null;
+        (int X, int Y)? from = null;
+        if (at is { } a && N("x2") + N("y2") > 0 && picture.ToDesktop(N("x2"), N("y2")) is { } b)
+        {
+            if (kind == InkKind.Arrow) from = b;
+            else if (b.X > a.X + 4 && b.Y > a.Y + 4) { asked = new PixelBoxed(a.X, a.Y, b.X - a.X, b.Y - a.Y); at = ((a.X + b.X) / 2, (a.Y + b.Y) / 2); }
+        }
+        var label = "";
+        if (kind != InkKind.Write && at is { } p && (platform.WindowAt(p) ?? Front(Apps(platform))?.Windows.FirstOrDefault(w => w.Front)) is { } window)
+        {
+            var found = (await platform.ElementsAsync(window, _options.ElementsLimit).ConfigureAwait(false))
+                .Where(e => e.Box is { W: > 4, H: > 4 } r && p.X >= r.X && p.X <= r.Right && p.Y >= r.Y && p.Y <= r.Bottom).OrderBy(e => (long)e.Box.W * e.Box.H).ToList();
+            if (found.Count > 0) { var r = found[0].Box; (thing, label) = (new PixelBoxed(r.X, r.Y, r.W, r.H), AssistantApps.Shorten(found[0].Name, 80)); }
+        }
+        var o = Ok();
+        o["id"] = await ink.ShowAsync(new InkAsk(kind, says, d.TryGetProperty("wait", out var wait) && wait.ValueKind == JsonValueKind.True, at, asked, thing, from, picture.Display.Bounds)).ConfigureAwait(false);
+        o["on"] = label;
         return o;
     }
 

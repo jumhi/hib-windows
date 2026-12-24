@@ -26,6 +26,7 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
         _app = app;
         _computers = app.Core.Assistant;
         Visit = new AssistantVisit(app);
+        _computers.Host.Ink = Ink = new ScreenInk(app, Visit);
         _computers.Host.Changed += () => Ui.Post(Sync);
         _computers.Host.Stopped += (owner, run) =>
         {
@@ -38,6 +39,8 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
 
     /// <summary>Another computer's assistant whose light is here now.</summary>
     public AssistantVisit Visit { get; }
+    /// <summary>What an assistant draws on this screen to show something.</summary>
+    public ScreenInk Ink { get; }
 
     // ---------------- the pill ----------------
 
@@ -92,6 +95,8 @@ public sealed class AssistantDesk : IAgentComputers, IDisposable
 
     public void Dispose()
     {
+        _computers.Host.Ink = null;
+        Ink.Dispose();
         Visit.Dispose();
         Pill?.Close();
         Pill = null;
