@@ -90,3 +90,23 @@ jobs:
           name: pictures-and-logs
           path: shots
           retention-days: 14
+      # Started by hand ("Run workflow"): the two files of a release, exactly the ones that were tried above. Nothing is published here.
+      - name: Put the release files together
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force release, stage/H.I.B | Out-Null
+          Copy-Item out/win-x64/HIB.exe stage/H.I.B/
+          Copy-Item out/win-x64/tools stage/H.I.B/tools -Recurse
+          (Get-Content docs/release/README.txt) -join "`r`n" | Set-Content stage/H.I.B/README.txt -Encoding utf8
+          Compress-Archive stage/H.I.B release/HIB-Windows.zip
+          Copy-Item dist/H.I.B-Setup.exe release/
+          if ((Get-Item release/H.I.B-Setup.exe).Length -le (Get-Item out/win-x64/HIB.exe).Length) { throw 'the setup has no tools in it' }
+          ('HIB-Windows.zip', 'H.I.B-Setup.exe' | ForEach-Object { "$((Get-FileHash release/$_ -Algorithm SHA256).Hash.ToLower())  $_" }) -join "`n" | Set-Content release/SHA256SUMS.txt -NoNewline
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: release-files
+          path: release
+          retention-days: 7

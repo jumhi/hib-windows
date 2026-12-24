@@ -51,14 +51,15 @@ public sealed partial class PhoneAgentController
                 return UnknownFile(Str("file"));
             }
             case "copy_file": return await CopyAsync(Str("file"), Str("device"), ct);
-            case "open_file":
+            case "open_file" or "show_file":
             {
+                var show = name == "show_file";
                 if (!_computerFiles.TryGetValue(Str("file"), out var f))
                     return _phoneFiles.ContainsKey(Str("file")) ? new ToolResult("Only a file on a computer can be opened this way. On the phone, open it in its app.", IsError: true) : UnknownFile(Str("file"));
-                AppendAction($"Open {f.Name} on {f.On.Called}");
-                var r = await AskAsync(f.On, "openFile", new JsonObject { ["file"] = f.Id }, ct);
+                AppendAction($"{(show ? "Show" : "Open")} {f.Name} on {f.On.Called}");
+                var r = await AskAsync(f.On, show ? "showFile" : "openFile", new JsonObject { ["file"] = f.Id }, ct);
                 return Json.Bool(r["ok"]) == true
-                    ? new ToolResult($"Opened {f.Name} on {f.On.Called}.", ChangesScreen: _using?.Id == f.On.Id)
+                    ? new ToolResult($"{(show ? "Shown in its folder:" : "Opened")} {f.Name} on {f.On.Called}.", ChangesScreen: _using?.Id == f.On.Id)
                     : new ToolResult(Why(r, f.On), IsError: true);
             }
             default: return null;

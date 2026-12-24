@@ -67,6 +67,16 @@ public sealed class WindowsFileSource : IAssistantFileSource
         finally { if (text != 0) Marshal.FreeCoTaskMem(text); }
     }
 
+    public bool Show(string path)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("explorer.exe", Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = false });
+            return p is not null;
+        }
+        catch { return false; }
+    }
+
     public bool Open(string path)
     {
         try

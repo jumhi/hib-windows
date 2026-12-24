@@ -348,7 +348,7 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     internal static readonly HashSet<string> CountedTools =
         ["tap", "long_press", "swipe", "type_text", "key", "open_app", "list_apps", "wait", "screenshot",
-         "find_files", "send_file", "open_file", "copy_file", "look_in_folder", "read_file", "write_file", "change_file", "save_picture", "run_script",
+         "find_files", "send_file", "open_file", "show_file", "copy_file", "look_in_folder", "read_file", "write_file", "change_file", "save_picture", "run_script",
          "use_device", "wake_device", "click", "double_click", "right_click", "drag", "scroll", "press_keys", "open_page", "show_on_screen"];
 
     /// <summary>Runs every tool call in order and returns all replies for ONE user message.</summary>
@@ -715,6 +715,9 @@ Which device:
 - ""What is open on my Mac or PC"": use_device tells you the open apps; add what the screenshot shows.
 - If the device that was named can't be used, say why in done. Don't switch to another one by yourself.
 
+- ""Show me where it is"", ""open its folder"", ""open Finder or Explorer so I can see it"": find it, then show_file. Several files: the newest.
+- Never say something is restricted, not allowed or impossible unless a tool has just answered that. Try it first; if a step fails, say which one. If there is no tool for it at all, say you can't do that yet.
+
 Calls:
 - ""Put this call on my MacBook / my PC"", ""move the call here"": the call app moves it itself, so its camera, microphone and speakers become that computer's. On the computer the user named, open the same app or its page (Teams; meet.google.com for Meet; Zoom), signed in to the same account. Teams: press Join on the bar of the call in progress, then ""Transfer to this device"". Meet: choose the running meeting, then ""Switch here"". Zoom: the meeting in progress, then Switch or Join. Never ""Add this device"" or ""Join here too"" unless the user wants both. Before the last press set camera and microphone the way they are in the call now. The user asked for it, so don't ask again. Then check that the call is there before you say so; the phone leaves by itself, never hang it up yourself.
 - If there is no such button (WhatsApp, an ordinary phone call, another account), say so in one sentence and offer what works: the phone's screen in a window on the computer, or starting the call again from the computer.
@@ -783,6 +786,7 @@ Safety rules (mandatory):
         Tool("find_files", "List files on any of the user's devices, newest first, without touching its screen. device: its name; empty: the device in use, or this PC for the places only a computer has. place: selected is what is chosen in the file window right now (\"this file\"), clipboard what was copied; those two, desktop and documents are for computers, whatsapp and telegram for the phone. query: words from the file name, or empty. minutes: how far back to look (1440 is a day, 5256000 any time).",
              ("device", String()), ("place", Choice(AgentFiles.Places)), ("kind", Choice(AgentFiles.Kinds)), ("query", String()), ("minutes", Int())),
         Tool("send_file", "Copy a file from the device it is on to another of the user's own devices, in any direction. file: an id from find_files, like f1 or c1. device: where to, its name from the device list.", ("file", String()), ("device", String())),
+        Tool("show_file", "Open the folder a file is in, on the computer it is on, with the file chosen (Finder or Explorer). file: an id from find_files or look_in_folder; a folder is opened. Any kind of file, also a zip.", ("file", String())),
         Tool("open_file", "Open a document, picture, video or sound from find_files on the computer it is on, like a double-click.", ("file", String())),
         Tool("copy_file", "Put a file from find_files on a computer's clipboard, to paste it into a chat or a mail there. device: the computer to paste it on; empty: the one the file is on. A file from elsewhere is sent there first.", ("file", String()), ("device", String())),
         Tool("look_in_folder", "What is in a folder on a computer, newest first. folder: a path like Desktop, Documents/Work or OneDrive, an id of a folder, or empty for the user's own folder. device: its name, or empty for the computer in use.", ("device", String()), ("folder", String())),

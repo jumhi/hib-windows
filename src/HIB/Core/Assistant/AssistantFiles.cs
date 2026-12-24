@@ -26,6 +26,8 @@ public interface IAssistantFileSource
     string? Folder(string kind);
     /// <summary>Like a double-click.</summary>
     bool Open(string path);
+    /// <summary>Its folder in Explorer, with it chosen; a folder is opened.</summary>
+    bool Show(string path) => false;
     /// <summary>The user's own folder.</summary>
     string Home => "";
     /// <summary>The user's other disks, never the one Windows is on.</summary>
@@ -82,6 +84,7 @@ public sealed class AssistantFiles(IAssistantFileSource source)
         lock (_gate) path = _known.GetValueOrDefault(d.Str("file") ?? "");
         var problem = path is null ? Forgotten : !File.Exists(path) && !Directory.Exists(path) ? Gone
             : op == "openFile" ? !AgentFiles.MayOpen(path) || Directory.Exists(path) ? NotToOpen : source.Open(path) ? null : DidNotOpen
+            : op == "showFile" ? source.Show(path) ? null : DidNotOpen
             : op == "copyFile" ? Copy is { } copy && await copy(path).ConfigureAwait(false) ? null : DidNotCopy
             : d.Str("to") is not { Length: > 0 } to || Send is not { } send ? DidNotArrive
             : await send(path, to, ct).ConfigureAwait(false);

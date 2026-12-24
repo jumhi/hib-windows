@@ -1413,6 +1413,7 @@ Four more `agentDo` ops. They touch no screen: no `begin`, no pill, no waiting f
 | `files` | `place`, `kind`, `query`, `minutes` | `files`: `[{"id":"…","name":"Plan.pdf","size":"2.4 MB","age":"5 min ago","place":"Desktop"}]`, newest first, ≤ 20 |
 | `give` | `file` (an id from `files`), `to` (a device id, or `phone`) | answers when the file has arrived |
 | `openFile` | `file` | |
+| `showFile` | `file` | opens its folder with it chosen, any kind of file; a folder is opened (Mac 24 December 2026, Windows 2.5) |
 | `copyFile` | `file` | |
 - `place`: `selected` (what is chosen in the front Finder/Explorer window, or on the desktop), `clipboard` (copied files), `desktop`, `documents`,
   `downloads`, `screenshots`, `camera` (= Pictures); anything else = all of those folders and Movies/Videos.
