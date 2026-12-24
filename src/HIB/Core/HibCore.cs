@@ -38,6 +38,8 @@ public sealed class HibCoreOptions
     public Func<HIB.Core.Guard.IGuardSystem> Guard { get; set; } = () => OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("HIB_PORT") is null ? new HIB.Core.Guard.Windows.WindowsGuardSystem() : new HIB.Core.Guard.NoGuardSystem();
     /// <summary>The files other devices of this person may look through (SPACE.md §35).</summary>
     public HIB.Core.Files.FilesOptions Shared { get; set; } = new();
+    /// <summary>What plays here and its sound (SPACE.md §34): Windows by default, nothing elsewhere.</summary>
+    public HIB.Core.Music.MusicOptions Music { get; set; } = new();
     /// <summary>Waking computers (SPACE.md §23.7).</summary>
     public HIB.Core.Wake.WakeOptions Wake { get; set; } = new();
     /// <summary>How often an open Desk Deck gets deckState (2 s like the Mac).</summary>
@@ -162,6 +164,10 @@ public sealed class HibCore : IDisposable
         SharedFiles = new HIB.Core.Files.FilesHost(Bus, space, Options.DataDir, Options.Shared, () => Guard.Stands == HIB.Core.Guard.GuardStands.Managed, () => Remote.IsLocked);
         SharedFiles.Log += AddLog;
         FilesAsk = new HIB.Core.Files.FilesAsk(Bus, space, SharedFiles, Files, Options.Shared.Silence);
+        // §34: the music of every device, and this computer's sound on another one.
+        Music = new HIB.Core.Music.MusicHost(Bus, Link, space, Hub, Options.DataDir, Options.Music, from => from is null ? Settings.LinkKeyBytes() : Bus.Has(from) && from != HIB.Core.Space.SpaceIds.Phone ? space.Network.Key() : null, () => Remote.IsLocked);
+        Music.Log += AddLog;
+        Link.SoundHandler = (ws, _, _, ct) => Music.Server.HandleAsync(ws, ct);
         // §26 to §29: one clipboard also without the phone, carrying on, and looking after itself.
         Everyday = new HIB.Core.Everyday.EverydayStore(Options.DataDir);
         ClipPeers = new HIB.Core.Phone.ClipPeers(Bus, space, () => Clipboard, () => ClipboardBridge, () => Roam.Mode == HIB.Core.Roam.RoamMode.Away, space.PhoneHas, Path.Combine(Options.DataDir, "clipboard"));
@@ -212,6 +218,8 @@ public sealed class HibCore : IDisposable
     /// <summary>This computer's files, for the person's other devices, and theirs for this one (SPACE.md §35).</summary>
     public HIB.Core.Files.FilesHost SharedFiles { get; }
     public HIB.Core.Files.FilesAsk FilesAsk { get; }
+    /// <summary>What plays on every device (SPACE.md §34).</summary>
+    public HIB.Core.Music.MusicHost Music { get; }
     /// <summary>"Lock screen and admin windows" (SPACE.md §23).</summary>
     public HIB.Core.Guard.GuardHost Guard { get; }
     /// <summary>Other PCs whose lock screen this computer may use.</summary>
@@ -289,6 +297,7 @@ public sealed class HibCore : IDisposable
         SpaceEngine.Start();
         Guard.Start();
         Wake.Start();
+        Music.Start();
         if (Environment.GetEnvironmentVariable("HIB_PORT") is null) Care.Start();
         if (Options.EnableDiscovery && Settings.Discovery) StartDiscovery();
     }
@@ -397,6 +406,7 @@ public sealed class HibCore : IDisposable
         Handoff.Dispose();
         Style.Dispose();
         FilesAsk.Dispose();
+        Music.Dispose();
         SharedFiles.Dispose();
         Care.Dispose();
         Clipboard?.Dispose();

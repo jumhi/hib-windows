@@ -131,6 +131,9 @@ public sealed class LinkServer : ILinkSession, IDisposable
     /// </summary>
     public Func<WebSocket, TcpClient, string, CancellationToken, Task>? ScreenHandler { get; set; }
 
+    /// <summary>The same for <c>/sound</c> (SPACE.md §34.5, this computer's sound on another device).</summary>
+    public Func<WebSocket, TcpClient, string, CancellationToken, Task>? SoundHandler { get; set; }
+
     /// <summary>False while this computer has no space key: <c>/peer</c> upgrades are refused.</summary>
     public Func<bool>? PeerAccepts { get; set; }
 
@@ -320,7 +323,7 @@ public sealed class LinkServer : ILinkSession, IDisposable
         }
 
         // SPACE.md §15.3: the Phone Remote's screen stream (its first frame proves the pairing key).
-        if (isUpgrade && path == "/screen" && ScreenHandler is { } screen && headers.TryGetValue("Sec-WebSocket-Key", out var screenKey))
+        if (isUpgrade && (path == "/screen" ? ScreenHandler : path == "/sound" ? SoundHandler : null) is { } screen && headers.TryGetValue("Sec-WebSocket-Key", out var screenKey))
         {
             var screenAccept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(screenKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
             var screenResponse = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
