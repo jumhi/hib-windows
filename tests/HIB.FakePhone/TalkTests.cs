@@ -261,6 +261,29 @@ public class TalkTests
     }
 
     [Fact]
+    public async Task Muted_in_the_middle_of_a_sentence_it_waits_and_listens_again()
+    {
+        var r = New(new FakeEars("the whole of it"));
+        r.Talk.Start();
+        r.Mic.Hears(0.002, 0.5);
+        r.Mic.Hears(0.12, 0.5);
+        Assert.Equal(TalkPhase.Hearing, r.Talk.Phase);
+        r.Talk.IsMuted = true;
+        Assert.Equal((TalkPhase.Listening, false), (r.Talk.Phase, r.Mic.IsOpen));
+        r.Now = 595; // muted it waits longer, but not for ever
+        await Until(() => r.Talk.LeavesIn is not null);
+        r.Talk.IsMuted = false;
+        Assert.True(r.Mic.IsOpen);
+        r.Mic.Hears(0.002, 0.5);
+        r.Mic.Says(1); // only what is said now, nothing of before
+        await Until(() => r.Talk.Phase != TalkPhase.Listening && r.Talk.Phase != TalkPhase.Hearing || r.Mic.Opened > 2);
+        r.Talk.IsMuted = true;
+        r.Now = 2000;
+        await Until(() => !r.Talk.IsOn);
+        r.Agent.Stop();
+    }
+
+    [Fact]
     public async Task Says_why_it_cannot()
     {
         var r = New(null);

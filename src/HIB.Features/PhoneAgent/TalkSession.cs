@@ -58,8 +58,10 @@ public sealed class TalkSession : ObservableObject
     public bool IsMuted
     {
         get => _muted;
-        set { if (!SetProperty(ref _muted, value) || !IsOn) return; _active = _clock(); if (value) CloseMic(); else if (Phase == TalkPhase.Listening) OpenMic(); }
+        set { if (!SetProperty(ref _muted, value) || !IsOn) return; _active = _clock(); if (value) { CloseMic(); Unheard(); } else if (Phase == TalkPhase.Listening) OpenMic(); }
     }
+    /// <summary>In the middle of a sentence the microphone was closed: that sentence is gone, and nobody is being heard any more.</summary>
+    void Unheard() { if (IsMuted && Phase == TalkPhase.Hearing) Phase = TalkPhase.Listening; }
     public int LeavesAfter { get => _agent.Settings.TalkLeaves; set { _agent.Settings.TalkLeaves = value; OnPropertyChanged(); } }
     public bool Aloud { get => _agent.Settings.TalkAloud; set { _agent.Settings.TalkAloud = value; OnPropertyChanged(); } }
 
@@ -127,7 +129,7 @@ public sealed class TalkSession : ObservableObject
             if (_turn.Speaks) _active = _clock();
         }
         Level = Math.Min(1, level * 9);
-        if (done is null) { Phase = _turn.Speaks ? TalkPhase.Hearing : TalkPhase.Listening; return; }
+        if (done is null) { Phase = _turn.Speaks ? TalkPhase.Hearing : TalkPhase.Listening; Unheard(); return; } // muted on another thread meanwhile
         Phase = TalkPhase.Understanding;
         CloseMic();
         HibFeatures.Dispatch(() => _ = TurnAsync(done));
