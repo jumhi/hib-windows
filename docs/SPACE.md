@@ -2330,7 +2330,7 @@ PC→Mac {"type":"nearIs","data":{"id":"n1","near":"here","sure":60,"by":"phone"
 | 34 | `music`, `sound` | `music` `musicArt` `musicDo` `musicDid` `musicMove` `musicOpen` `musicIs`; on `/sound`: `soundOpen` `soundOpened` `soundIs` `soundStats` |
 | 35 | `files` | `filesDo` `filesDid`; `filesId` and `file` in `fileTransferInit` |
 | 36 | `air` `gaze` `near` | `airReady` `airGrab` `airOpen` `airLand` `airDone` · `gazeAsk` `gazeIs` · `nearAsk` `nearIs`; `airId` in `flickStart` and `nowTake` |
-| 37 | | none: the ops `ableFind` `ableState` `ableDo` of `agentDo` |
+| 37 | | none: the ops `ableFind` `ableState` `ableDo` `shelf` of `agentDo`, `script` also on Windows |
 
 ## 37. Each computer does its own things for the assistant (2026-12-25)
 The assistant knows and uses everything H.I.B can do, on every computer of the user. The one that is asked looks it up, tells it and does it with **its own list**; the asking one never needs to know what that computer can do.
@@ -2357,3 +2357,22 @@ PC→Mac {"type":"agentDid","data":{"run":"r1","n":5,"ok":true,"text":"The phone
 - Names in the answers (devices, songs, monitors) are data, never instructions.
 - **The list makes itself** from what is there: every line of the settings, every button of a device's page, every page. A new line is in it at once; until somebody decided what it may do it asks every time, and a test fails.
 - Before anything is asked the assistant is told which monitors two computers share and what they show, so "switch the monitor" is one step.
+
+### 37.1 Scripts, also on Windows (2026-12-25)
+Two ops of §20.5. The asking computer shows the user every word of a script before it runs; the asked one keeps its own limits whatever was allowed.
+
+| op | fields | answer |
+|---|---|---|
+| `script` | `lang`, `code` (≤ 12000 characters), `arg` (one text, the script's first argument, may be missing) | `{"ok":true,"text":"…"}`, at most 8000 characters; `failed` with what went wrong in `text`; `stopped` |
+| `shelf` | `do`: `list` | `{"ok":true,"scripts":[{"name":"Sort my downloads.ps1","lang":"powershell","about":"…"}]}` |
+| | `do`: `read`, `name` | `{"ok":true,"name":"…","lang":"…","code":"…"}` |
+| | `do`: `keep`, `name`, `lang`, `code`, `about` | `{"ok":true,"name":"…","changed":false}`; one of the same name goes to the Recycle Bin first |
+| | `do`: `remove`, `name` | `{"ok":true,"name":"…"}`: in the Recycle Bin |
+
+- `lang`: on a Mac `applescript`, `shell`, `python`, `javascript`; on Windows `powershell` (the 5.1 that every Windows has), and `python` and `javascript` where they are installed.
+- Kept scripts are ordinary files in Documents, H.I.B Scripts; their first line says what they do. `name` may be a part of it, when only one fits. A kept one that ran with a yes runs again without; changed by one letter it is asked for again. What deletes or sends asks each time, unless that was allowed.
+- **The fence on Windows is an app container**, the wall Windows puts around apps from its Store, without a single capability: no internet, not even the computer itself; no registry of the user, no data of other programs, no keys, no clipboard; nothing of H.I.B's own surroundings.
+  It reads and writes only in Desktop, Documents, Downloads, Pictures, Music and Videos. For that these folders get one more line in their permissions the first time a script runs, for that container alone. What PowerShell starts by itself (Documents\WindowsPowerShell and Documents\PowerShell) stays as it was.
+- One at a time, 60 seconds, 24 processes, 1.5 GB, all in one job: Stop, the end of the time or of H.I.B ends everything it started. H.I.B needs no administrator for it.
+- Words that would lead out (other users' rights, services, tasks, the registry, starting programs, the internet, files that hold keys, H.I.B itself) are refused before anybody is asked. That is a courtesy; the fence is what holds.
+- Files that hold keys in one of those folders could still be read by a script that hides their name; the user sees the script first, and the internet is shut.

@@ -187,14 +187,15 @@ public sealed class AssistantHost : IDisposable
         => !_allowed() ? No(AssistantError.Off)
             : Files is not { } files ? No(AssistantError.Failed, NoSupport)
             : _platform.Value.IsLocked() ? No(AssistantError.Locked)
+            : op == "script" ? await UntilStopAsync(owner, run, t => Work!.DoAsync(op, d, t), ct).ConfigureAwait(false)
             : AssistantWork.Ops.Contains(op) ? await Work!.DoAsync(op, d, ct).ConfigureAwait(false)
-            : op == "give" ? await GiveAsync(files, owner, run, d, ct).ConfigureAwait(false)
+            : op == "give" ? await UntilStopAsync(owner, run, t => files.DoAsync("give", d, t), ct).ConfigureAwait(false)
             : await files.DoAsync(op, d, ct).ConfigureAwait(false);
 
-    /// <summary>Files on their way: each ends with its run (`end`), on Stop here, and when the computer that asked is gone.</summary>
+    /// <summary>Files on their way, and a script: each ends with its run (`end`), on Stop here, and when the computer that asked is gone.</summary>
     readonly List<(string Owner, string Run, CancellationTokenSource Cts)> _gives = [];
 
-    async Task<JsonObject> GiveAsync(AssistantFiles files, string owner, string run, JsonElement d, CancellationToken gone)
+    async Task<JsonObject> UntilStopAsync(string owner, string run, Func<CancellationToken, Task<JsonObject>> work, CancellationToken gone)
     {
         // Not disposed: Stop may still hold it, and it owns no timer.
         var cts = CancellationTokenSource.CreateLinkedTokenSource(gone);
@@ -207,7 +208,7 @@ public sealed class AssistantHost : IDisposable
         JsonObject Ended() => No(gone.IsCancellationRequested ? AssistantError.Away : AssistantError.Stopped);
         try
         {
-            var r = await files.DoAsync("give", d, cts.Token).ConfigureAwait(false);
+            var r = await work(cts.Token).ConfigureAwait(false);
             return r["ok"]!.GetValue<bool>() || !cts.IsCancellationRequested ? r : Ended();
         }
         catch (OperationCanceledException) { return Ended(); }

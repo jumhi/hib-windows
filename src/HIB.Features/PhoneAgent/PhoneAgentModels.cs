@@ -137,6 +137,12 @@ public sealed class PhoneAgentSettings
     public bool TalkAloud { get => _s.Get<bool?>(TalkAloudKey) ?? true; set => _s.Set(TalkAloudKey, value); }
 
     /// <summary>"Do everything without asking me": the user's own standing yes to everything but paying.</summary>
+    /// <summary>Kept scripts that ran with a yes, as they were then: a changed one is asked for again.</summary>
+    internal IReadOnlyList<string> AgreedScripts
+    {
+        get => (_s.Get<string>("assistant.scripts.agreed") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        set => _s.Set("assistant.scripts.agreed", string.Join(' ', value));
+    }
     public bool Trusted { get => _s.Get<bool?>(TrustedKey) ?? false; set => _s.Set(TrustedKey, value); }
 
     public bool ConfirmSending { get => !Trusted && (_s.Get<bool?>(ConfirmSendingKey) ?? true); set => _s.Set(ConfirmSendingKey, value); }

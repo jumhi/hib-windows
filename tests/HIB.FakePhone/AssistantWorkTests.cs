@@ -173,7 +173,7 @@ public class AssistantWorkTests
         using var d = new Desk { Allowed = false };
         Assert.Equal("off", await d.Refused("folder", new { path = "" }));
         d.Allowed = true;
-        Assert.Contains("Scripts", await d.Refused("script", new { lang = "shell", code = "dir" }));
+        Assert.Contains("powershell", await d.Refused("script", new { lang = "shell", code = "dir" }));
     }
 
     [Fact]

@@ -20,7 +20,7 @@ namespace HIB.Core.Assistant;
 
 public sealed class AssistantWork(IAssistantFileSource source, AssistantFiles files)
 {
-    public static readonly HashSet<string> Ops = ["folder", "read", "write", "arrange", "picture", "script"];
+    public static readonly HashSet<string> Ops = ["folder", "read", "write", "arrange", "picture", "script", "shelf"];
     public const int MostRead = 20_000, MostListed = 80;
 
     /// <summary>The screen, or only its front window, as a JPEG at full size; null when Windows won't give one. Set by the host.</summary>
@@ -51,7 +51,9 @@ public sealed class AssistantWork(IAssistantFileSource source, AssistantFiles fi
                 case "write": return Made(await Task.Run(() => Write(S("text"), S("name"), S("path")), ct).ConfigureAwait(false));
                 case "arrange": return Made(await Task.Run(() => Arrange(S("do"), S("file"), S("path"), S("name")), ct).ConfigureAwait(false));
                 case "picture": return Made(await PictureAsync(S("what"), S("name")).ConfigureAwait(false));
-                default: return Not("Scripts don't work on Windows yet. Use the other tools, or its screen.");
+                case "script": return await ScriptAsync(S("lang"), S("code"), S("arg"), ct).ConfigureAwait(false);
+                case "shelf": return await Task.Run(() => Shelf(S("do"), S("name"), S("lang"), S("code"), S("about")), ct).ConfigureAwait(false);
+                default: return Not("There is no such action.");
             }
         }
         catch (No e) { return Not(e.Message); }
@@ -254,6 +256,72 @@ public sealed class AssistantWork(IAssistantFileSource source, AssistantFiles fi
             if (i.LinkTarget is not null) continue;
             var there = Path.Combine(to, i.Name);
             if (i is DirectoryInfo) CopyFolder(i.FullName, there); else File.Copy(i.FullName, there);
+        }
+    }
+
+    // ---------------- scripts (§37.1) ----------------
+
+    /// <summary>What holds a script on this system; null: scripts can't run here.</summary>
+    public IScriptFence? Fence { get; set; } = OperatingSystem.IsWindows() ? new ScriptFence() : null;
+    int _running;
+
+    async Task<JsonObject> ScriptAsync(string lang, string code, string input, CancellationToken ct)
+    {
+        if (ScriptRules.No(lang, code) is { } no) throw new No(no);
+        if (Fence is not { } fence) throw new No("Scripts can't run on this computer.");
+        if (fence.Program(lang) is null) throw new No($"There is no {(lang == "python" ? "Python" : "JavaScript")} on this PC. Write it for powershell.");
+        if (input.Length > 2000) throw new No("What the script is given is too long.");
+        if (Interlocked.Exchange(ref _running, 1) == 1) throw new No("Another command is still running.");
+        try
+        {
+            var folders = Places().Known.Where(k => k.Key is "Desktop" or "Documents" or "Downloads" or "Pictures" or "Videos" or "Music").ToDictionary();
+            var r = await fence.RunAsync(lang, code, input, folders, ct).ConfigureAwait(false);
+            var text = r.Text.Length <= 8000 ? r.Text : r.Text[..8000] + $"\n… ({r.Text.Length - 8000} more letters)";
+            return r.Late ? throw new No("It took longer than a minute and was stopped.") : r.Exit != 0 ? throw new No("It failed: " + (text.Length == 0 ? "no reason given" : text)) : new() { ["ok"] = true, ["text"] = text };
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException) { throw new No("Windows couldn't build the fence around it, so it didn't run."); }
+        finally { Volatile.Write(ref _running, 0); }
+    }
+
+    /// <summary>The scripts the user keeps, in Documents.</summary>
+    JsonObject Shelf(string what, string name, string lang, string code, string about)
+    {
+        var at = Path.Combine(source.Folder("documents") is { Length: > 0 } d ? d : throw new No("There is no Documents folder."), ScriptRules.Folder);
+        var kept = Directory.Exists(at) ? Directory.GetFiles(at).Select(f => Path.GetFileName(f)!).Where(f => !f.StartsWith('.') && ScriptRules.Language(f) is not null).Order(StringComparer.OrdinalIgnoreCase).ToList() : [];
+        string Text(string f)
+        {
+            var p = Open(Path.Combine(at, f));
+            return new FileInfo(p).Length < 100_000 ? File.ReadAllText(p) : throw new No($"{f} can't be read.");
+        }
+        // What was there goes to the Recycle Bin, so nothing is ever lost.
+        void Away(string f) { if (!source.Recycle(Open(Path.Combine(at, f)))) throw new No($"{f} couldn't be put in the Recycle Bin, so it's still there."); }
+        switch (what)
+        {
+            case "list": return new()
+            {
+                ["ok"] = true,
+                ["scripts"] = new JsonArray(kept.Take(200).Select(f => { string says; try { says = ScriptRules.About(Text(f)); } catch (No) { says = ""; } return (JsonNode)new JsonObject { ["name"] = f, ["lang"] = ScriptRules.Language(f), ["about"] = says }; }).ToArray()),
+            };
+            case "keep":
+            {
+                if (ScriptRules.No(lang, code) is { } no) throw new No(no);
+                var f = ScriptRules.File(WorkPlaces.NewName(name, "Script"), lang);
+                var old = kept.FirstOrDefault(k => k.Equals(f, StringComparison.OrdinalIgnoreCase));
+                Directory.CreateDirectory(at);
+                Open(at);
+                if (old is not null) Away(old);
+                // With the mark in front Windows PowerShell reads other alphabets rightly.
+                using (var s = new FileStream(Path.Combine(at, f), FileMode.CreateNew, FileAccess.Write)) using (var w = new StreamWriter(s, new UTF8Encoding(lang == "powershell"))) w.Write(ScriptRules.Headed(code, about, lang));
+                return new() { ["ok"] = true, ["name"] = f, ["changed"] = old is not null };
+            }
+            case "read" or "remove":
+            {
+                if (ScriptRules.Pick(name, kept) is not { } f) throw new No(kept.Count == 0 ? "There are no scripts yet." : $"No single script is called that. There are: {string.Join(", ", kept.Take(40))}.");
+                if (what == "read") return new() { ["ok"] = true, ["name"] = f, ["lang"] = ScriptRules.Language(f), ["code"] = Text(f) };
+                Away(f);
+                return new() { ["ok"] = true, ["name"] = f };
+            }
+            default: throw new No("There is no such action.");
         }
     }
 
