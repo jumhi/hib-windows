@@ -107,7 +107,12 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     // MARK: - Public controls
 
-    public void Run()
+    /// <summary>What was asked just before. Never on disk.</summary>
+    private readonly RecentAsks _recent = new();
+    private bool _fromPhone;
+
+    /// <param name="fromPhone">Asked on the phone: its person isn't at this PC.</param>
+    public void Run(bool fromPhone = false)
     {
         var instruction = Prompt.Trim();
         if (IsRunning || instruction.Length == 0) return;
@@ -145,6 +150,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         ActionCount = 0;
         _lastScreen = null;
         _lastActionStep = null;
+        _fromPhone = fromPhone;
         IsRunning = true;
         Status = "Getting ready…";
 
@@ -170,6 +176,8 @@ public sealed partial class PhoneAgentController : ObservableObject
         catch { }
         finally
         {
+            if (Steps.LastOrDefault() is { } last && last.Kind != PhoneAgentStepKind.User)
+                _recent.Add(instruction, last.Kind == PhoneAgentStepKind.Done ? last.Title : last.Kind == PhoneAgentStepKind.Error ? "It failed: " + last.Title : "The user stopped it.", client.ProviderName, DateTime.UtcNow);
             (client as IDisposable)?.Dispose();
             LeaveComputers();
             FinishRun();
@@ -245,7 +253,7 @@ public sealed partial class PhoneAgentController : ObservableObject
             }
         }
         _lastScreen = firstScreen;
-        client.Begin(SystemPrompt(Settings) + Habits.Prompt, Tools, Introduction(instruction, firstScreen, phoneProblem), firstScreen, firstScreen is null ? "" : TreeText(firstScreen));
+        client.Begin(SystemPrompt(Settings, _fromPhone) + Habits.Prompt, Tools, Introduction(instruction, firstScreen, phoneProblem) + _recent.Text(client.ProviderName, DateTime.UtcNow), firstScreen, firstScreen is null ? "" : TreeText(firstScreen));
         var effort = Settings.Effort;
         var nudges = 0;
         string? announcedFallback = null;
@@ -688,7 +696,7 @@ public sealed partial class PhoneAgentController : ObservableObject
 
     // MARK: - Prompt & tools
 
-    public static string SystemPrompt(PhoneAgentSettings settings)
+    public static string SystemPrompt(PhoneAgentSettings settings, bool onPhone = false)
     {
         var confirm = new List<string> { "purchases, payments, subscriptions or money transfers (always)" };
         if (settings.ConfirmSending) confirm.Add("sending any message, email, comment or post");
@@ -698,7 +706,7 @@ public sealed partial class PhoneAgentController : ObservableObject
         if (settings.ConfirmOther) confirm.Add("changing settings that are hard to undo (accounts, security, resets)");
 
         return
-$@"You are H.I.B's assistant. The user's phone and computers are joined into one ecosystem by H.I.B, and you can use every one of them: see its screen and act on it. The user is at their PC.
+$@"You are H.I.B's assistant. The user's phone and computers are joined into one ecosystem by H.I.B, and you can use every one of them: see its screen and act on it. {AskPlace.Words(onPhone)} {AskPlace.Answering}
 
 Which device:
 - Every device has its own apps and accounts. ""On my MacBook"", ""on this PC"", ""on Windows"", ""on my phone"" decides where you work. Never do it on another device instead: if WhatsApp was asked for on the Mac, open the Mac's WhatsApp, not the phone's.
@@ -787,6 +795,6 @@ Safety rules (mandatory):
              ("action", Choice(["add", "list", "remove"])), ("what", String()), ("time", String()), ("days", String())),
         Tool("ask_user", "Pause and ask the user a question on the PC; their answer is returned.", ("question", String())),
         Tool("request_confirmation", "Required right before any irreversible action (sending, posting, purchasing/paying, deleting, calling, changing settings). Shows Approve/Cancel to the user. Only proceed if the result says approved.", ("summary", String())),
-        Tool("done", "Finish the task with a short summary for the user (also when stuck or cancelled).", ("summary", String())),
+        Tool("done", "Finish. summary: after a task, one or two short sentences on what happened (also when stuck or cancelled); after a question, the whole answer.", ("summary", String())),
     ];
 }

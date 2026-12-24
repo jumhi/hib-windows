@@ -14,7 +14,7 @@ namespace HIB.Core.Assistant;
 
 public sealed class AskRelay : IDisposable
 {
-    const int Longest = 4000, MostSteps = 40, StepLength = 600;
+    const int Longest = 4000, MostSteps = 40, StepLength = 600, AnswerLength = 6000;
     readonly LinkBus _bus;
     readonly PhoneAgentController _agent;
     readonly Action<Action> _ui;
@@ -65,7 +65,7 @@ public sealed class AskRelay : IDisposable
         if (!_agent.HasApiKey) { Say(id, "noKey"); return; }
         _id = id;
         _agent.Prompt = text;
-        _agent.Run();
+        _agent.Run(fromPhone: true);
         _agent.Prompt = "";
         Send();
     }
@@ -91,12 +91,19 @@ public sealed class AskRelay : IDisposable
         var d = new JsonObject
         {
             ["id"] = id, ["state"] = state, ["status"] = _agent.Status,
-            ["steps"] = new JsonArray(steps.Select(x => (JsonNode)new JsonObject { ["k"] = Word(x.Kind), ["t"] = x.Title.Length > StepLength ? x.Title[..StepLength] + "…" : x.Title }).ToArray()),
+            ["steps"] = new JsonArray(steps.Select(x => (JsonNode)new JsonObject { ["k"] = Word(x.Kind), ["t"] = Short(x) }).ToArray()),
         };
         if (_agent.PendingQuestion is { } q) { d["question"] = q; d["choices"] = new JsonArray(); }
         if (_agent.PendingConfirmation is { } c) { d["confirm"] = c; d["always"] = _agent.CanAlways; }
         _ = _bus.SendAsync(SpaceIds.Phone, "aiAskState", d);
         if (state != "working") _id = null;
+    }
+
+    /// <summary>An answer comes whole; what it did on the way is only a line.</summary>
+    static string Short(PhoneAgentStep s)
+    {
+        var most = s.Kind is PhoneAgentStepKind.Done or PhoneAgentStepKind.Error ? AnswerLength : StepLength;
+        return s.Title.Length > most ? s.Title[..most] + "…" : s.Title;
     }
 
     static string Word(PhoneAgentStepKind k) => k switch

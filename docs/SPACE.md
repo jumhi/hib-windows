@@ -1716,8 +1716,10 @@ The phone has no assistant of its own, sends no `aiKeyState` and so never gets a
 Main link `/socket` only; the asker is always the phone at the other end.
 - P→C `{"type":"aiAsk","data":{"id":"<uuid>","text":"…"}}` (≤ 4000 characters)
 - C→P `{"type":"aiAskState","data":{"id":"…","state":"working|done|failed|stopped|busy|noKey","status":"Thinking…","steps":[{"k":"thought|action|info|question|confirm|done|error","t":"…"}],"question":"…","choices":["…"],"confirm":"…","always":false}}`
-  on every change, at most four times a second; the last 40 steps, 600 characters each. `question` and `confirm` only while one waits. Sent again when the phone links up while a request of its goes on.
+  on every change, at most four times a second; the last 40 steps, 600 characters each; the answer (`done`) and a problem (`error`) up to 6000. `question` and `confirm` only while one waits. Sent again when the phone links up while a request of its goes on.
 - P→C `{"type":"aiAnswer","data":{"id":"…","text":"…"}}` (no `text`: skipped) · `{"type":"aiYes","data":{"id":"…","ask":"<the words of confirm>","yes":true,"always":false}}` · `{"type":"aiStop","data":{"id":"…"}}`
+- The assistant is told that its person is looking at the phone, not at this computer, so nothing is shown on a screen they don't see. Every request, here or from the phone, also gets the last four (15 minutes, 700 characters each,
+  only in memory, only for the same AI): "now send it" has a meaning.
 - **A yes is for the question the person read**: `ask` has to be the one that still waits, or nothing happens. Paying never has `always`.
 - One task at a time per computer: `busy`. Only the phone's own request can be answered or stopped from there. The question also shows on the computer; whoever answers first, answers.
 

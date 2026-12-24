@@ -84,6 +84,36 @@ public class AskRelayTests
     }
 
     [Fact]
+    public async Task It_knows_the_person_is_on_the_phone_and_what_was_asked_before_and_the_answer_comes_whole()
+    {
+        var answer = string.Join(" ", Enumerable.Repeat("A long answer.", 200)); // 2,999 letters
+        await using var s = await Setup.New(true, ("done", new { summary = answer }), ("done", new { summary = "Sent." }));
+        await s.Phone.SendAsync("aiAsk", new { id = "a1", text = "write me a speech" });
+        var d = (await s.State("done")).Data;
+        Assert.Equal(answer, d.GetProperty("steps").EnumerateArray().Last().GetProperty("t").GetString());
+        Assert.Contains("looking at the phone", s.Model.Told);
+        Assert.DoesNotContain("The user is at their PC", s.Model.Told);
+        Assert.DoesNotContain("the one the user is at", s.Model.Intro);
+        Assert.DoesNotContain("Just before this", s.Model.Intro);
+        await s.Phone.SendAsync("aiAsk", new { id = "a2", text = "now send it to Ali" });
+        await s.Phone.WaitForAsync("aiAskState", match: m => m.Data.GetProperty("id").GetString() == "a2" && m.Data.GetProperty("state").GetString() == "done");
+        Assert.Contains("write me a speech", s.Model.Intro);
+        Assert.Contains("A long answer.", s.Model.Intro);
+    }
+
+    [Fact]
+    public void What_was_asked_before_is_short_and_soon_forgotten()
+    {
+        var (r, t) = (new RecentAsks(), new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc));
+        Assert.Equal("", r.Text("Gemini", t));
+        for (var i = 0; i < 9; i++) r.Add($"ask {i}", new string('x', 2000), "Gemini", t);
+        var said = r.Text("Gemini", t);
+        Assert.True(said.Contains("ask 5") && said.Contains("ask 8") && !said.Contains("ask 4") && said.Length < 4 * 900 + 300);
+        Assert.Equal("", r.Text("Claude", t));
+        Assert.Equal("", r.Text("Gemini", t.AddMinutes(16)));
+    }
+
+    [Fact]
     public async Task A_yes_counts_only_for_the_question_that_was_read()
     {
         await using var s = await Setup.New(true, ("request_confirmation", new { summary = "Send “Running late” to Ali?" }), ("done", new { summary = "ok" }));

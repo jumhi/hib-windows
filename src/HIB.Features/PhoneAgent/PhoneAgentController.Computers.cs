@@ -46,7 +46,7 @@ public sealed partial class PhoneAgentController
     {
         var lines = new List<string> { $"- {PhoneName}: the user's Android phone{(_adb is null || phoneProblem is not null ? " (its screen can't be used right now)" : "")}" };
         foreach (var c in AllComputers())
-            lines.Add($"- {c.Name}: {(c.IsWindows ? "a Windows PC" : "a Mac")}{(c.IsThis ? ", the one the user is at (“this PC”)" : "")}"
+            lines.Add($"- {c.Name}: {(c.IsWindows ? "a Windows PC" : "a Mac")}{(c.IsThis ? _fromPhone ? ", the one you run on" : ", the one the user is at (“this PC”)" : "")}"
                       + (c.Problem is null ? "" : $" (can't be used right now: {AgentWords.Problem(c.Problem, c.Name)})"));
         var now = phone is not null
             ? $"You are using the phone now; its screenshot is {phone.Width}×{phone.Height} pixels. If the task is on another device, call use_device first."
