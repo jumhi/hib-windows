@@ -527,7 +527,8 @@ public sealed class MusicHost : IDisposable
             else
             {
                 if (!SoundOut) return "off";
-                if (_call is not null) return "busy"; // what another device gives us would go round in a circle
+                // What another device gives us would go round in a circle.
+                if (_callFrom is not null || to == SpaceIds.Phone && PhoneIsHeard?.Invoke() == true) return "busy";
                 lock (_gate) _soundPlayer = player;
                 Server.Expect(id, to);
             }
@@ -602,6 +603,8 @@ public sealed class MusicHost : IDisposable
     /// <summary>The phone's own sound comes over its cable or Wi-Fi link, as "Play phone sound on this PC" does: null when it's heard, else why not.</summary>
     public Func<Task<string?>>? PhoneSound { get; set; }
     public Action? EndPhoneSound { get; set; }
+    /// <summary>The phone's sound is on here, however it was switched on.</summary>
+    public Func<bool>? PhoneIsHeard { get; set; }
     public void PhoneSoundEnded() { if (_callFrom != SpaceIds.Phone) return; _callFrom = null; Changed?.Invoke(); }
     /// <summary>The device whose sound is heard here.</summary>
     public string? HearsFrom => _callFrom;

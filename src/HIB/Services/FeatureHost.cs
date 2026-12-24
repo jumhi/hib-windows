@@ -164,6 +164,7 @@ public sealed class FeatureHost : IDisposable
             return Audio.IsActive ? null : "failed";
         };
         core.Music.EndPhoneSound = Audio.Stop;
+        core.Music.PhoneIsHeard = () => Audio.IsActive || Audio.IsStarting;
         Audio.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PhoneAudioBridge.IsActive) && !Audio.IsActive) core.Music.PhoneSoundEnded(); };
         FindMy = new FindMyService(Link, Settings, Adb);
         FindMy.Start();

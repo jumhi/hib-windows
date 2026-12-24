@@ -446,6 +446,40 @@ public sealed class MusicTests
         await UntilAsync(() => a.Music.Did.Contains("pause") && !a.Music.Muted, 8); // it doesn't suddenly play aloud here
     }
 
+    /// <summary>A phone that knows music, answers and can hear.</summary>
+    static async Task<FakePhone> MusicalPhoneAsync(TestHost host)
+    {
+        var phone = new FakePhone(host.Core.BuildQr());
+        await phone.ConnectAsync();
+        await phone.SendAsync("device", new { id = "p1", name = "Phone", ipAddress = "192.168.1.33", port = 1, version = "4.2", can = new[] { "music", "sound" } });
+        await UntilAsync(() => host.Core.SpaceEngine.Abilities.Has(SpaceIds.Phone, Abilities.Sound), 5);
+        return phone;
+    }
+
+    [Fact]
+    public async Task The_phones_own_sound_never_goes_back_to_it()
+    {
+        var m = Make("PC");
+        await using var host = m.Host;
+        await using var phone = await MusicalPhoneAsync(host);
+        var music = host.Core.Music;
+        music.SoundOut = true;
+        m.Music.Play("p1", "A Song");
+        await UntilAsync(() => music.Plays("self"), 4);
+        // Switched on by hand…
+        var on = true;
+        music.PhoneIsHeard = () => on;
+        Assert.Equal("busy", await music.MoveAsync("self", music.All["self"].Players[0], SpaceIds.Phone, "sound"));
+        // …or pulled over from the phone.
+        on = false;
+        music.PhoneSound = () => Task.FromResult<string?>(null);
+        await phone.SendAsync("musicOpen", new { id = "m1", how = "sound", from = "phone", title = "x" });
+        await UntilAsync(() => music.HearsFrom == SpaceIds.Phone, 5);
+        Assert.Equal("busy", await music.MoveAsync("self", music.All["self"].Players[0], SpaceIds.Phone, "sound"));
+        Assert.False(await phone.ReceivesWithinAsync("musicOpen", TimeSpan.FromSeconds(1)));
+        Assert.False(m.Music.Muted);
+    }
+
     [Fact]
     public async Task Nobody_else_may_listen()
     {
