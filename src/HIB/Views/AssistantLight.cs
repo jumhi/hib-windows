@@ -28,6 +28,7 @@ public sealed partial class AssistantLightWindow : Window
     double _start, _length;
     double? _homeAt;
     bool _leaving;
+    double _raised;
 
     public AssistantLightWindow(Screen screen, bool fromLeft, bool calm)
     {
@@ -121,6 +122,7 @@ public sealed partial class AssistantLightWindow : Window
     void Frame()
     {
         var t = _clock.Elapsed.TotalSeconds;
+        if (_clock.Elapsed.TotalSeconds - _raised > 0.5) { _raised = _clock.Elapsed.TotalSeconds; ClickThrough.Raise(this); } // a full-screen game goes on top again and again
         var was = _now;
         var q = _length <= 0 ? 1 : Math.Clamp((t - _start) / _length, 0, 1);
         var e = q * q * (3 - 2 * q);
