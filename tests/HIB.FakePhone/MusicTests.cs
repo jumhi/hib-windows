@@ -31,7 +31,18 @@ sealed class FakeMusic : IMusicSource
         return Task.FromResult(true);
     }
     public bool Volume(int percent) { Set(s => s with { Volume = percent }); return true; }
-    public bool Mute(bool on) { lock (_gate) Did.Add(on ? "mute" : "unmute"); Set(s => s with { Muted = on }); return true; }
+    /// <summary>What it plays on, what is connected, and which of them are muted.</summary>
+    public string Output { get; set; } = "speakers";
+    public HashSet<string> Gone { get; } = [];
+    public HashSet<string> Hushed { get; } = [];
+    public bool Mute(bool on, string output = "")
+    {
+        if (output.Length == 0) output = Output;
+        if (Gone.Contains(output)) return false;
+        lock (_gate) { Did.Add(on ? "mute" : "unmute"); if (on) Hushed.Add(output); else Hushed.Remove(output); }
+        if (output == Output) Set(s => s with { Muted = on });
+        return true;
+    }
     public Task<MusicLink?> LinkAsync(string player) => Task.FromResult(Links.GetValueOrDefault(player));
     public void Dispose() { }
 }
@@ -51,8 +62,10 @@ sealed class FakeSound : ISoundSystem
         new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); for (var i = 1; !stop.IsCancellationRequested; i++) { a(); var wait = i * 20 - w.ElapsedMilliseconds; if (wait > 0) Thread.Sleep((int)wait); } }) { IsBackground = true }.Start();
         return new End(stop.Cancel);
     }
-    public IDisposable? Listen(Action<float[]> took, Action ended)
+    public Action? Moved;
+    public IDisposable? Listen(Action<float[]> took, Action ended, Action? moved = null)
     {
+        Moved = moved;
         double t = 0;
         var e = Every(() => { var s = new float[1920]; var v = Loud(); for (var i = 0; i < 960; i++, t += 1 / 48_000.0) s[2 * i] = s[2 * i + 1] = v * (float)Math.Sin(t * 440 * 2 * Math.PI); took(s); }, ref Listening);
         return new End(() => { e.Dispose(); Interlocked.Decrement(ref Listening); });
@@ -444,6 +457,47 @@ public sealed class MusicTests
         Assert.Null(await a.Host.Core.Music.MoveAsync("self", a.Host.Core.Music.All["self"].Players[0], "Work PC", "sound"));
         await b.Host.DisposeAsync();
         await UntilAsync(() => a.Music.Did.Contains("pause") && !a.Music.Muted, 8); // it doesn't suddenly play aloud here
+    }
+
+    [Fact]
+    public async Task Headphones_that_are_connected_meanwhile_are_quiet_too_and_all_are_heard_again()
+    {
+        var (a, b) = await TwoAsync();
+        await using var _ = a.Host;
+        await using var __ = b.Host;
+        var music = a.Host.Core.Music;
+        music.SoundOut = true;
+        a.Music.Play("p1", "A Song", 200_000);
+        await UntilAsync(() => music.Plays("self"), 4);
+        Assert.Null(await music.MoveAsync("self", music.All["self"].Players[0], "Work PC", "sound"));
+        Assert.Equal(["speakers"], a.Music.Hushed);
+        a.Music.Output = "headphones";
+        a.Sound.Moved!();
+        await UntilAsync(() => a.Music.Hushed.Count == 2, 3);
+        // They were taken off before it comes back: the speakers are heard at once, the headphones as soon as they are there again.
+        a.Music.Gone.Add("headphones");
+        a.Music.Output = "speakers";
+        Assert.Null(await music.MoveAsync("self", music.All["self"].Players[0], "self", "back"));
+        await UntilAsync(() => a.Music.Hushed.SetEquals(["headphones"]), 5);
+        Assert.Contains("headphones", File.ReadAllText(Path.Combine(a.Host.Root, "data", "music.json"))); // also after a restart
+        a.Music.Gone.Clear();
+        a.Music.Set(s => s with { Volume = 41 });
+        await UntilAsync(() => a.Music.Hushed.Count == 0, 3);
+        await UntilAsync(() => !File.ReadAllText(Path.Combine(a.Host.Root, "data", "music.json")).Contains("headphones"), 3);
+    }
+
+    /// <summary>Only asked for its name: nothing is heard, changed or listened to.</summary>
+    [Fact]
+    public void Windows_finds_its_speakers_again_by_their_name()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' own");
+        if (!OperatingSystem.IsWindows()) return;
+        var name = WindowsMusic.SpeakersNow();
+        Assert.SkipWhen(name.Length == 0, "Nothing to play on here");
+        var dev = WindowsMusic.Speakers(name);
+        Assert.NotEqual(0, dev);
+        try { Assert.Equal(name, WindowsMusic.NameOf(dev)); } finally { WinRt.Release(dev); }
+        Assert.Equal(0, WindowsMusic.Speakers("{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}"));
     }
 
     [Fact]

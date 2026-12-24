@@ -22,12 +22,13 @@ public sealed unsafe partial class WindowsSound : ISoundSystem
     public bool IsAvailable => true;
 
     /// <summary>An open sound device: its client and the part that takes or gives samples. 48 000 pairs of floats; Windows converts.</summary>
-    static (nint Client, nint Part, uint Size) Open(uint flags, Guid part, long buffer)
+    static (nint Client, nint Part, uint Size, string On) Open(uint flags, Guid part, long buffer)
     {
         var dev = WindowsMusic.Speakers();
         if (dev == 0) return default;
         nint client;
-        try { client = WindowsMusic.Activate(dev, IidClient); } finally { WinRt.Release(dev); }
+        string on;
+        try { (client, on) = (WindowsMusic.Activate(dev, IidClient), WindowsMusic.NameOf(dev)); } finally { WinRt.Release(dev); }
         if (client == 0) return default;
         var f = Floats;
         nint p = 0;
@@ -41,7 +42,7 @@ public sealed unsafe partial class WindowsSound : ISoundSystem
             WinRt.Release(client);
             return default;
         }
-        return (client, p, size);
+        return (client, p, size, on);
     }
     static void Close(nint client, nint part)
     {
@@ -52,7 +53,7 @@ public sealed unsafe partial class WindowsSound : ISoundSystem
 
     sealed class Running(Action stop) : IDisposable { public void Dispose() => stop(); }
 
-    static IDisposable? Run(string name, uint flags, Guid part, Func<CancellationToken, (nint Client, nint Part, uint Size), bool> loop, Action ended)
+    static IDisposable? Run(string name, uint flags, Guid part, Func<CancellationToken, (nint Client, nint Part, uint Size, string On), bool> loop, Action ended, Action? moved = null)
     {
         var stop = new CancellationTokenSource();
         var open = new ManualResetEventSlim();
@@ -66,13 +67,14 @@ public sealed unsafe partial class WindowsSound : ISoundSystem
             for (var again = 0; d.Client != 0 && !stop.IsCancellationRequested; again++)
             {
                 var began = Environment.TickCount64;
-                try { loop(stop.Token, d); } catch { }
+                if (Turn(loop, d, stop.Token)) again = -1; // that is no trouble, however often
                 Close(d.Client, d.Part);
                 if (stop.IsCancellationRequested) return;
                 if (Environment.TickCount64 - began > 5000) again = 0;
                 if (again >= 2) break;
                 Thread.Sleep(300);
                 d = Open(flags, part, 2_000_000);
+                if (d.Client != 0) try { moved?.Invoke(); } catch { }
             }
             if (ok && !stop.IsCancellationRequested) ended();
         }) { IsBackground = true, Name = name, Priority = ThreadPriority.AboveNormal }.Start();
@@ -80,7 +82,20 @@ public sealed unsafe partial class WindowsSound : ISoundSystem
         return ok ? new Running(stop.Cancel) : null;
     }
 
-    public IDisposable? Listen(Action<float[]> took, Action ended) => Run("hib sound out", Loopback, IidCapture, (stop, d) =>
+    /// <summary>Until it is stopped or breaks. True: this PC plays on other speakers now; Windows doesn't say that to who already listens or plays.</summary>
+    static bool Turn(Func<CancellationToken, (nint Client, nint Part, uint Size, string On), bool> loop, (nint Client, nint Part, uint Size, string On) d, CancellationToken stop)
+    {
+        using var turn = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var others = false;
+        using var look = new Timer(_ =>
+        {
+            try { if (!others && WindowsMusic.SpeakersNow() is { Length: > 0 } now && now != d.On) { others = true; turn.Cancel(); } } catch { /* it is over */ }
+        }, null, 1000, 1000);
+        try { loop(turn.Token, d); } catch { }
+        return others;
+    }
+
+    public IDisposable? Listen(Action<float[]> took, Action ended, Action? moved = null) => Run("hib sound out", Loopback, IidCapture, (stop, d) =>
     {
         // Loopback gives nothing at all while nothing plays: the time that goes by is silence then.
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -104,7 +119,7 @@ public sealed unsafe partial class WindowsSound : ISoundSystem
             if (clock.Elapsed.TotalSeconds - given > 0.1) { given += 0.05; took(new float[4800]); }
         }
         return true;
-    }, ended);
+    }, ended, moved);
 
     public IDisposable? Play(SoundFill fill, Action ended) => Run("hib sound in", 0, IidRender, (stop, d) =>
     {

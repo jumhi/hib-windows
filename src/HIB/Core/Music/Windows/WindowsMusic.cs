@@ -174,6 +174,22 @@ public sealed unsafe partial class WindowsMusic : IMusicSource
         if (CoCreateInstance(&clsid, 0, 0x17, &iid, &en) < 0) return 0;
         try { return ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, int>)WinRt.Slot(en, 4))(en, 0, 1, &dev) >= 0 ? dev : 0; } finally { WinRt.Release(en); }
     }
+    /// <summary>These speakers, or 0 when they aren't there any more.</summary>
+    internal static nint Speakers(string id)
+    {
+        Guid clsid = ClsidEnumerator, iid = IidEnumerator;
+        nint en = 0, dev = 0;
+        if (CoCreateInstance(&clsid, 0, 0x17, &iid, &en) < 0) return 0;
+        try { fixed (char* p = id) return ((delegate* unmanaged[Stdcall]<nint, char*, nint*, int>)WinRt.Slot(en, 5))(en, p, &dev) >= 0 ? dev : 0; } finally { WinRt.Release(en); }
+    }
+    /// <summary>What Windows calls them.</summary>
+    internal static string NameOf(nint device)
+    {
+        nint name = 0;
+        if (device == 0 || ((delegate* unmanaged[Stdcall]<nint, nint*, int>)WinRt.Slot(device, 5))(device, &name) < 0) return "";
+        try { return Marshal.PtrToStringUni(name) ?? ""; } finally { CoTaskMemFree(name); }
+    }
+    internal static string SpeakersNow() { var dev = Speakers(); try { return NameOf(dev); } finally { WinRt.Release(dev); } }
     internal static nint Activate(nint device, Guid iid) { nint o = 0; return ((delegate* unmanaged[Stdcall]<nint, Guid*, uint, nint, nint*, int>)WinRt.Slot(device, 3))(device, &iid, 0x17, 0, &o) >= 0 ? o : 0; }
 
     /// <summary>The volume of what is played on now; when that is another one than before, that one says when it changes.</summary>
@@ -183,10 +199,7 @@ public sealed unsafe partial class WindowsMusic : IMusicSource
         if (dev == 0) { DropEndpoint(); return 0; }
         try
         {
-            nint name = 0;
-            ((delegate* unmanaged[Stdcall]<nint, nint*, int>)WinRt.Slot(dev, 5))(dev, &name);
-            var id = Marshal.PtrToStringUni(name);
-            CoTaskMemFree(name);
+            var id = NameOf(dev);
             if (_endpoint != 0 && id == _endpointId) return _endpoint;
             DropEndpoint();
             _endpoint = Activate(dev, IidVolume);
@@ -215,7 +228,15 @@ public sealed unsafe partial class WindowsMusic : IMusicSource
         return ((int)Math.Round(level * 100), muted != 0);
     }
     public bool Volume(int percent) { lock (_gate) { var v = Endpoint(); return v != 0 && ((delegate* unmanaged[Stdcall]<nint, float, Guid*, int>)WinRt.Slot(v, 7))(v, Math.Clamp(percent, 0, 100) / 100f, null) >= 0; } }
-    public bool Mute(bool on) { lock (_gate) { var v = Endpoint(); return v != 0 && ((delegate* unmanaged[Stdcall]<nint, int, Guid*, int>)WinRt.Slot(v, 14))(v, on ? 1 : 0, null) >= 0; } }
+    public string Output => SpeakersNow();
+    public bool Mute(bool on, string output = "")
+    {
+        static bool Set(nint v, bool on) => v != 0 && ((delegate* unmanaged[Stdcall]<nint, int, Guid*, int>)WinRt.Slot(v, 14))(v, on ? 1 : 0, null) >= 0;
+        if (output.Length == 0) lock (_gate) return !_disposed && Set(Endpoint(), on);
+        var dev = Speakers(output);
+        var volume = dev == 0 ? 0 : Activate(dev, IidVolume);
+        try { return Set(volume, on); } finally { WinRt.Release(volume); WinRt.Release(dev); }
+    }
 
     public void Dispose()
     {

@@ -24,7 +24,8 @@ public interface ISoundSystem
 {
     bool IsAvailable { get; }
     /// <summary>All this computer plays, as pairs at 48 000 a second, until disposed. Null: it can't.</summary>
-    IDisposable? Listen(Action<float[]> took, Action ended);
+    /// <param name="moved">This computer's sound comes out somewhere else now (headphones were connected), and that is what is taken from here on.</param>
+    IDisposable? Listen(Action<float[]> took, Action ended, Action? moved = null);
     /// <summary>Plays what <paramref name="fill"/> puts in, until disposed. Null: nothing to play on.</summary>
     IDisposable? Play(SoundFill fill, Action ended);
     ISoundEncoder? Encoder();
@@ -35,7 +36,7 @@ public delegate void SoundFill(Span<float> pairs);
 public sealed class NoSoundSystem : ISoundSystem
 {
     public bool IsAvailable => false;
-    public IDisposable? Listen(Action<float[]> took, Action ended) => null;
+    public IDisposable? Listen(Action<float[]> took, Action ended, Action? moved = null) => null;
     public IDisposable? Play(SoundFill fill, Action ended) => null;
     public ISoundEncoder? Encoder() => null;
     public ISoundDecoder? Decoder(byte[] config) => null;
@@ -93,6 +94,8 @@ public sealed class SoundServer(ISoundSystem system, Func<string?, byte[]?> key,
     public event Action<string, bool>? Ended;
     /// <summary>How loud what this PC plays is, as it goes out.</summary>
     public event Action<float>? Took;
+    /// <summary>This PC plays on other speakers now. While somebody listens; the sound's own thread: be quick.</summary>
+    public event Action? Moved;
 
     /// <summary>Only a move that was just agreed on may be called for, by the device it was agreed with.</summary>
     public void Expect(string id, string from) { lock (_gate) _expected[id] = (from, now() + 20); }
@@ -160,7 +163,7 @@ public sealed class SoundServer(ISoundSystem system, Func<string?, byte[]?> key,
             _expected.Remove(id);
             var ear = new Ear { Who = x.From, Key = k, Ws = ws, Pcm = pcm };
             _ears.Add(ear);
-            _listening ??= system.Listen(Take, Stop);
+            _listening ??= system.Listen(Take, Stop, () => Moved?.Invoke());
             return _listening is null ? Refuse(ear) : ear;
         }
         Ear Refuse(Ear e) { _ears.Remove(e); return new Ear { Who = e.Who, Key = k, Ws = ws, Code = 1011 }; }

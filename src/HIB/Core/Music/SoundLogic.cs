@@ -141,6 +141,8 @@ public sealed class SoundQuiet
 
     /// <summary>It is heard there. True: mute now.</summary>
     public bool Begin(double now) { if (PlaysOnBoth || IsQuiet) return false; (_since, IsQuiet) = (now, true); return true; }
+    /// <summary>Other speakers were made quiet as well: whether these can be is found out anew.</summary>
+    public void Moved(double now) { if (IsQuiet) _since = now; }
     /// <summary>What came out of this PC. True: unmute again, it doesn't work here.</summary>
     public bool Took(float peak, double now)
     {

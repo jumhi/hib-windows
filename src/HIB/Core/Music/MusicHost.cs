@@ -27,7 +27,10 @@ public interface IMusicSource : IDisposable
     /// <summary>play, pause, next, previous, seek. False: it didn't take it.</summary>
     Task<bool> DoAsync(string player, string act, long at);
     bool Volume(int percent);
-    bool Mute(bool on);
+    /// <summary>The speakers or headphones this computer plays on now, by the name the system has for them; empty: not known.</summary>
+    string Output { get; }
+    /// <param name="output">Which ones; empty: those of now.</param>
+    bool Mute(bool on, string output = "");
     /// <summary>The address of what this player plays; null: it doesn't tell.</summary>
     Task<MusicLink?> LinkAsync(string player);
     bool HasLahn { get; }
@@ -40,7 +43,8 @@ public sealed class NoMusicSource : IMusicSource
     public Task<byte[]?> PictureAsync(string player) => Task.FromResult<byte[]?>(null);
     public Task<bool> DoAsync(string player, string act, long at) => Task.FromResult(false);
     public bool Volume(int percent) => false;
-    public bool Mute(bool on) => false;
+    public string Output => "";
+    public bool Mute(bool on, string output = "") => false;
     public Task<MusicLink?> LinkAsync(string player) => Task.FromResult<MusicLink?>(null);
     public bool HasLahn => false;
     public void Dispose() { }
@@ -65,7 +69,14 @@ public sealed record MusicMoving(string Id, string From, string Player, string T
 public sealed class MusicHost : IDisposable
 {
     public const string Self = "self";
-    sealed class Choice { public bool Sound { get; set; } public bool Quiet { get; set; } }
+    sealed class Choice
+    {
+        public bool Sound { get; set; }
+        /// <summary>What older versions wrote: the speakers were made quiet, whichever they are.</summary>
+        public bool Quiet { get; set; }
+        /// <summary>The speakers and headphones that were made quiet here and aren't heard again yet.</summary>
+        public List<string> Hushed { get; set; } = [];
+    }
 
     readonly LinkBus _bus;
     readonly LinkServer _phone;
@@ -76,7 +87,7 @@ public sealed class MusicHost : IDisposable
     readonly ISoundSystem _sound;
     readonly Func<bool> _locked;
     readonly string _path;
-    readonly object _gate = new();
+    readonly object _gate = new(), _hushing = new(); // the second one first, never the other way round
     readonly Choice _choice;
     readonly Dictionary<string, MusicState> _there = new();
     readonly Dictionary<string, MusicState> _told = new();
@@ -109,6 +120,7 @@ public sealed class MusicHost : IDisposable
         Server = new SoundServer(_sound, key, options.Clock);
         Server.Took += OnTook;
         Server.Ended += OnEnded;
+        Server.Moved += () => _ = Task.Run(Hush);
         _later = new Timer(_ => Look());
         _again = new Timer(_ => Look());
         space.Abilities.Add(Abilities.Music, () => true);
@@ -129,7 +141,8 @@ public sealed class MusicHost : IDisposable
     public void Start()
     {
         // H.I.B stopped while this PC was made quiet: it's heard again.
-        if (_choice.Quiet) { _source.Mute(false); Save(c => c.Quiet = false); }
+        if (_choice.Quiet) Save(c => { c.Quiet = false; if (c.Hushed.Count == 0) c.Hushed.Add(""); });
+        Unhush();
         _source.Start(() => _later.Change(60, Timeout.Infinite));
         _later.Change(0, Timeout.Infinite);
     }
@@ -229,6 +242,9 @@ public sealed class MusicHost : IDisposable
         try
         {
             var now = Now;
+            bool owing;
+            lock (_gate) owing = _choice.Hushed.Count > 0 && !_quiet.IsQuiet;
+            if (owing) Unhush();
             var s = _source.Read(now);
             var soon = double.MaxValue;
             bool changed;
@@ -553,7 +569,7 @@ public sealed class MusicHost : IDisposable
                     _soundTo = to;
                     mute = _quiet.Begin(Now);
                 }
-                if (mute) { Save(c => c.Quiet = true); _source.Mute(true); }
+                if (mute) Hush();
             }
             Look();
             return null;
@@ -651,7 +667,7 @@ public sealed class MusicHost : IDisposable
     {
         bool unmute;
         lock (_gate) { unmute = _quiet.End(); _soundTo = null; _soundPlayer = null; }
-        if (unmute) { _source.Mute(false); Save(c => c.Quiet = false); }
+        if (unmute) Unhush();
         Look();
         Changed?.Invoke();
     }
@@ -661,9 +677,36 @@ public sealed class MusicHost : IDisposable
     void OnTook(float peak)
     {
         lock (_gate) if (!_quiet.Took(peak, Now)) return;
-        _source.Mute(false);
-        Save(c => c.Quiet = false);
+        Unhush();
         Changed?.Invoke();
+    }
+
+    /// <summary>Quiet, whatever this PC plays on now: headphones that were connected meanwhile too.</summary>
+    void Hush()
+    {
+        lock (_hushing)
+        {
+            var on = _source.Output;
+            lock (_gate)
+            {
+                if (!_quiet.IsQuiet) return;
+                if (!_choice.Hushed.Contains(on)) Save(c => { c.Hushed.Add(on); if (c.Hushed.Count > 8) c.Hushed.RemoveAt(0); });
+            }
+            _source.Mute(true, on);
+            lock (_gate) _quiet.Moved(Now);
+        }
+    }
+
+    /// <summary>Everything that was made quiet is heard again. What isn't connected now, once it is.</summary>
+    void Unhush()
+    {
+        lock (_hushing)
+        {
+            List<string> all;
+            lock (_gate) { if (_quiet.IsQuiet) return; all = [.. _choice.Hushed]; }
+            var heard = all.Where(o => _source.Mute(false, o)).ToList();
+            if (heard.Count > 0) Save(c => c.Hushed.RemoveAll(heard.Contains));
+        }
     }
 
     void OnEnded(string who, bool lost)
@@ -684,7 +727,8 @@ public sealed class MusicHost : IDisposable
         _later.Dispose();
         _again.Dispose();
         Server.Stop();
-        if (_choice.Quiet) { _source.Mute(false); Save(c => c.Quiet = false); }
+        lock (_gate) _quiet.End();
+        Unhush();
         _call?.Dispose();
         _source.Dispose();
     }
