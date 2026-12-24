@@ -110,6 +110,20 @@ public sealed partial class DeskView : Panel
         AddHandler(DragDrop.DropEvent, Drop);
     }
 
+    MusicBubble? _bubble;
+    /// <summary>What plays lies on the desk: the devices and their names make room for it (§34.6).</summary>
+    public MusicBubble? Bubble
+    {
+        get => _bubble;
+        set
+        {
+            _bubble = value;
+            if (value is null) return;
+            var had = value.Room;
+            value.RoomChanged += () => { if (had != value.Room) { had = value.Room; Place(); } };
+        }
+    }
+
     Control? _glass;
     /// <summary>What lies on the phone's own screen while the window is at the phone.</summary>
     public Control? Glass
@@ -403,6 +417,7 @@ public sealed partial class DeskView : Panel
             foreach (var c in _labels.Values) { ((LayoutTransformControl)c).LayoutTransform = _larger; c.Measure(Size.Infinity); }
         }
         var room = DeskLayout.Room(Bounds.Size, stand, _foot);
+        if (stand == Stand.Desk && _bubble?.Room is { Width: > 0 } b) room = new Rect(room.X + (b.Left ? b.Width - 18 : 0), room.Y, Math.Max(60, room.Width - b.Width + 18), room.Height);
         _scene.Room(Bounds.Size, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room);
         _scene.Go(stand == Stand.Beside ? _main.AtDevice : null, stand == Stand.Wide ? DeskLayout.Room(Bounds.Size, Stand.Desk, _foot) : room,
             _main.Place == "pair" ? [DeskViewModel.Self, HIB.Core.Space.SpaceIds.Phone] : null, _main.Desk.Press(_main.AtDevice)); // beside the code only the two it is about
@@ -457,8 +472,10 @@ public sealed partial class DeskView : Panel
             var p = _scene.Above(thing);
             at.Add((c, p.X - c.DesiredSize.Width / 2, p.Y - c.DesiredSize.Height - 8, c.DesiredSize.Width, c.DesiredSize.Height));
         }
-        foreach (var (c, x, y) in Spread(at.Select(a => (a.C, new Rect(a.X, a.Y, a.W, a.H))).ToList(), new Rect(8, (DeskLayout.Top - 6) * _larger.ScaleX, Bounds.Width - 16, Bounds.Height)))
+        foreach (var (c, beside, y) in Spread(at.Select(a => (a.C, new Rect(a.X, a.Y, a.W, a.H))).ToList(), new Rect(8, (DeskLayout.Top - 6) * _larger.ScaleX, Bounds.Width - 16, Bounds.Height)))
         {
+            var x = beside;
+            if (_bubble?.Taken is { Width: > 0 } b && new Rect(x, y, c.DesiredSize.Width, c.DesiredSize.Height).Intersects(b)) x = b.X > Bounds.Width / 2 ? b.X - c.DesiredSize.Width - 10 : b.Right + 10;
             Canvas.SetLeft(c, Math.Round(x));
             Canvas.SetTop(c, Math.Round(y));
             // Where the land has to be dark enough: the words, with a little around them.

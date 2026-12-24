@@ -135,11 +135,12 @@ public sealed partial class LookViewModel : ViewModelBase
         var all = _app.Core.Space.Devices.Select(d => (d.Id, d.Name, Icon: d.IsPhone ? Icons.Smartphone : d.Look?.Kind == "laptop" ? Icons.Laptop : Icons.Monitor)).ToList();
         all.Insert(0, (DeskViewModel.Self, _app.Core.Space.ThisDeviceName, Icons.Monitor));
         var things = all.Concat(_app.Core.Roam.SharedMonitors.Where(m => m.HasSelf).Select(m => ("monitor:" + m.Key, m.Name, Icons.MonitorDown))).ToList();
+        things.Add(("bubble", "What plays", Icons.Music));
         Match(OnDesk, things.Select(t => t.Item1 + t.Item2).ToList(), i => i.Id + i.Name, k => { var t = things.First(x => x.Item1 + x.Item2 == k); return new OnDeskItem(t.Item1, t.Item2, t.Item3, Show); });
         foreach (var i in OnDesk)
         {
             i.Quiet = true;
-            i.IsShown = !Style.Hidden(Key(i.Id));
+            i.IsShown = i.Id == "bubble" ? Style.Bubble : !Style.Hidden(Key(i.Id));
             i.Quiet = false;
         }
 
@@ -177,7 +178,7 @@ public sealed partial class LookViewModel : ViewModelBase
 
     void Show(string id, bool on)
     {
-        Style.Set(StyleRules.Hide(Key(id)), on ? null : true);
+        if (id == "bubble") Style.Set("bubble", on); else Style.Set(StyleRules.Hide(Key(id)), on ? null : true);
         Refresh();
     }
 

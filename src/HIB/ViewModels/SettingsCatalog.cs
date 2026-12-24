@@ -282,6 +282,9 @@ public sealed class SettingsCatalog
             },
             On("both", "Keep playing on the phone too", "", "audio both duplicate", () => f.Audio.KeepPlayingOnPhone, v => f.Audio.KeepPlayingOnPhone = v),
             new SliderRow { Id = "volume", Title = "Phone volume", Words = "loud quiet", Waits = NeedsPhone, Get = () => _app.Core.Hub.NowPlaying?.Volume ?? 0, Set = v => _ = _app.Core.Hub.SetVolumeAsync((int)Math.Round(v)) }),
+        Group(null,
+            On("soundout", "Play this PC's sound on my other devices", "Pull what plays onto a device on your desk", "music send speaker stream hear elsewhere", () => _app.Core.Music.SoundOut, v => _app.Core.Music.SoundOut = v, () => _app.Core.Music.SoundIsPossible),
+            On("bubble", "Show what plays on the desk", "", "music song player bubble", () => _app.Core.Style.Bubble, v => _app.Core.Style.Set("bubble", v)))
     ];
 
     IReadOnlyList<RowGroup> Lock() => F is not { } f ? [] :

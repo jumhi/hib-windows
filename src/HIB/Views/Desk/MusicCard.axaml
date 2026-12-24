@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls" xmlns:d="using:HIB.Views.Desk"
+             x:Class="HIB.Views.Desk.MusicCard" x:DataType="vm:MusicViewModel" Width="316">
+  <!-- the bubble, open: what plays, and all that can be done with it. The picture itself lies over the empty place at the left -->
+  <StackPanel Margin="14,14,14,12" Spacing="9">
+    <Grid ColumnDefinitions="74,*,Auto" Height="62">
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Artist}" FontSize="12" Foreground="{StaticResource HibSoft}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasArtist}"/>
+        <Button Classes="chip" Command="{Binding ToggleWhereCommand}" Margin="0,3,0,0" Padding="8,0" Height="22" CornerRadius="11" Background="#245CD4FF" BorderThickness="0" VerticalContentAlignment="Center" ToolTip.Tip="Play on…" AutomationProperties.Name="{Binding Where, StringFormat='Plays on {0}. Play on another device'}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <c:Icon Data="{Binding WhereIcon}" Size="12" Foreground="{StaticResource HibCyan}"/>
+            <TextBlock Text="{Binding Where}" FontSize="11.5" Foreground="{StaticResource HibCyan}" MaxWidth="128" TextTrimming="CharacterEllipsis"/>
+            <c:Icon Data="{x:Static vm:Icons.ChevronDown}" Size="11" Foreground="{StaticResource HibCyan}"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <Button Grid.Column="2" Command="{Binding CloseCommand}" Width="26" Height="26" Padding="0" CornerRadius="13" Background="Transparent" BorderThickness="0" VerticalAlignment="Top" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Margin="4,-5,-5,0" AutomationProperties.Name="Close"><c:Icon Data="{x:Static vm:Icons.X}" Size="13" Foreground="{StaticResource HibSoft}"/></Button>
+    </Grid>
+    <ItemsControl ItemsSource="{Binding Targets}" IsVisible="{Binding IsWhere}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:MusicTarget">
+          <Button Command="{Binding Go}" Opacity="{Binding Shine}" Height="36" Padding="11,0" CornerRadius="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" BorderThickness="0" AutomationProperties.Name="{Binding Spoken}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <c:Icon Data="{Binding Icon}" Size="15" Margin="0,0,10,0"/>
+              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="2" Text="{Binding Words}" FontSize="11.5" Foreground="{StaticResource HibSoft}" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding !IsHere}"/>
+              <c:Icon Grid.Column="2" Data="{x:Static vm:Icons.Volume2}" Size="14" Foreground="{StaticResource HibCyan}" IsVisible="{Binding IsHere}"/>
+            </Grid>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <d:MusicLine x:Name="Line" Height="26"/>
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto,*" Height="42" Margin="0,-3,0,0">
+      <Button Grid.Column="1" Classes="key" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}" AutomationProperties.Name="Previous"><c:Icon Data="{x:Static vm:Icons.SkipBack}" Size="18"/></Button>
+      <Button Grid.Column="2" Classes="key" Command="{Binding PlayPauseCommand}" IsEnabled="{Binding CanPlay}" Margin="16,0" AutomationProperties.Name="{Binding PlayWord}"><c:Icon Data="{Binding PlayIcon}" Size="25"/></Button>
+      <Button Grid.Column="3" Classes="key" Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}" AutomationProperties.Name="Next"><c:Icon Data="{x:Static vm:Icons.SkipForward}" Size="18"/></Button>
+    </Grid>
+    <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasVolume}" Height="24">
+      <c:Icon Data="{x:Static vm:Icons.Volume1}" Size="15" Foreground="{StaticResource HibSoft}" Margin="2,0,10,0"/>
+      <d:MusicLine Grid.Column="1" x:Name="Loud" Height="24" IsVolume="True" AutomationProperties.Name="Volume"/>
+    </Grid>
+    <ItemsControl ItemsSource="{Binding Dots}" HorizontalAlignment="Center" IsVisible="{Binding HasNext}" IsHitTestVisible="False">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="5"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate><Panel Width="5" Height="5"><Ellipse Fill="White" Opacity="0.28"/><Ellipse Fill="White" IsVisible="{Binding}"/></Panel></DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+  <UserControl.Styles>
+    <Style Selector="Button.key">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="42"/>
+      <Setter Property="Height" Value="42"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="21"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.key:disabled"><Setter Property="Opacity" Value="0.3"/></Style>
+  </UserControl.Styles>
+</UserControl>

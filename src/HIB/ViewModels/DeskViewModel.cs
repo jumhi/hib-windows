@@ -65,6 +65,7 @@ public sealed partial class DeskViewModel : ObservableObject
         app.Core.Files.Received += f => Ui.Post(() => Arrived(f));
         app.Core.Style.Changed += (_, _) => Later();
         app.Core.Hub.NowPlayingChanged += _ => Later();
+        app.Core.Music.Changed += Later;
         app.Core.Hub.NotificationPosted += n => Ui.Post(() => Message(n));
         app.Core.Hub.CallChanged += c => Ui.Post(() => Ring(c is { IsRinging: true, IsIncoming: true }));
         app.Core.Link.ConnectionChanged += (_, on) => Ui.Post(() => { if (on) _since = DateTime.UtcNow; else Ring(false); });
@@ -282,7 +283,7 @@ public sealed partial class DeskViewModel : ObservableObject
 
         IsAlone = things.All(t => t.Device == Self);
         // Where a person put it, and what lasts there.
-        var plays = core.Hub.NowPlaying is { IsPlaying: true } && core.Link.IsConnected;
+        var plays = core.Music.Plays(SpaceIds.Phone) || core.Hub.NowPlaying is { IsPlaying: true } && core.Link.IsConnected;
         var battery = HIB.Core.Act.SystemStats.Battery();
         DeskThing Stands(DeskThing t)
         {

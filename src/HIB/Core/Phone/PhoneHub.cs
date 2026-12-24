@@ -175,6 +175,9 @@ public sealed class PhoneHub
         NowPlayingChanged?.Invoke(np);
     }
 
+    /// <summary>A phone with `music` (SPACE.md §34.2) says it there and no more in its `status`.</summary>
+    internal void Plays(NowPlaying? np) { NowPlaying = np; NowPlayingChanged?.Invoke(np); }
+
     void HandleFlickStart(JsonElement d)
     {
         var id = d.Str("id");

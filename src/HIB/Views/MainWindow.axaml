@@ -165,6 +165,8 @@
     </Border>
     </Panel>
     </LayoutTransformControl>
+    <!-- ===== what plays, in a corner of the desk ===== -->
+    <d:MusicBubble x:Name="Bubble"/>
     <!-- Nobody is at the PC: an OLED screen rests -->
     <Border x:Name="Dim" Background="Black" Opacity="0" IsHitTestVisible="False" IsVisible="False">
       <Border.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.6"/></Transitions></Border.Transitions>

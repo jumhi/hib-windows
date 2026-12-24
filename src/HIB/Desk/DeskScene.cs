@@ -400,6 +400,11 @@ public sealed class DeskScene
 
     public void Hover(string? thing) => _hover = thing;
 
+    IReadOnlyDictionary<string, bool>? _offered;
+    /// <summary>Something is in the hand: devices that can take it lean forward a little, the others go dark; null: nothing is.</summary>
+    public void Offer(IReadOnlyDictionary<string, bool>? devices) => _offered = devices;
+    bool? Offered(Stand s) => _offered is { } o && o.TryGetValue(s.Thing.Device, out var takes) ? takes : null;
+
     /// <summary>Turns a device by hand: <paramref name="dx"/> and <paramref name="dy"/> are points of the window.</summary>
     public void Spin(string thing, double dx, double dy, double dt)
     {
@@ -526,7 +531,7 @@ public sealed class DeskScene
         || MathF.Abs(Goal(s).Light - s.Light) > 0.002f || MathF.Abs(Goal(s).Seen - s.Seen) > 0.002f || MathF.Abs(Goal(s).Lean - s.Lean) > 0.002f || MathF.Abs(s.Rise - 1) > 0.002f);
 
     (float Light, float Seen, float Lean) Goal(Stand s) =>
-        (s.Thing.On ? 1 : 0.0f, (_at is null ? Among(s) : s.Thing.Device == _at) ? 1 : 0, _hover is not null && _at is null && Find(_hover)?.Thing.Device == s.Thing.Device ? 1 : 0);
+        (!s.Thing.On ? 0 : Offered(s) == false ? 0.25f : 1, (_at is null ? Among(s) : s.Thing.Device == _at) ? 1 : 0, _hover is not null && _at is null && Find(_hover)?.Thing.Device == s.Thing.Device ? 1 : Offered(s) == true ? 0.45f : 0);
 
     float LiftOf(Stand s) => s.Thing.Place == _carried ? 0.6f : s.Thing.Device == _lifted ? 1 : 0;
 

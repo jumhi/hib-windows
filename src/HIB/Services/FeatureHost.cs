@@ -154,6 +154,17 @@ public sealed class FeatureHost : IDisposable
         ClipWatch.Start();
         Mirror = new MirrorService(Adb, Settings);
         Audio = new PhoneAudioBridge(Adb, Link, Settings);
+        // §34.4: a song of the phone, pulled onto this PC: its sound comes the way "Play the phone's sound on this PC" does.
+        core.Music.PhoneSound = async () =>
+        {
+            if (Audio.IsActive) return null;
+            if (!Audio.CanStart) return "cant";
+            Audio.Start();
+            for (var i = 0; i < 80 && Audio.IsStarting; i++) await Task.Delay(100).ConfigureAwait(false);
+            return Audio.IsActive ? null : "failed";
+        };
+        core.Music.EndPhoneSound = Audio.Stop;
+        Audio.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PhoneAudioBridge.IsActive) && !Audio.IsActive) core.Music.PhoneSoundEnded(); };
         FindMy = new FindMyService(Link, Settings, Adb);
         FindMy.Start();
         Ring = new RingService(Link, Adb, FindMy);

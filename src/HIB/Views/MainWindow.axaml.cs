@@ -88,6 +88,8 @@ public partial class MainWindow : Window
     {
         base.OnDataContextChanged(e);
         if (DataContext is not MainViewModel main) return;
+        Bubble.Attach(Desk, main.Music);
+        Desk.Bubble = Bubble;
         main.Moved += () =>
         {
             Arrange();
@@ -131,7 +133,7 @@ public partial class MainWindow : Window
         var by = new Vector(x / RenderScaling, y / RenderScaling);
         if (by == _nudged) return;
         _nudged = by;
-        foreach (var c in new Control[] { Bar, BackButton, Foot, NewsLine }) c.RenderTransform = new Avalonia.Media.TranslateTransform(by.X, by.Y);
+        foreach (var c in new Control[] { Bar, BackButton, Foot, NewsLine, Bubble }) c.RenderTransform = new Avalonia.Media.TranslateTransform(by.X, by.Y);
         Desk.Nudge = by;
     }
     Vector _nudged;
@@ -150,6 +152,7 @@ public partial class MainWindow : Window
         // A page ends where its content ends, at the height of the device. Settings stays the same size from page to page.
         Page.Height = main.IsSettings ? r.Height : double.NaN;
         Page.MinHeight = main.Place is "files" or "agent" or "agent.key" ? r.Height : main.IsWide ? Math.Min(r.Height, 440) : 0;
+        Bubble.OnDesk = main.IsDesk;
         var foot = Foot.Bounds.Height > 10 ? Foot.Bounds.Height + 34 : 96;
         Desk.Foot = foot * z;
         NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? foot - 4 : main.IsArranging ? 84 : 24);

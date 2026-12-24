@@ -76,7 +76,7 @@ public class LookUiTests
         look.Panes[1].PickCommand.Execute(null);
         h.Settle();
         h.Shot("look-things");
-        Assert.Equal(4, look.OnDesk.Count);
+        Assert.Equal(5, look.OnDesk.Count);
         look.OnDesk.First(o => o.Id == DeskHarness.Office).IsShown = false;
         await RoamUiTests.PumpUntil(() => h.Main.Desk.Things.All(t => t.Device != DeskHarness.Office), 2000);
         Assert.DoesNotContain(h.Main.Desk.Labels, l => l.Device == DeskHarness.Office);

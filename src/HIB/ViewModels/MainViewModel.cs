@@ -90,7 +90,8 @@ public partial class MainViewModel : ViewModelBase
         // The phone's "mute" quick action and Settings › Messages are the same switch.
         Home.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(HomeViewModel.IsSilenced)) Settings.NotificationToasts = !Home.IsSilenced; };
         Settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SettingsViewModel.NotificationToasts)) Home.IsSilenced = !Settings.NotificationToasts; };
-        Desk = new DeskViewModel(app, Navigate);
+        Desk = new DeskViewModel(app, Navigate) { Plays = core.Music.Plays };
+        Music = new MusicViewModel(app);
         app.Assistant.ShowsPermissions = () => ShowsPermissions;
         Catalog = new SettingsCatalog(app, Settings, Notifications, Navigate, t => Say(t));
         Anywhere = new AnywhereViewModel(app, this);
@@ -147,6 +148,8 @@ public partial class MainViewModel : ViewModelBase
     public SettingsViewModel Settings { get; }
     public PairViewModel Pair { get; }
     public DeskViewModel Desk { get; }
+    /// <summary>What plays, in its bubble on the desk.</summary>
+    public MusicViewModel Music { get; }
     /// <summary>The look all devices share.</summary>
     public HIB.Core.Look.StyleHost Style => _app.Core.Style;
     public SettingsCatalog Catalog { get; }

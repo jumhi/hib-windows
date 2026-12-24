@@ -202,6 +202,20 @@ public sealed class MusicHost : IDisposable
             _asked.Remove(art);
         }
         Pictured?.Invoke(art);
+        MusicState? phone;
+        lock (_gate) phone = _there.GetValueOrDefault(SpaceIds.Phone);
+        if (phone?.Players.FirstOrDefault()?.Art == art && _space.Abilities.Has(SpaceIds.Phone, Abilities.Music)) TellHub(phone);
+    }
+
+    /// <summary>The phone's own page and the volume in Settings read it from there.</summary>
+    void TellHub(MusicState s)
+    {
+        if (s.Players.FirstOrDefault() is not { } p) { _hub.Plays(null); return; }
+        _hub.Plays(new NowPlaying
+        {
+            IsPlaying = p.Playing, Title = p.Title, Artist = p.Artist, Volume = Math.Max(0, s.Volume), IsMuted = s.Muted, AlbumArt = Picture(SpaceIds.Phone, p.Art), DurationMs = p.Long, PositionMs = p.Place(Now),
+            PositionTimestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        });
     }
 
     // ---------------- this computer ----------------
@@ -319,6 +333,7 @@ public sealed class MusicHost : IDisposable
                 var s = MusicState.Read(d, Now);
                 s = s with { Players = s.Players.Select(p => SpaceIds.Same(p.On, _space.ThisDeviceName) ? p with { On = Self } : p).ToList() };
                 lock (_gate) { _there[from] = s; foreach (var (id, m) in _meant.ToList()) if (m.Device == from && Now - (m.Until - _o.Answer.TotalSeconds) > 0.15) _meant.Remove(id); }
+                if (from == SpaceIds.Phone) TellHub(s);
                 Changed?.Invoke();
                 break;
             case "musicArt": OnArt(from, d); break;
@@ -567,6 +582,7 @@ public sealed class MusicHost : IDisposable
     /// <summary>The phone's own sound comes over its cable or Wi-Fi link, as "Play phone sound on this PC" does: null when it's heard, else why not.</summary>
     public Func<Task<string?>>? PhoneSound { get; set; }
     public Action? EndPhoneSound { get; set; }
+    public void PhoneSoundEnded() { if (_callFrom != SpaceIds.Phone) return; _callFrom = null; Changed?.Invoke(); }
     /// <summary>The device whose sound is heard here.</summary>
     public string? HearsFrom => _callFrom;
 
