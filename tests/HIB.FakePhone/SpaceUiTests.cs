@@ -197,12 +197,14 @@ public class SpaceUiTests
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var got = new TaskCompletionSource<SendToRequest>();
-        var server = SendToPipe.ServeAsync(r => got.TrySetResult(r), cts.Token);
+        // A name of its own: on a PC with H.I.B running, the usual one belongs to the real app.
+        var pipe = "hib-test-" + Guid.NewGuid().ToString("N");
+        var server = SendToPipe.ServeAsync(r => got.TrySetResult(r), cts.Token, pipeName: pipe);
         var req = new SendToRequest("phone", new[] { "/tmp/x.jpg" });
         var ok = false;
         for (var i = 0; i < 20 && !ok; i++)
         {
-            ok = SendToPipe.TryForward(req, 500);
+            ok = SendToPipe.TryForward(req, 500, pipe);
             if (!ok) await Task.Delay(100, TestContext.Current.CancellationToken);
         }
         Assert.True(ok);

@@ -19,7 +19,7 @@ public class DeskPressTests
     static readonly string? ShotDir = Environment.GetEnvironmentVariable("HIB_DESIGN_DIR");
 
     /// <summary>Goes out to the internet, ends the test itself, or only does something on a real Windows PC.</summary>
-    static readonly string[] NotHere = ["Try it", "Let it through the Windows firewall"];
+    static readonly string[] NotHere = ["Try it", "Let it through the Windows firewall", "Open OBS"];
 
     static List<Button> Buttons(MainWindow w) => w.GetVisualDescendants().OfType<Panel>().First(p => p.Name == "PageRoom").GetVisualDescendants().OfType<Button>()
         .Concat(w.GetVisualDescendants().OfType<Panel>().First(p => p.Name == "Foot").GetVisualDescendants().OfType<Button>())

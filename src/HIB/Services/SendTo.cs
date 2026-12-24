@@ -70,11 +70,11 @@ public static class SendToPipe
     }
 
     /// <summary>Hands the request to a running H.I.B. False when none is listening.</summary>
-    public static bool TryForward(SendToRequest request, int timeoutMs = 1200)
+    public static bool TryForward(SendToRequest request, int timeoutMs = 1200, string? pipeName = null)
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", Name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var client = new NamedPipeClientStream(".", pipeName ?? Name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(timeoutMs);
             var bytes = Encoding.UTF8.GetBytes(request.ToJson());
             client.Write(bytes);
