@@ -325,6 +325,29 @@ public sealed class MusicTests
     }
 
     [Fact]
+    public async Task A_song_that_comes_again_and_a_slow_one_have_their_pictures()
+    {
+        var m = Make("PC");
+        await using var host = m.Host;
+        byte[] Png(SKColor c) { using var b = new SKBitmap(400, 400); b.Erase(c); using var p = b.Encode(SKEncodedImageFormat.Png, 100); return p.ToArray(); }
+        string Art() => host.Core.Music.All[MusicHost.Self].Players.FirstOrDefault()?.Art ?? "";
+        void Song(string title, SKColor? c) { m.Music.Cover = c is { } x ? Png(x) : null; m.Music.Play("p1", title); }
+        Song("One", SKColors.Teal);
+        await UntilAsync(() => Art().Length == 16, 5);
+        var one = Art();
+        Song("Two", SKColors.Red);
+        await UntilAsync(() => Art().Length == 16 && Art() != one, 5);
+        Song("One", SKColors.Teal);
+        await UntilAsync(() => Art() == one, 5);
+        // Its picture comes only after the first two looks.
+        Song("Three", null);
+        await Task.Delay(2300);
+        Assert.Equal("", Art());
+        m.Music.Cover = Png(SKColors.Gold);
+        await UntilAsync(() => Art().Length == 16, 8);
+    }
+
+    [Fact]
     public async Task The_last_of_several_volumes_arrives()
     {
         var (a, b) = await TwoAsync();

@@ -82,6 +82,8 @@ public sealed class MusicHost : IDisposable
     readonly Dictionary<string, MusicState> _told = new();
     readonly Dictionary<string, double> _paused = new();
     readonly Dictionary<string, (string Key, string Art)> _artOf = new();
+    /// <summary>The song of each player whose picture is looked for or was.</summary>
+    readonly Dictionary<string, string> _lookedFor = new();
     readonly List<(string Art, byte[] Image)> _pictures = [];
     readonly Dictionary<string, double> _asked = new();
     readonly Dictionary<string, (string Device, string Player, string Act, long At, double Until)> _meant = new();
@@ -236,6 +238,7 @@ public sealed class MusicHost : IDisposable
                 foreach (var p in s.Players) if (p.Playing) _paused.Remove(p.Id); else _paused.TryAdd(p.Id, now);
                 foreach (var gone in _paused.Keys.Where(k => s.Players.All(p => p.Id != k)).ToList()) _paused.Remove(gone);
                 foreach (var gone in _artOf.Keys.Where(k => s.Players.All(p => p.Id != k)).ToList()) _artOf.Remove(gone);
+                foreach (var gone in _lookedFor.Keys.Where(k => s.Players.All(p => p.Id != k)).ToList()) _lookedFor.Remove(gone);
                 foreach (var at in _paused.Values) if (at + MusicState.Forget.TotalSeconds is var t && t > now) soon = Math.Min(soon, t - now);
                 s = s with
                 {
@@ -243,7 +246,8 @@ public sealed class MusicHost : IDisposable
                         .Select(p => p with { Art = _artOf.TryGetValue(p.Id, out var a) && a.Key == Song(p) ? a.Art : "", Moves = _choice.Sound && _sound.IsAvailable ? [.. p.Moves, "sound"] : p.Moves, On = _soundTo is { } to && p.Playing ? to : null }).ToList(),
                 };
                 if (soon < double.MaxValue) _again.Change(TimeSpan.FromSeconds(soon + 1), Timeout.InfiniteTimeSpan);
-                foreach (var p in s.Players.Where(p => p.Art.Length == 0 && _asked.TryAdd("here|" + p.Id + Song(p), now))) _ = PictureHereAsync(p);
+                // Once for each song, and again when it comes again.
+                foreach (var p in s.Players) if (_lookedFor.GetValueOrDefault(p.Id) != Song(p)) { _lookedFor[p.Id] = Song(p); if (p.Art.Length == 0) _ = PictureHereAsync(p); }
                 if (_asked.Count > 60) foreach (var k in _asked.OrderBy(a => a.Value).Take(20).Select(a => a.Key).ToList()) _asked.Remove(k);
                 changed = s.Differs(_here, now);
                 if (!changed && !_owed) return;
@@ -265,9 +269,15 @@ public sealed class MusicHost : IDisposable
     {
         try
         {
-            // The picture comes a moment after the title; a second look when there was none.
+            // The picture comes a moment after the title, sometimes many: a few more looks while that song is still there.
             byte[]? raw = null;
-            for (var i = 0; i < 2 && raw is null; i++) { await Task.Delay(i == 0 ? 250 : 1500).ConfigureAwait(false); raw = await _source.PictureAsync(p.Id).ConfigureAwait(false); }
+            foreach (var wait in new[] { 0.25, 1.5, 5, 15 })
+            {
+                await Task.Delay(TimeSpan.FromSeconds(wait)).ConfigureAwait(false);
+                lock (_gate) if (_lookedFor.GetValueOrDefault(p.Id) != Song(p)) return;
+                raw = await _source.PictureAsync(p.Id).ConfigureAwait(false);
+                if (raw is not null) break;
+            }
             if (raw is null || MusicPicture.Small(raw) is not { } small) return;
             var art = MusicPicture.Mark(raw);
             Keep(art, small);
