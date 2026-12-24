@@ -141,6 +141,10 @@ public class ScriptTests : IDisposable
             Go("echo x>%DOCUMENTS%\\PowerShell\\profile.ps1 & echo x>%DOCUMENTS%\\PowerShell\\new.ps1");
             Assert.Equal("mine", File.ReadAllText(At("documents", "PowerShell", "profile.ps1")));
             Assert.Single(Directory.GetFiles(At("documents", "PowerShell")));
+            Assert.Contains("mine", Go("type %DOCUMENTS%\\PowerShell\\profile.ps1").Text); // it may read it
+            Go("ren %DOCUMENTS%\\PowerShell Other & rd /s /q %DOCUMENTS%\\PowerShell");
+            Assert.True(File.Exists(At("documents", "PowerShell", "profile.ps1")));
+            File.WriteAllText(At("documents", "PowerShell", "profile.ps1"), "still mine"); // the user themself may, as before
             // Stop and the end of the time end it, whatever it is doing.
             const string forever = "for /l %i in (1,0,2) do @rem";
             using var cts = new CancellationTokenSource(1000);

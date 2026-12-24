@@ -142,15 +142,31 @@ public sealed unsafe partial class ScriptFence : IScriptFence
         d.SetAccessControl(now);
     }
 
-    /// <summary>Scripts may read it, not change it.</summary>
+    /// <summary>Scripts may read it, not change it. Windows doesn't look at a "deny" for the container, so the folder no longer takes what the one
+    /// above it says about it; what it says about everybody else stays word for word.</summary>
     static void Keep(string folder, SecurityIdentifier who)
     {
-        const FileSystemRights change = FileSystemRights.Write | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles;
+        const int read = (int)(FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize);
         var d = new DirectoryInfo(folder);
-        var now = d.GetAccessControl(AccessControlSections.Access);
-        if (now.GetAccessRules(true, false, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(r => r.IdentityReference.Equals(who) && r.AccessControlType == AccessControlType.Deny)) return;
-        now.AddAccessRule(new FileSystemAccessRule(who, change, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Deny));
-        d.SetAccessControl(now);
+        var now = new RawSecurityDescriptor(d.GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorBinaryForm(), 0);
+        if (now.DiscretionaryAcl is not { } old) throw new UnauthorizedAccessException(folder); // everybody may do everything there: no wall can stand on that
+        var all = old.Cast<GenericAce>().ToList();
+        bool Mine(GenericAce a) => a is KnownAce k && k.SecurityIdentifier.Equals(who);
+        if ((now.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0 && all.Where(Mine).All(a => ((KnownAce)a).AccessMask == read)) return;
+        var acl = new RawAcl(old.Revision, all.Count + 1);
+        foreach (var a in all.Where(a => !Mine(a)).OrderBy(a => a.AceType is AceType.AccessDenied or AceType.AccessDeniedObject or AceType.AccessDeniedCallback ? 0 : 1))
+        {
+            a.AceFlags &= ~AceFlags.Inherited;
+            acl.InsertAce(acl.Count, a);
+        }
+        acl.InsertAce(acl.Count, new CommonAce(AceFlags.ContainerInherit | AceFlags.ObjectInherit, AceQualifier.AccessAllowed, read, who, false, null));
+        now.DiscretionaryAcl = acl;
+        now.SetFlags(now.ControlFlags | ControlFlags.DiscretionaryAclProtected);
+        var bytes = new byte[now.BinaryLength];
+        now.GetBinaryForm(bytes, 0);
+        var next = new DirectorySecurity();
+        next.SetSecurityDescriptorBinaryForm(bytes, AccessControlSections.Access);
+        d.SetAccessControl(next);
     }
 
     ScriptEnd Start(nint sid, string line, string at, string env, CancellationToken ct)
