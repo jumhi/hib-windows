@@ -2022,3 +2022,117 @@ Six colours for each time: the sky at its top, its middle and low down; the land
 - Measured on a Mac with an M2 Pro at 1280 × 800: 0.3 to 0.9 ms a picture (`meadow` and `shore` most, `dunes` least). Phone and PC: to be measured by whoever builds it there, with the battery, before and after, and written here.
 - Changing: the old and the new cross-fade in 0.9 s. The hour moves by itself so slowly that nobody sees it; a change of `scene.time` runs through the hours in between in 1.6 s.
 - **Choosing one:** the pictures of the six are drawn by the same shader once (320 × 200, at the hour it is) and kept; the one that is touched is at once the real one behind the page.
+
+## 34. The music bubble (2026-12-24)
+Haitham: what plays on any device, in a good corner of the desk; go through it, control it, and drag the bubble onto a device so that the music plays from there.
+
+### 34.1 What is truly possible
+Two ways, and the person always sees which one it is.
+- **Open there** (`open`): the same song is opened by an app on the other device, at the same place, and stops here. Good sound, and this device can sleep. It works where the song has an address the other side can open.
+- **Sound there** (`sound`): the app goes on running here; only what one hears is sent to the other device (§34.5). It works for almost every app, but this device has to stay awake, it comes about a fifth of a second late (a film's lips don't fit), and it isn't untouched quality.
+
+| what plays | open there | sound there |
+|---|---|---|
+| Lahn on the phone | yes: song and place. Not the queue | yes, needs ADB (§3.5) |
+| Lahn on a computer | to the phone: yes, the song is looked for by title and artist and checked. To a computer: no, it doesn't tell others which song it is | yes |
+| YouTube or YouTube Music in a browser on a computer | yes: address and place | yes |
+| another web page that plays | the page, from its beginning; it says so | yes |
+| Spotify | to the phone: looked for by title and artist and checked. Better with Spotify's own "Connect to a device", which has the queue | yes |
+| any other app, a file | no | yes |
+| films and apps that protect their sound (many video services; on the phone every app may refuse) | no | **no: it would be silent.** §34.5 notices and says so |
+| a call | never. §31 | never |
+
+- **How Lahn does it** (looked at, its code is GPL and none of it is here): its own "Device Connect" moves a queue from one Lahn to another. The receiving one starts, says that it really plays, and only then the first one stops; otherwise the first one goes on. That order is taken over here (§34.4). It can't be started
+  from outside, so for a whole queue the bubble has one line: "To take the queue along, use Device Connect in Lahn", with a button that opens Lahn. The day Lahn has a door for it, it is one more `link` kind.
+- **Never by itself.** Music only moves because a person moved it, or because follow me is switched on for music (§36.4).
+
+### 34.2 What plays: `music`
+Peer link and main link, both ways, to devices with `music` in `can`; on link-up and on change. It replaces the earlier one as a whole.
+```json
+{"type":"music","data":{"volume":40,"muted":false,"players":[
+  {"id":"p3","app":"Lahn","title":"A Song","artist":"Somebody","album":"","playing":true,
+   "at":73000,"long":214000,"speed":100,"art":"9f2c41d07a5be311","can":["play","next","previous","seek"],"moves":["open","sound"]}]}}
+```
+- `players`: at most 6, the one that plays or played last first; `[]` = nothing. One that has been paused for 30 minutes isn't listed. `id`: made by that device, holds as long as the player does. `app`: the app's name as a person knows it. Texts at most 200 letters.
+- `at`: where it was in ms **when the message was sent**; the reader counts on from the moment it arrived, times `speed` (hundredths). So no clocks are compared. `long`: 0 = unknown or live.
+- `can`: what works there: `play` (also pause) `next` `previous` `seek`. `volume` (0–100) and `muted` are the device's own; −1 = can't be read or set (a monitor's HDMI sound, for example): then there is no slider.
+- `moves`: what §34.1 allows for this one now. `sound` only when it is switched on there. The address is **not** in it: it goes out only when the person moves it (§27's rule).
+- `on` (optional): the id of the device its sound is being played on right now.
+- **When:** at once when a title, `playing`, `art`, `on` or the list changes; when someone seeks (more than 2 s off what the reader would count); a volume at most twice a second. Never just because time passes. To a sleeping phone it waits (§17); the phone itself sends when it is asleep only if a computer there isn't idle (§3.1).
+- **The picture:** `{"type":"musicArt","data":{"art":"9f2c41d07a5be311"}}` asks; `{"type":"musicArt","data":{"art":"…","image":"<base64 JPEG, 320 px, ≤ 60 KB>"}}` answers, or `"gone":true`. `art` = the first 16 hex digits of the SHA-256 of the picture. A reader keeps the last 20 in memory, nowhere else.
+- **Where it is read:** phone: the media sessions the notification permission already shows. Mac: `media-control`, as today (one player: the one macOS shows). Windows: `GlobalSystemMediaTransportControlsSessionManager`; events, never asked again and again. H.I.B's own players and the sound of another device (§34.5) are left out.
+- `status` (§17) goes on for apps without `music`; to one that has it, the music parts of `status` are left out. Titles are never logged.
+
+### 34.3 Controlling it: `musicDo`
+```json
+{"type":"musicDo","data":{"id":"<uuid>","player":"p3","do":"play|pause|next|previous|seek|volume|mute|unmute","at":90000,"volume":35}}
+{"type":"musicDid","data":{"id":"<uuid>","ok":true}}      or   {"id":"…","ok":false,"why":"gone|cant|off|failed"}
+```
+- `at` only with `seek`, `volume` only with `volume` (its `player` is left out: it is the device's). `play` and `pause` say what should be, not "the other one", so pressing twice does no harm.
+- The button shows it at once. If neither `musicDid` nor a fitting `music` came within 3 s, it goes back, with one word why.
+- To a phone that only knows `mediaControl`, and a Mac that only knows `macMediaControl`, those are sent as today.
+
+### 34.4 Moving it: `musicMove`, `musicOpen`, `musicIs`
+S = where it plays, T = where it should go, A = where the person asked (often S or T).
+```json
+A→S {"type":"musicMove","data":{"id":"<uuid>","player":"p3","to":"Work PC","how":"open"}}
+S→T {"type":"musicOpen","data":{"id":"<uuid>","how":"open","from":"phone","title":"A Song","artist":"Somebody","at":74200,"long":214000,"link":{"kind":"youtube","id":"abcdefghijk"}}}
+T→S {"type":"musicIs","data":{"id":"<uuid>","state":"opening"}}      … then "playing", or "failed" with "why"
+S→A {"type":"musicIs","data":{"id":"<uuid>","state":"playing"}}      (the same, passed on)
+```
+- **Until T says `playing`, S goes on, and can be heard.** Then S pauses, at once; with `sound` it goes quiet here instead, and `playing` means that T has got sound that isn't zeros. `failed`, no answer for 15 s, or the link gone: S simply goes on, and T pauses what it opened. Nobody ends up with silence.
+- `how` left out: `open` when both can, else `sound`. `to` = S itself: it comes back (ends `sound`).
+- `link.kind`: `youtube` (`id`: 11 of A–Z a–z 0–9 `-` `_`), `web` (`url`: http or https, at most 2000 letters), `search` (`app`: `lahn` or `spotify`; title and artist are looked for). T builds the address itself; it never opens anything else that comes in a message.
+- **T opens** `youtube`: in Lahn when it is installed there (Android: the address `https://music.youtube.com/watch?v=<id>&t=<seconds>`; computer: `lahn://play?v=<id>`), else in the browser with `t=`. `search`: Android's own "play from search" for that app.
+  Then it watches its own player list (§34.2), up to 12 s, for one that plays, whose length is within 3 s of `long` (or, `long` 0, whose title is the same without case and brackets). Found: it seeks to `at` + the time gone by since `musicOpen` came, if it is more than 3 s off, and says `playing`.
+  Something else plays instead: it pauses that and says `failed`, `why` `notFound`.
+- `why`: `notFound` `noApp` `cant` (this pair, this kind) `silent` (§34.5) `off` `busy` (one move at a time) `locked` `unreachable` (S has no link to T) `timeout` `gone`. T locked: a phone can't open an app then: `locked`; a computer that is locked says the same.
+- The volume of T stays as it is. How the sound of a moved song starts: from quiet to its volume in 0.4 s, where the app that plays allows it.
+
+### 34.5 The sound of one device on another
+**From a computer:** its server gets a third path, `ws://<ip>:<port>/sound`, like `/screen` (§15.3): the first frame has to come within 5 s and be right, or it is closed with 4003; text frames base64 of the encryption, binary frames the same raw. Key: the phone's pairing key, between computers the space key. After `musicOpen` with `"how":"sound"` T dials S:
+```json
+T→S {"type":"soundOpen","data":{"id":"<uuid of the move>","as":"phone","codecs":["aac","pcm"]}}
+S→T {"type":"soundOpened","data":{"codec":"aac","rate":48000,"channels":2,"config":"<base64 AudioSpecificConfig>"}}
+S→T {"type":"soundIs","data":{"state":"silent|paused|playing"}}
+T→S {"type":"soundStats","data":{"wait":140,"lost":0}}                    every 5 s
+```
+- **Binary:** `u8 kind` (1 sound, 2 nothing to hear) · `u32 seq` · `u64 ptsMicros`, little-endian, then one AAC-LC frame without ADTS (1024 samples, 192 kbit/s; made and played by what each system brings: AudioToolbox, Media Foundation, MediaCodec), or for `pcm` 10 ms of 16-bit samples (1.5 Mbit/s; only at home, and where Windows has no AAC).
+  `kind` 2 has nothing after it and comes twice a second while it is quiet.
+- **T** plays after 140 ms are there; it grows by 40 ms (at most 400) after a gap and shrinks by 20 after 30 s without one. It follows S's pace by playing up to 0.3 % faster or slower, never by a click. **S** never has more than 300 ms waiting; more is thrown away, the oldest first.
+- **S** takes the sound of the whole computer except H.I.B's own. Mac: Core Audio's process tap (macOS 14.2 and later), which can make it silent here at the same time; it needs the permission "System Audio Recording", asked for **only** when the person switches on "Play this Mac's sound on my other devices" (off).
+  Windows: WASAPI loopback, no permission; the same switch (off) all the same. Whether a PC stays silent while its sound goes away depends on its sound driver: mute it after the first sound has come through, listen for half a second, and when only silence arrives, unmute again and say "It plays on both".
+- **From the phone:** as in §3.5: T starts it over ADB (scrcpy). An app may refuse: silence.
+- **Silence is checked:** S says it plays (§34.2) and nothing but zeros came for 4 s: `musicIs` `failed`, `why` `silent`: "This app keeps its sound to itself."
+- **It ends** when either side closes, the person takes it back, or T has nobody listening (its sound output gone). S can be heard again at once; that it was made quiet by H.I.B is saved, and put right at the next start if H.I.B stopped in between. Lost link: T is quiet, S pauses the player; nothing suddenly plays aloud in another room.
+- Pause, next and volume still go to where the app runs, volume to where it is heard. One sound per pair, two listeners per computer at most (4013 for the third).
+
+### 34.6 The bubble
+- On the desk, in `bubble.corner` (§32.2, usually top right), 16 points from the edges, above the land and never over a device or a name: it makes room. It is there while something plays, and for 2 minutes after; otherwise it isn't.
+- **Small:** 56 points, the round picture of what plays, its edge the progress, a small sign of the device it plays on. Several play: the next picture looks out behind it.
+- **Pressed**, it opens where it is: picture, title, artist, progress to drag, previous, play, next, the volume of where it is heard. Swiping goes from device to device; the device in question gets a little lighter on the desk.
+- **Dragged:** the devices that can take it lean forward, the others go dark with one word why ("Not connected", "Not there yet": H.I.B is too old). Over a device it says before letting go what will happen: "Plays there" or "Sound only". Let go beside every device: it swims back.
+- **While it moves** the picture sinks into the screen of T, and the edge runs round until `playing`. Failed: it comes back out, with the reason in one line and, where it can, "Send the sound instead".
+- It draws only when something changed: the progress once a second while it is seen, not at all when it isn't (§33.6). Without a mouse: every one of these is also a button in the open bubble ("Play on…").
+- Outside of the desk the bubble doesn't exist. The phone's own player card and the Mac's menu stay as they are.
+
+### 34.7 Three times, from beginning to end
+**From the phone to the PC, Lahn on both.** The phone's `music` has `"moves":["open","sound"]`. On the Mac the person drags the bubble onto the PC:
+```json
+Mac→phone {"type":"musicMove","data":{"id":"m1","player":"p3","to":"Work PC","how":"open"}}
+phone→PC  {"type":"musicOpen","data":{"id":"m1","how":"open","from":"phone","title":"A Song","artist":"Somebody","at":74200,"long":214000,"link":{"kind":"youtube","id":"abcdefghijk"}}}
+PC→phone  {"type":"musicIs","data":{"id":"m1","state":"opening"}}
+PC→phone  {"type":"musicIs","data":{"id":"m1","state":"playing"}}
+```
+After `opening` the PC's Lahn starts at the beginning; its length fits, so the PC seeks to 74200 + 2600 = 76800 and says `playing`. The phone pauses and tells the Mac. Both send a new `music`.
+
+**A film in a browser on the Mac, to the phone.** The site protects its sound. `how` is `sound`, the phone dials `/sound`, only zeros come, after 4 s:
+```json
+Mac→phone {"type":"musicIs","data":{"id":"m2","state":"failed","why":"silent"}}
+```
+The Mac could be heard all along. Said where it was asked: "This app keeps its sound to itself."
+
+**Nobody answers.** The PC fell asleep. After 15 s the phone, which has been playing all along, tells the Mac:
+```json
+phone→Mac {"type":"musicIs","data":{"id":"m3","state":"failed","why":"timeout"}}
+```
