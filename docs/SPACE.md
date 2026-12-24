@@ -1801,3 +1801,10 @@ Haitham: "make the font bigger, make it centered, make it times 10 bigger, it sh
 - `place`: `center`, `top`, `bottom`, `left`, `right` or two of them. `stay`: until it is cleared.
 - `kind: "change"`: the last thing drawn (a card before a mark), also one that went by itself: `size` multiplies, `place` moves, `says` rewords. It keeps its `id` and grows from where it is. Nothing there: `ok:false`, with a sentence that says to draw it again.
 - Writing and changing need no look at the screen first.
+
+## 31. Moving a call (2026-12-24)
+Haitham: "I'm on a call, put it on my MacBook, use the MacBook's camera."
+- The call app moves the call, because only it can: Teams (Join on the bar of the running call, then "Transfer to this device"), Meet ("Switch here"), Zoom where it offers it. From then on it is a call of that computer: its camera, microphone and speakers, chosen in the call's own window. The assistant (§20) does the pressing on the computer that was named, and checks that the call is there.
+- The same account has to be signed in there.
+- Android lets no app put another camera or microphone into a call that stays on the phone, or hand on the call of an app that has no such button. For those the phone's screen is shown in a window (its app may keep its sound to itself), and the assistant says so.
+- The words are the same on the Mac (CallMove.swift) and Windows (PhoneAgentController.cs).
