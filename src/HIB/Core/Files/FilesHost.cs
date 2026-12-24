@@ -50,6 +50,7 @@ public sealed class FilesHost : IDisposable
         public readonly FileIds Ids = new(clock);
         public readonly Dictionary<string, Job> Jobs = new();
         public readonly Dictionary<string, Snapshot> Lists = new();
+        public required SharedFiles Files;
     }
 
     readonly LinkBus _bus;
@@ -58,7 +59,8 @@ public sealed class FilesHost : IDisposable
     readonly Func<bool> _managed, _locked;
     readonly string _path, _cache;
     readonly FilesChoice _choice;
-    readonly SharedFiles _files;
+    /// <summary>What other devices see, and what this computer's own page does: there nothing is taken out.</summary>
+    readonly SharedFiles _shown, _mine;
     readonly Dictionary<string, Asker> _askers = new();
     readonly object _gate = new();
 
@@ -67,7 +69,8 @@ public sealed class FilesHost : IDisposable
         (_bus, _space, _o, _managed, _locked) = (bus, space, options, managed, locked);
         (_path, _cache) = (Path.Combine(dataDir, "files.json"), Path.Combine(dataDir, "outgoing"));
         try { _choice = JsonSerializer.Deserialize<FilesChoice>(File.ReadAllText(_path)) ?? new(); } catch { _choice = new(); }
-        _files = new SharedFiles(options.Usual, () => { lock (_gate) return new FilesChoice { Shows = _choice.Shows, Cloud = _choice.Cloud, Added = [.. _choice.Added], Removed = [.. _choice.Removed] }; });
+        _shown = new SharedFiles(options.Usual, () => { lock (_gate) return new() { Added = [.. _choice.Added], Removed = [.. _choice.Removed] }; });
+        _mine = new SharedFiles(options.Usual, () => { lock (_gate) return new() { Added = [.. _choice.Added] }; });
         space.Abilities.Add(Abilities.Files, () => On);
         bus.Heard += OnHeard;
         bus.Linked += OnLinked;
@@ -83,7 +86,7 @@ public sealed class FilesHost : IDisposable
     public bool On { get { lock (_gate) return _choice.Shows ?? !_managed(); } set { Change(c => c.Shows = value); _space.Abilities.Tell(); } }
     /// <summary>"Download files from the cloud when I ask from another device".</summary>
     public bool Cloud { get { lock (_gate) return _choice.Cloud; } set => Change(c => c.Cloud = value); }
-    public IReadOnlyList<SharedFolder> Folders => _files.Folders();
+    public IReadOnlyList<SharedFolder> Folders => _shown.Folders();
     /// <summary>The usual ones that were taken out, to put back.</summary>
     public IReadOnlyList<SharedFolder> TakenOut { get { lock (_gate) return _o.Usual().Where(f => _choice.Removed.Contains(f.Path)).ToList(); } }
 
@@ -131,10 +134,10 @@ public sealed class FilesHost : IDisposable
         foreach (var j in gone) j.Cts.Cancel();
     }
 
-    Asker Of(string from) { lock (_gate) return _askers.TryGetValue(from, out var a) ? a : _askers[from] = new Asker(_o.Clock); }
+    Asker Of(string from) { lock (_gate) return _askers.TryGetValue(from, out var a) ? a : _askers[from] = new Asker(_o.Clock) { Files = from == Self ? _mine : _shown }; }
 
     /// <summary>The file behind an id this computer gave itself (its own files on its own Files page).</summary>
-    public string? OwnPath(string id) => Of(Self).Ids.Path(id) is { } p ? _files.Open(p) is null ? null : p : null;
+    public string? OwnPath(string id) => Of(Self).Ids.Path(id) is { } p ? _mine.Open(p) is null ? null : p : null;
 
     /// <summary>One question. The answers come in parts through <paramref name="reply"/>, on any thread.</summary>
     public void Do(string from, JsonElement d, Action<JsonObject> reply)
@@ -203,7 +206,7 @@ public sealed class FilesHost : IDisposable
     string? Roots(Asker asker, Action<JsonObject, bool> part)
     {
         var items = new JsonArray();
-        foreach (var f in _files.Folders()) items.Add(new JsonObject { ["id"] = asker.Ids.Of(f.Path), ["name"] = f.Name, ["dir"] = true, ["icon"] = f.Icon, ["time"] = Ms(Directory.GetLastWriteTimeUtc(f.Path)) });
+        foreach (var f in asker.Files.Folders()) items.Add(new JsonObject { ["id"] = asker.Ids.Of(f.Path), ["name"] = f.Name, ["dir"] = true, ["icon"] = f.Icon, ["time"] = Ms(Directory.GetLastWriteTimeUtc(f.Path)) });
         part(new() { ["items"] = items }, true);
         return null;
     }
@@ -219,7 +222,7 @@ public sealed class FilesHost : IDisposable
     string? List(Asker asker, JsonElement d, Action<JsonObject, bool> part)
     {
         if (asker.Ids.Path(d.Str("dir") ?? "") is not { } dir) return "forgotten";
-        if (_files.Open(dir) is not { } real) return _files.Why(dir);
+        if (asker.Files.Open(dir) is not { } real) return asker.Files.Why(dir);
         if (!Directory.Exists(real)) return "notFound";
         var n = Math.Clamp(d.Int("n") ?? Page, 1, MostItems);
         var at = 0;
@@ -241,7 +244,7 @@ public sealed class FilesHost : IDisposable
         }
         if (snap is null)
         {
-            snap = new(Sorted(_files.List(dir), d.Str("sort") ?? "new").ToList(), _o.Clock());
+            snap = new(Sorted(asker.Files.List(dir), d.Str("sort") ?? "new").ToList(), _o.Clock());
             lock (_gate) if (snap.Items.Count > n) asker.Lists[key] = snap;
         }
         var items = new JsonArray();
@@ -266,7 +269,7 @@ public sealed class FilesHost : IDisposable
         {
             dir = asker.Ids.Path(id);
             if (dir is null) return "forgotten";
-            if (_files.Open(dir) is null) return _files.Why(dir);
+            if (asker.Files.Open(dir) is null) return asker.Files.Why(dir);
         }
         var words = FileWords.Of(d.Str("text") ?? "");
         var kind = d.Str("kind") is { } k && FileWords.Kinds.Contains(k) ? k : null;
@@ -290,7 +293,7 @@ public sealed class FilesHost : IDisposable
                     part(o, end);
                     (items, said, first) = (new JsonArray(), clock.Elapsed, false);
                 }
-                foreach (var hit in _files.Walk(dir, Deepest, () => !(cut = found >= most || clock.Elapsed > _o.Longest) && !ct.IsCancellationRequested))
+                foreach (var hit in asker.Files.Walk(dir, Deepest, () => !(cut = found >= most || clock.Elapsed > _o.Longest) && !ct.IsCancellationRequested))
                 {
                     if (hit is { } h && (kind is null || !h.Item.IsFolder && h.Item.Kind == kind) && FileWords.Fits(h.Item.Name, words)) { items.Add(Wire(asker, h.Item, h.Where)); found++; }
                     if (items.Count > 0 && (items.Count >= 60 || clock.Elapsed - said > TimeSpan.FromMilliseconds(first ? 120 : 350))) Say(false);
@@ -315,7 +318,7 @@ public sealed class FilesHost : IDisposable
         await Task.WhenAll(ids.Select(async id =>
         {
             byte[]? jpeg = null;
-            if (asker.Ids.Path(id) is { } path && _files.Look(path) is { IsFolder: false, Cloud: false } item && item.Kind is "photo" or "video" or "document") jpeg = await FileThumbs.MakeAsync(SharedFiles.Real(item.Path), item.Kind, side, ct).ConfigureAwait(false);
+            if (asker.Ids.Path(id) is { } path && asker.Files.Look(path) is { IsFolder: false, Cloud: false } item && item.Kind is "photo" or "video" or "document") jpeg = await FileThumbs.MakeAsync(SharedFiles.Real(item.Path), item.Kind, side, ct).ConfigureAwait(false);
             await said.WaitAsync(ct).ConfigureAwait(false);
             try
             {
@@ -332,7 +335,7 @@ public sealed class FilesHost : IDisposable
     {
         if (asker.Ids.Path(d.Str("file") ?? "") is not { } path) return "forgotten";
         if (_locked()) return "locked";
-        if (_files.Look(path) is not { } item) return _files.Why(path);
+        if (asker.Files.Look(path) is not { } item) return asker.Files.Why(path);
         var real = SharedFiles.Real(path);
         // By what it really is: a link called "photo.jpg" may lead to something that runs.
         if (open && !item.IsFolder && !AgentFiles.MayOpen(real)) return "denied";
@@ -358,12 +361,12 @@ public sealed class FilesHost : IDisposable
             {
                 string? no = null;
                 if (asker.Ids.Path(one) is not { } path) no = "forgotten";
-                else if (_files.Look(path) is not { } item) no = _files.Why(path);
+                else if (asker.Files.Look(path) is not { } item) no = asker.Files.Why(path);
                 else if (item.Cloud && !Cloud) no = "cloud";
                 else if (!item.IsFolder) { bytes += item.Size; go.Add((one, SharedFiles.Real(path), null)); }
                 else
                 {
-                    var (zip, wrong) = await PackAsync(path, p => part(new() { ["making"] = p }, false), ct).ConfigureAwait(false);
+                    var (zip, wrong) = await PackAsync(asker.Files, path, p => part(new() { ["making"] = p }, false), ct).ConfigureAwait(false);
                     if (zip is null) no = wrong; else { packs.Add((Path.GetDirectoryName(zip)!, zip)); bytes += new FileInfo(zip).Length; go.Add((one, zip, zip)); }
                 }
                 if (no is null) continue;
@@ -396,11 +399,11 @@ public sealed class FilesHost : IDisposable
     }
 
     /// <summary>A folder as one zip, in this computer's own cache. Says every second how far it is.</summary>
-    async Task<(string? Zip, string Why)> PackAsync(string dir, Action<int> made, CancellationToken ct)
+    async Task<(string? Zip, string Why)> PackAsync(SharedFiles shown, string dir, Action<int> made, CancellationToken ct)
     {
         var files = new List<(string Path, string Inside, long Size)>();
         long all = 0, done = 0;
-        foreach (var f in _files.Whole(dir, Cloud))
+        foreach (var f in shown.Whole(dir, Cloud))
         {
             ct.ThrowIfCancellationRequested();
             files.Add(f);

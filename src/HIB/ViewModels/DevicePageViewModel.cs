@@ -171,7 +171,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
         if (IsSelf)
         {
             Tile("arrange", "Arrange screens", Icons.Monitor, () => _app.Room.Show());
-            Tile("received", "Received files", Icons.Folder, () => _main.Navigate("files"));
+            Tile("received", "Files", Icons.Folder, () => _main.OpenFiles(HIB.Core.Files.FilesHost.Self));
             Tile("keys", "Keyboard shortcuts", Icons.Keyboard, () => _main.Navigate("keys"));
             var sound = _main.Devices.IsPlayingHere;
             if (sound || F is { Adb.IsConnected: true }) Tile("play", sound ? "Stop the phone's sound" : "Play phone sound here", Icons.Speaker, () => _ = _main.Devices.TogglePlayHereAsync(), sound);
@@ -207,7 +207,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
             Tile("ring", ringing ? "Stop ringing" : "Ring phone", Icons.BellRing, () => home.RingCommand.Execute(null), ringing);
             if (F is { } g)
             {
-                Tile("browse", "Its files", Icons.Search, () => _main.Navigate("search"));
+                Tile("browse", "Its files", Icons.Folder, () => _main.OpenFiles(Id));
                 Tile("apps", "Open an app", Icons.LayoutGrid, () => _main.Navigate("apps"));
                 Tile("map", "Find on map", Icons.MapPin, () => _main.Navigate("findmy"));
                 Tile("call", "Call someone", Icons.Phone, () => _main.Navigate("calls"));
@@ -224,6 +224,7 @@ public sealed partial class DevicePageViewModel : ViewModelBase
         DeskAction? mouse = roam is { Enabled: true, Ready: true } ? over ? new("back", "Bring the mouse back", Icons.Mouse, () => Roam.GoTo(null), true)
             : new("mouse", "Move mouse there", Icons.Mouse, () => { if (!Roam.GoTo(Id)) _main.Say($"The mouse can't go to {Name} right now"); }) : null;
         Tile("clip", "Send clipboard", Icons.ClipboardCopy, () => _ = SendClipboard());
+        if (_app.Core.FilesAsk.Of(Id) == HIB.Core.Files.FilesAsk.Way.Full) Tile("browse", "Its files", Icons.Folder, () => _main.OpenFiles(Id));
         Tile("arrange", "Arrange screens", Icons.Monitor, () => _app.Room.Show());
         if (d.IsPlayingAudio) Tile("here", "Play the phone's sound here", Icons.Speaker, () => _ = _main.Devices.TogglePlayHereAsync());
         return (new("file", "Send a file", Icons.Send, () => _ = SendFiles()), mouse, tiles);

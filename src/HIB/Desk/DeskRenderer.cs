@@ -32,6 +32,15 @@ public sealed class DeskPicture(int w, int h, byte[] rgba)
         catch { return null; }
     }
 
+    /// <summary>The same, small: for where a device is drawn as large as a thumb.</summary>
+    public DeskPicture Smaller(int max)
+    {
+        if (Math.Max(w, h) <= max) return this;
+        var k = (float)max / Math.Max(w, h);
+        using var i = SKImage.FromPixelCopy(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque), rgba);
+        return Make(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)), (c, r) => c.DrawImage(i, r, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)));
+    }
+
     public static DeskPicture Make(int w, int h, Action<SKCanvas, SKRect> draw)
     {
         using var s = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));

@@ -45,7 +45,7 @@ public sealed class SettingsCatalog
         new("keys", "Keyboard shortcuts", AreaId.General), new("log", "Log", AreaId.General), new("about", "About H.I.B", AreaId.General),
         new("pair", "Add a phone", AreaId.Phone), new("phone", "Connection details", AreaId.Phone), new("anywhere", "From anywhere", AreaId.Phone),
         new("calls", "Calls", AreaId.Messages), new("picture", "Picture quality and windows", AreaId.Screen), new("webcam", "Webcam and camera", AreaId.Screen),
-        new("clipboard", "Clipboard", AreaId.Files), new("flick", "Flick", AreaId.Files), new("search", "Search phone", AreaId.General),
+        new("clipboard", "Clipboard", AreaId.Files), new("shown", "Folders my other devices can see", AreaId.Files), new("flick", "Flick", AreaId.Files), new("search", "Search phone", AreaId.General),
         new("remote", "Control this PC from the phone", AreaId.Computers), new("findmy", "Find the phone", AreaId.Lock),
     ];
 
@@ -187,6 +187,23 @@ public sealed class SettingsCatalog
             Open("webcam", "For Teams, Zoom and others", "usb webcam zoom teams obs", "Use the phone as a webcam")),
     ];
 
+    /// <summary>The page "Folders my other devices can see".</summary>
+    public IReadOnlyList<RowGroup> Shown()
+    {
+        var f = _app.Core.SharedFiles;
+        return new[]
+        {
+            Group(null, f.Folders.Select(x => (Row)new PressRow { Id = "take:" + x.Path, Title = x.Name, Says = () => x.Path, Button = () => "Take out", Run = () => f.Remove(x.Path) }).ToArray()),
+            f.TakenOut.Count == 0 ? null! : Group("Not shown", f.TakenOut.Select(x => (Row)new PressRow { Id = "put:" + x.Path, Title = x.Name, Says = () => x.Path, Button = () => "Show", Run = () => f.PutBack(x.Path) }).ToArray()),
+            Group(null, new PressRow { Id = "addfolder", Title = "Another folder or disk", Button = () => "Add…", Run = () => _ = AddFolderAsync() }),
+        }.Where(g => g is not null && g.Rows.Count > 0).ToList();
+    }
+
+    async System.Threading.Tasks.Task AddFolderAsync()
+    {
+        if (await SpaceActions.PickFolderAsync(_app, "Show this folder on my other devices") is { } path && !_app.Core.SharedFiles.Add(path)) _say("That folder can't be shown. Choose one of your own");
+    }
+
     /// <summary>The page "Picture quality and windows".</summary>
     public IReadOnlyList<RowGroup> Picture()
     {
@@ -220,7 +237,11 @@ public sealed class SettingsCatalog
             Open("clipboard", "Copy again, or put something on the phone's", "history paste text", "Clipboard history")),
         Group("Files",
             Do("downloads", "Where files land", _s.DownloadsPath, "downloads folder save received", "Open", () => PlatformShell.Open(_s.DownloadsPath)),
-            new PageRow { Id = "files", Title = "Send and received files", Says = () => "What came and what's on its way", Words = "transfer history send", Page = "files", Go = _go },
+            new PageRow { Id = "files", Title = "Files of all devices", Says = () => "Look through them, search, send", Words = "transfer history send received browse", Page = "files", Go = _go },
+            On("shared", "Show my files on my other devices", () => _app.Core.Guard.Stands == HIB.Core.Guard.GuardStands.Managed && !_app.Core.SharedFiles.On ? "Off, because an organisation manages this PC" : "Only on your own, and only to look and fetch", "share browse other devices privacy",
+                () => _app.Core.SharedFiles.On, v => _app.Core.SharedFiles.On = v),
+            new PageRow { Id = "shown", Title = "Folders my other devices can see", Says = () => string.Join(", ", _app.Core.SharedFiles.Folders.Select(f => f.Name)), Words = "folder disk share allow", Page = "shown", Go = _go, Shown = () => _app.Core.SharedFiles.On },
+            On("cloudfiles", "Download files from the cloud when I ask from another device", "", "onedrive cloud online", () => _app.Core.SharedFiles.Cloud, v => _app.Core.SharedFiles.Cloud = v, () => _app.Core.SharedFiles.On),
             On("shelf", "Show my devices when I drag a file", "At the top of the screen, to drop it on one", "flick shelf drag drop", () => _s.ShowFlickShelf, v => _s.ShowFlickShelf = v)),
         Group("Flick",
             On("links", "Open links I flick here", "", "url browser automatic", () => _s.AutoOpenLinks, v => _s.AutoOpenLinks = v),

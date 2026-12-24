@@ -119,6 +119,7 @@ public partial class MainViewModel : ViewModelBase
         app.Desk.Changed += () => Ui.Post(RebuildLists);
         core.Style.Changed += (keys, _) => { if (keys.Any(k => k.StartsWith("hide."))) Ui.Post(RebuildLists); };
         app.Anywhere.Changed += () => Ui.Post(RefreshPage);
+        core.SharedFiles.Changed += () => Ui.Post(() => { if (_place == "shown") CurrentContent = new RowsViewModel(Catalog.Shown()); else RefreshPage(); });
         app.Updates.Changed += () => Ui.Post(RefreshPage);
         app.Next.ActionsOf = id => new DevicePageViewModel(this, app, id).Everything();
         app.Next.Changed += () => Ui.Post(ShowNext);
@@ -206,7 +207,7 @@ public partial class MainViewModel : ViewModelBase
     public bool HasAssistant => _app.Features is not null;
     public bool ShowsPhoneGlass => IsBeside && AtDevice == SpaceIds.Phone;
     /// <summary>What a screen reader says on arriving at a page.</summary>
-    public string PageSpoken => PageTitle ?? (AtDevice is null or DeskViewModel.Self ? "This PC" : _app.Core.Space.Find(AtDevice)?.Name ?? "");
+    public string PageSpoken => PageTitle ?? (Place == "files" ? "Files" : null) ?? (AtDevice is null or DeskViewModel.Self ? "This PC" : _app.Core.Space.Find(AtDevice)?.Name ?? "");
     partial void OnPageTitleChanged(string? value) => OnPropertyChanged(nameof(HasTitle));
 
     NavItem Tab(string key) => Tabs.First(t => t.Key == key);
@@ -260,7 +261,7 @@ public partial class MainViewModel : ViewModelBase
             case "look": var look = Page(key, () => new LookViewModel(_app, this)); look.Refresh(); (content, title, stand) = (look, "Your desk", Stand.Beside); break;
             case "notifications": (content, title, device, stand) = (Notifications, "Notifications", Phone, Stand.Beside); break;
             case "apps": (content, title, device, stand) = (Apps, "Apps", Phone, Stand.Beside); break;
-            case "files": (content, title) = (Page(key, () => new FilesViewModel(_app)), "Files"); break;
+            case "files": var files = Page(key, () => new FilesViewModel(_app, Desk)); content = files; files.Shown(); break;
             case "agent" or "agent.key" when _app.Features is { } f:
                 var agent = Page("agent", () => new PhoneAgentViewModel(_app, f));
                 agent.ShowSettings = key == "agent.key" || !f.Agent.HasApiKey;
@@ -274,6 +275,7 @@ public partial class MainViewModel : ViewModelBase
             case "clipboard": content = Page(key, () => new ClipboardViewModel(_app)); break;
             case "flick": content = Page(key, () => new FlickSettingsViewModel(Settings)); break;
             case "remote": content = Page(key, () => new PhoneRemoteSettingsViewModel(_app)); break;
+            case "shown": content = new RowsViewModel(Catalog.Shown()); break;
             case "picture" when _app.Features is not null: content = new RowsViewModel(Catalog.Picture()); break;
             case "phone" when _app.Features is { } f: content = Page(key, () => new PhoneViewModel(_app, f)); break;
             case "webcam" when _app.Features is { } f: content = Page(key, () => new WebcamViewModel(_app, f)); break;
@@ -343,6 +345,8 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand] void Select(NavItem item) => Navigate(item.Key);
     [RelayCommand] void SelectArea(AreaItem item) { if (CurrentContent is FoundViewModel) ToFound(item.Area); else Navigate(item.Area.Key); }
     [RelayCommand] void AddDevice() => Navigate("pair");
+    /// <summary>The Files page, at one device.</summary>
+    public void OpenFiles(string device) { Navigate("files"); if (CurrentContent is FilesViewModel f) f.Pick(device); }
     [RelayCommand] void OpenLook() => Navigate("look");
 
     partial void OnSettingsQueryChanged(string value)

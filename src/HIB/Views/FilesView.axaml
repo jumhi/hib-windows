@@ -1,108 +1,239 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:HIB.ViewModels"
-             xmlns:core="using:HIB.Core.Phone"
-             xmlns:c="using:HIB.Views.Controls"
-             x:Class="HIB.Views.FilesView"
-             x:DataType="vm:FilesViewModel">
-  <!-- Settings › Files: send to a device, and what arrived -->
-  <ScrollViewer Padding="24,0,22,24">
-    <StackPanel Spacing="14" Margin="0,4,0,0">
-      <c:SectionHeader Title="Files" IconData="{x:Static vm:Icons.Folder}"/>
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:HIB.ViewModels" xmlns:c="using:HIB.Views.Controls"
+             x:Class="HIB.Views.FilesView" x:DataType="vm:FilesViewModel">
+  <!-- The files of every device: the devices as they stand on the desk, one search for all, and what's on its way -->
+  <UserControl.Styles>
+    <Style Selector="Button.stand">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,8,8,7"/>
+      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Opacity" Value="0.62"/>
+      <Setter Property="RenderTransform" Value="scale(0.92)"/>
+      <Setter Property="RenderTransformOrigin" Value="50%,85%"/>
+      <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.28" Easing="CubicEaseOut"/><DoubleTransition Property="Opacity" Duration="0:0:0.2"/></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.stand:pointerover"><Setter Property="Opacity" Value="0.9"/><Setter Property="RenderTransform" Value="scale(0.96)"/></Style>
+    <Style Selector="Button.stand:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.stand:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="Button.stand.chosen"><Setter Property="Opacity" Value="1"/><Setter Property="RenderTransform" Value="scale(1)"/></Style>
+    <Style Selector="Button.stand:pressed"><Setter Property="RenderTransform" Value="scale(0.95)"/></Style>
+    <Style Selector="Button.stand Border.light"><Setter Property="Opacity" Value="0"/><Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.25"/></Transitions></Setter></Style>
+    <Style Selector="Button.stand.chosen Border.light"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="Button.stand.chosen TextBlock.who"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Button.crumb">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="7,4"/><Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="FontWeight" Value="Normal"/><Setter Property="FontSize" Value="15"/><Setter Property="Foreground" Value="{StaticResource HibSoft}"/>
+    </Style>
+    <Style Selector="Button.crumb.last"><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.folder">
+      <Setter Property="Background" Value="#0EFFFFFF"/><Setter Property="BorderBrush" Value="#14FFFFFF"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="RenderTransform" Value="scale(1)"/>
+      <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut"/></Transitions></Setter>
+    </Style>
+    <Style Selector="Button.folder:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1FFFFFFF"/><Setter Property="BorderBrush" Value="#405CD4FF"/></Style>
+    <Style Selector="Button.folder:pressed"><Setter Property="RenderTransform" Value="scale(0.97)"/></Style>
+    <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0"/><Setter Property="CornerRadius" Value="13"/><Setter Property="Transitions"><Transitions><BrushTransition Property="Background" Duration="0:0:0.12"/></Transitions></Setter>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#12FFFFFF"/></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#3D4287FF"/></Style>
+    <Style Selector="Border.tick"><Setter Property="Opacity" Value="0"/><Setter Property="Background" Value="#66090C21"/><Setter Property="BorderBrush" Value="#B0FFFFFF"/><Setter Property="BorderThickness" Value="1.5"/></Style>
+    <Style Selector="ListBoxItem:pointerover Border.tick"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="ListBoxItem:selected Border.tick"><Setter Property="Opacity" Value="1"/><Setter Property="Background" Value="#4287FF"/><Setter Property="BorderBrush" Value="#4287FF"/></Style>
+    <Style Selector="Border.tick c|Icon"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="ListBoxItem:selected Border.tick c|Icon"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="Grid.faint, StackPanel.faint"><Setter Property="Opacity" Value="0.55"/></Style>
+    <Style Selector="Border.solid"><Setter Property="Background" Value="#F7182052"/><Setter Property="BorderBrush" Value="#33FFFFFF"/><Setter Property="BoxShadow" Value="0 10 34 0 #70000000"/></Style>
+    <Style Selector="Border.rise">
+      <Setter Property="RenderTransform" Value="translateY(0px)"/>
+      <Style.Animations><Animation Duration="0:0:0.24" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/><Setter Property="TranslateTransform.Y" Value="22"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame></Animation></Style.Animations>
+    </Style>
+  </UserControl.Styles>
 
-      <Border Classes="card">
-        <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="Auto,*,Auto">
-            <Border Classes="tile" Margin="0,0,14,0">
-              <c:Icon Data="{x:Static vm:Icons.Share}"/>
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-              <TextBlock Text="Send to…" Classes="headline"/>
-              <TextBlock Text="{Binding SendHint}" Classes="caption" TextWrapping="Wrap"/>
-            </StackPanel>
-            <Button Grid.Column="2" Classes="primary" VerticalAlignment="Center" Margin="12,0,0,0" Command="{Binding ChooseFilesCommand}" IsEnabled="{Binding CanSend}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <c:Icon Data="{x:Static vm:Icons.Share}" Size="14" StrokeThickness="2.2"/>
-                <TextBlock Text="Choose files…" VerticalAlignment="Center"/>
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="24,18,20,2">
+      <TextBlock Text="Files" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+      <Border Grid.Column="1" Classes="bar" CornerRadius="20" Width="330" Height="40" Padding="6,0">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <c:Icon Data="{x:Static vm:Icons.Search}" Size="16" Foreground="{StaticResource HibCyan}" Margin="10,0,2,0" VerticalAlignment="Center"/>
+          <TextBox x:Name="Search" Grid.Column="1" Classes="plain" Text="{Binding Query}" PlaceholderText="{Binding Hint}" AutomationProperties.Name="{Binding Hint}" VerticalAlignment="Center"/>
+          <Button Grid.Column="2" Classes="bare" Width="28" Height="28" Padding="0" IsVisible="{Binding IsSearch}" Click="OnClear" AutomationProperties.Name="Clear the search" VerticalAlignment="Center" HorizontalContentAlignment="Center"><c:Icon Data="{x:Static vm:Icons.X}" Size="14"/></Button>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="14,0,14,4">
+      <ItemsControl ItemsSource="{Binding Devices}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:FileDevice">
+            <Button Classes="stand" Classes.chosen="{Binding IsSelected}" Command="{Binding PickCommand}" AutomationProperties.Name="{Binding Spoken}">
+              <StackPanel Width="124">
+                <Panel Height="76" Width="118">
+                  <Border Classes="light" Height="26" VerticalAlignment="Bottom" Margin="0,0,0,-9"><Border.Background><RadialGradientBrush GradientOrigin="50%,50%"><GradientStop Color="#8A4287FF" Offset="0"/><GradientStop Color="#004287FF" Offset="1"/></RadialGradientBrush></Border.Background></Border>
+                  <c:DeviceStill Things="{Binding Things}" Height="70" Width="112" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
+                </Panel>
+                <TextBlock Classes="who" Text="{Binding Name}" FontSize="13" Foreground="{StaticResource HibSoft}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="122" Margin="0,5,0,0"/>
+                <Panel Height="16">
+                  <TextBlock Text="{Binding Note}" FontSize="11.5" Foreground="{StaticResource HibFaint}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border Classes="breathes" Width="34" Height="3" CornerRadius="2" Background="{StaticResource HibCyan}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLooking}"/>
+                </Panel>
               </StackPanel>
             </Button>
-          </Grid>
-          <ListBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" Background="Transparent" IsVisible="{Binding CanSend}">
-            <ListBox.Styles>
-              <Style Selector="ListBoxItem">
-                <Setter Property="CornerRadius" Value="999"/>
-                <Setter Property="Padding" Value="0"/>
-                <Setter Property="Margin" Value="0,0,8,6"/>
-              </Style>
-              <Style Selector="ListBoxItem:selected Border.chip">
-                <Setter Property="Background" Value="{StaticResource HibDeep}"/>
-                <Setter Property="BorderBrush" Value="Transparent"/>
-              </Style>
-            </ListBox.Styles>
-            <ListBox.ItemsPanel>
-              <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="core:SendTarget">
-                <Border Classes="chip" Padding="12,5">
-                  <TextBlock Text="{Binding Label}" FontSize="12.5"/>
-                </Border>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </StackPanel>
-      </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
 
-      <Grid ColumnDefinitions="*,Auto" Margin="2,4,0,0">
-        <StackPanel Spacing="2">
-          <TextBlock Text="Received" FontWeight="SemiBold"/>
-          <TextBlock Text="{Binding DownloadsPath, StringFormat='Saved in {0}. Drag a file into any app.'}" Classes="faint" TextWrapping="Wrap"/>
-        </StackPanel>
-        <Button Grid.Column="1" Command="{Binding OpenDownloadsCommand}" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <c:Icon Data="{x:Static vm:Icons.FolderOpen}" Size="14"/>
-            <TextBlock Text="Open folder" VerticalAlignment="Center"/>
-          </StackPanel>
+    <!-- where one is, and in which order -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="17,4,20,8" MinHeight="36">
+      <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsNewest}"/>
+      <ItemsControl ItemsSource="{Binding Kinds}" IsVisible="{Binding IsSearch}" Margin="6,0,0,0" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:WordItem"><Button Classes="word quiet" Classes.chosen="{Binding IsSelected}" Content="{Binding Name}" Command="{Binding PickCommand}"/></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Crumbs}" IsVisible="{Binding !IsSearch}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:Crumb">
+            <StackPanel Orientation="Horizontal">
+              <Button Classes="crumb" Classes.last="{Binding IsLast}" Command="{Binding GoCommand}"><TextBlock Text="{Binding Name}" MaxWidth="190" TextTrimming="CharacterEllipsis"/></Button>
+              <c:Icon Data="{x:Static vm:Icons.ChevronRight}" Size="13" Foreground="{StaticResource HibFaint}" IsVisible="{Binding !IsLast}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <ItemsControl ItemsSource="{Binding Sorts}" IsVisible="{Binding ShowsSorts}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:WordItem"><Button Classes="crumb" Classes.last="{Binding IsSelected}" FontSize="13" Content="{Binding Name}" Command="{Binding PickCommand}"/></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="bare" Width="34" Height="34" Padding="0" IsVisible="{Binding ShowsSorts}" Command="{Binding TogglePicturesCommand}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Lines or pictures" AutomationProperties.Name="Lines or pictures">
+          <Panel><c:Icon Data="{x:Static vm:Icons.LayoutGrid}" Size="17" IsVisible="{Binding !AsPictures}"/><c:Icon Data="{x:Static vm:Icons.Rows3}" Size="17" IsVisible="{Binding AsPictures}"/></Panel>
         </Button>
-      </Grid>
-      <TextBlock Text="Nothing received yet. Flick something from your phone." Classes="caption" Margin="2,0,0,0" IsVisible="{Binding IsEmpty}"/>
-      <ItemsControl ItemsSource="{Binding Transfers}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:TransferItemViewModel">
-            <Border Classes="card" Margin="0,0,0,8" Padding="14,12">
-              <StackPanel Spacing="6">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                <ProgressBar Value="{Binding Percent}" Maximum="100" Height="5"/>
-                <TextBlock Text="{Binding Detail}" Classes="faint"/>
+        <Button Classes="bare" Width="34" Height="34" Padding="0" IsVisible="{Binding CanExplore}" Command="{Binding ExploreCommand}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Open this folder" AutomationProperties.Name="Open this folder"><c:Icon Data="{x:Static vm:Icons.FolderOpen}" Size="17"/></Button>
+        <Button x:Name="SendPicked" Classes="primary" IsVisible="{Binding CanSend}" Padding="16,8" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Data="{x:Static vm:Icons.Send}" Size="15"/><TextBlock Text="Send files"/></StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <ItemsControl ItemsSource="{Binding Receivers}" MinWidth="200">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:WordItem"><Button Classes="line" Padding="14,10" CornerRadius="10" Content="{Binding Name}" Command="{Binding PickCommand}" Click="OnTarget"/></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="primary" IsVisible="{Binding CanSendThere}" Padding="16,8" Command="{Binding SendThereCommand}" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Data="{x:Static vm:Icons.Send}" Size="15"/><TextBlock Text="Send files there"/></StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Panel Grid.Row="3">
+      <!-- the first folders of a device -->
+      <ScrollViewer IsVisible="{Binding IsRoots}" Padding="20,4,20,24">
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:TileGrid Least="230" Gap="12"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FileRow">
+              <Button Classes="folder" Click="OnRoot" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="18" Padding="18,17" AutomationProperties.Name="{Binding Spoken}">
+                <StackPanel Orientation="Horizontal" Spacing="15"><c:Icon Data="{Binding Icon}" Size="22" Foreground="{StaticResource HibCyan}"/><TextBlock Text="{Binding Name}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <ListBox x:Name="Lines" ItemsSource="{Binding Rows}" IsVisible="{Binding ShowsList}" SelectionMode="Multiple" Margin="14,0,8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Files">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:FileRow">
+            <Grid ColumnDefinitions="Auto,*,110,86" Height="56" Margin="10,0,16,0" Background="Transparent" AutomationProperties.Name="{Binding Spoken}" Classes.faint="{Binding IsFaint}">
+              <Panel Width="42" Height="42" Margin="0,0,14,0">
+                <c:FileFace Kind="{Binding Kind}" Picture="{Binding Picture}" Width="42" Height="42" Page="34" Round="9"/>
+                <Border Classes="tick" Width="19" Height="19" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6,-5,0,0" PointerPressed="OnTick"><c:Icon Data="{x:Static vm:Icons.Check}" Size="11" StrokeThickness="3.2" Foreground="White"/></Border>
+              </Panel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="14"/>
+                <TextBlock Text="{Binding Where}" IsVisible="{Binding HasWhere}" FontSize="12" Foreground="{StaticResource HibFaint}" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
-            </Border>
+              <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="12.5" Foreground="{StaticResource HibSoft}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+              <TextBlock Grid.Column="3" Text="{Binding Size}" FontSize="12.5" Foreground="{StaticResource HibSoft}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+              <c:Icon Grid.Column="3" Data="{x:Static vm:Icons.ChevronRight}" Size="16" Foreground="{StaticResource HibFaint}" IsVisible="{Binding IsFolder}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+            </Grid>
           </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <ItemsControl ItemsSource="{Binding Files}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:FileItemViewModel">
-            <Border Classes="card" Margin="0,0,0,8" Padding="14,10" Cursor="Hand"
-                    PointerPressed="OnCardPressed" PointerMoved="OnCardMoved" ToolTip.Tip="Drag into Explorer, WhatsApp, Outlook…">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource HibCyanSoft}" Margin="0,0,12,0">
-                  <c:Icon Data="{x:Static vm:Icons.FileText}" Size="18" Classes="cyan" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding Detail}" Classes="faint"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Button Classes="primary" Content="Open" Padding="12,5" Command="{Binding OpenCommand}"/>
-                  <Button Classes="icon" ToolTip.Tip="Show in folder" AutomationProperties.Name="Show in folder" Command="{Binding RevealCommand}">
-                    <c:Icon Data="{x:Static vm:Icons.FolderOpen}" Size="14"/>
-                  </Button>
-                </StackPanel>
-              </Grid>
-            </Border>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ListBox x:Name="Tiles" ItemsSource="{Binding Rows}" IsVisible="{Binding ShowsPictures}" SelectionMode="Multiple" Margin="16,0,8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Files">
+        <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:FileRow">
+            <StackPanel Margin="6,6,6,8" Width="{Binding #Tiles.Tag, FallbackValue=148}" Spacing="6" Background="Transparent" AutomationProperties.Name="{Binding Spoken}" Classes.faint="{Binding IsFaint}">
+              <Panel Width="{Binding #Tiles.Tag, FallbackValue=148}" Height="{Binding #Tiles.Tag, FallbackValue=148}">
+                <Border CornerRadius="13" Background="#14FFFFFF"/>
+                <c:FileFace Kind="{Binding Kind}" Picture="{Binding Picture}" Page="62" Round="13"/>
+                <Border Classes="tick" Width="22" Height="22" CornerRadius="11" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,7,0" PointerPressed="OnTick"><c:Icon Data="{x:Static vm:Icons.Check}" Size="13" StrokeThickness="3" Foreground="White"/></Border>
+              </Panel>
+              <TextBlock Text="{Binding Name}" FontSize="12.5" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" MaxWidth="142"/>
+            </StackPanel>
           </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </StackPanel>
-  </ScrollViewer>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- where the lines will be -->
+      <StackPanel IsVisible="{Binding IsWaiting}" Margin="24,6,24,0" Spacing="14" IsHitTestVisible="False" x:Name="Shapes"/>
+      <StackPanel IsVisible="{Binding HasTrouble}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Margin="24,0,24,60">
+        <TextBlock Text="{Binding Trouble}" FontSize="15" Foreground="{StaticResource HibSoft}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420" AutomationProperties.LiveSetting="Polite"/>
+        <Button Content="{Binding TroubleButton}" Command="{Binding AgainCommand}" IsVisible="{Binding HasTroubleButton}" HorizontalAlignment="Center" Padding="20,8"/>
+      </StackPanel>
+
+      <!-- on its way, and what can be done with what's chosen -->
+      <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="20,0,20,16" Spacing="8" x:Name="Foot">
+        <ItemsControl ItemsSource="{Binding Coming}" IsVisible="{Binding HasComing}" ClipToBounds="False">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ComingItem">
+              <Border Classes="panel rise solid" CornerRadius="19" Padding="18,0,8,0" Height="60" Width="560">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center" Spacing="1" Margin="0,0,0,6">
+                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Line}" FontSize="12.5" Foreground="{StaticResource HibSoft}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button Content="Show in folder" Command="{Binding ShowCommand}" IsVisible="{Binding IsHere}" Padding="14,6"/>
+                    <Button Classes="primary" Content="Open" Command="{Binding OpenCommand}" IsVisible="{Binding IsHere}" Padding="16,6"/>
+                    <Button Content="Again" Command="{Binding AgainCommand}" IsVisible="{Binding CanAgain}" Padding="16,6"/>
+                    <Button Classes="bare" Width="34" Height="34" Padding="0" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}" AutomationProperties.Name="Stop" ToolTip.Tip="Stop" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"><c:Icon Data="{x:Static vm:Icons.X}" Size="15"/></Button>
+                  </StackPanel>
+                  <ProgressBar Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="3" MinHeight="3" Margin="0,0,10,7" Value="{Binding Percent}" IsIndeterminate="{Binding IsOpen}" IsVisible="{Binding !IsOver}"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="panel rise solid" CornerRadius="23" Padding="22,0,10,0" Height="62" Width="720" IsVisible="{Binding HasChosen}">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="{Binding ChosenName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="{Binding ChosenLine}" FontSize="12.5" Foreground="{StaticResource HibSoft}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" Margin="14,0,0,0">
+              <Button Content="{Binding ThereLabel}" Command="{Binding OpenThereCommand}" IsVisible="{Binding HasThere}" MaxWidth="170" Padding="15,8"/>
+              <Button Content="Show in folder" Command="{Binding ShowChosenCommand}" IsVisible="{Binding CanShowHere}" Padding="15,8"/>
+              <Button x:Name="SendChosen" Content="Send to…" IsVisible="{Binding CanSendChosen}" Padding="15,8">
+                <Button.Flyout>
+                  <Flyout Placement="Top">
+                    <ItemsControl ItemsSource="{Binding Targets}" MinWidth="200">
+                      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:WordItem"><Button Classes="line" Padding="14,10" CornerRadius="10" Content="{Binding Name}" Command="{Binding PickCommand}" Click="OnTarget"/></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Button Content="Save here" Classes.primary="{Binding !CanOpen}" Command="{Binding KeepChosenCommand}" IsVisible="{Binding CanKeep}" Padding="15,8"/>
+              <Button Classes="primary" Content="Open" Command="{Binding OpenChosenCommand}" IsVisible="{Binding CanOpen}" Padding="20,8"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Panel>
+  </Grid>
 </UserControl>

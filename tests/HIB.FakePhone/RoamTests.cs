@@ -828,6 +828,8 @@ sealed class RawMac : IAsyncDisposable
 
     /// <summary>Stops answering pings (a computer gone quiet).</summary>
     public bool Mute { get; set; }
+    /// <summary>Everything it is told, as it comes.</summary>
+    public Action<string, JsonElement>? Hears { get; set; }
 
     RawMac(byte[] key) => _key = key;
 
@@ -876,7 +878,9 @@ sealed class RawMac : IAsyncDisposable
                     await SendAsync("pong", new { });
                     continue;
                 }
-                lock (_got) _got.Add(doc.RootElement.Clone());
+                var got = doc.RootElement.Clone();
+                lock (_got) _got.Add(got);
+                Hears?.Invoke(got.GetProperty("type").GetString()!, got.GetProperty("data"));
             }
         }
         catch { }

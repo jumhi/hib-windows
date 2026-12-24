@@ -98,7 +98,7 @@ sealed class DeskHarness : IAsyncDisposable
     }
 
     /// <param name="moving">The desk has to be the moving one: also where the tests can't draw it.</param>
-    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false, Action<string>? before = null, bool moving = false)
+    public static async Task<DeskHarness> StartAsync(Size? size = null, bool phone = true, bool others = true, bool features = true, double scale = 1, bool flat = false, Action<string>? before = null, bool moving = false, HIB.Core.Files.FilesOptions? shared = null)
     {
         DeskSurfaces.Override = flat ? () => new StillDesk() : moving || OperatingSystem.IsMacOS() ? () => new PaintedSurface() : null;
         DeskSurfaces.TryAgain(); // a window of another test may have looked for real OpenGL here and given up
@@ -114,7 +114,7 @@ sealed class DeskHarness : IAsyncDisposable
         File.WriteAllText(Path.Combine(root, "data", "looks.json"), JsonSerializer.Serialize(looks));
         var own = new FakeLook { Look = new DeviceLook { Kind = "desktop", Maker = "Custom", Model = "PC", Wall = Jpeg("#0B2A6B", "#2E6BE6", "#6FD3FF") } };
         var input = new FakeRoamPlatform();
-        var host = new TestHost(name: Pc, root: root, space: new SpaceOptions { Look = () => own }, roam: new RoamOptions { Platform = () => input });
+        var host = new TestHost(name: Pc, root: root, space: new SpaceOptions { Look = () => own }, roam: new RoamOptions { Platform = () => input }, shared: shared);
         host.Core.SpaceEngine.SetSpaceKey(RoamUiTests.SpaceKey);
         var s = size ?? new Size(1440, 900);
         var window = new MainWindow { Width = s.Width, Height = s.Height };

@@ -114,9 +114,9 @@ The Mac's tenth page, Automations, is left out until Windows can run them (row 1
 
 | # | Today | New place |
 |---|---|---|
-| 61 ✓ | Send to: pick a device, Choose files… | Bar: Files |
-| 62 ✓ | Received: transfers under way, files; open, show in folder, drag out, open folder | Bar: Files; the newest also on This PC |
-| 63 ✓ | Search phone: photos, files, apps, contacts; results with small pictures, download, open, show in folder | Settings › General: Search phone; Phone › Controls: Its files |
+| 61 ✓ | Send to: pick a device, Choose files… | Bar: Files › Send files; at a device: Send files there |
+| 62 ✓ | Received: transfers under way, files; open, show in folder, drag out, open folder | Bar: Files: what comes shows at the bottom, then among the newest and in This PC › Downloads |
+| 63 ✓ | Search phone: photos, files, apps, contacts; results with small pictures, download, open, show in folder | Settings › General: Search phone; photos and files also in Bar: Files |
 | 64 ✓ | Clipboard with the phone: on or off, pictures too | Settings › Files and clipboard; This PC › Controls (on or off) |
 | 65 ✓ | Type something and put it on the phone's clipboard | Settings › Files and clipboard: Clipboard history |
 | 66 ✓ | Clipboard history: copy again, clear, direction and time | Same page |

@@ -80,6 +80,8 @@ public sealed partial class DeskViewModel : ObservableObject
     }
 
     public IReadOnlyList<DeskThing> Things { get; private set; } = [];
+    /// <summary>Also those that were taken off the desk.</summary>
+    public IReadOnlyList<DeskThing> All { get; private set; } = [];
     public ObservableCollection<DeskLabel> Labels { get; } = new();
     /// <summary>Another list of things to draw.</summary>
     public event Action? ThingsChanged;
@@ -302,6 +304,7 @@ public sealed partial class DeskViewModel : ObservableObject
             (l.Name, l.Line, l.IsOn, l.Switch, l.SwitchRun) = (w.Name, w.Line, w.On, w.Switch, w.Run);
             l.IsBusy = _said.TryGetValue(w.Device, out var s) && s.Busy && s.Until > DateTime.UtcNow;
         }
+        All = things;
         things = things.Select(t => Stands(t)).Where(t => !style.Hidden(t.Place)).ToList();
         // Everything put away: what this is happening on is there all the same.
         if (things.Count == 0) things.Add(new(Self, Self, laptop ? DeskBody.Computer(own ?? new DeviceLook { Kind = "laptop" }, false) : DeskBody.Monitor(null)) { On = true, Hub = true, Picture = wall });

@@ -55,25 +55,20 @@ public sealed class StillDesk : Control, IDeskSurface
         catch { return Bodies[name] = null; }
     }
 
-    IImage Screen(DeskPicture p)
+    IImage Screen(DeskPicture p) => _screens.TryGetValue(p, out var had) ? had : _screens[p] = Paint(p);
+
+    internal static WriteableBitmap Paint(DeskPicture p)
     {
-        if (_screens.TryGetValue(p, out var had)) return had;
         var b = new WriteableBitmap(new PixelSize(p.W, p.H), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
         using (var f = b.Lock())
             for (var y = 0; y < p.H; y++) Marshal.Copy(p.Rgba, y * p.W * 4, f.Address + y * f.RowBytes, p.W * 4);
-        return _screens[p] = b;
+        return b;
     }
 
     public override void Render(DrawingContext c)
     {
         var size = Bounds.Size;
         if (size.Width < 2 || size.Height < 2) return;
-        static LinearGradientBrush Down(params (string Color, double At)[] stops)
-        {
-            var b = new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(0, 1, RelativeUnit.Relative) };
-            foreach (var (color, at) in stops) b.GradientStops.Add(new(Color.Parse(color), at));
-            return b;
-        }
         c.FillRectangle(Down(("#12174A", 0), ("#0F1C44", 0.4), ("#0B0F2C", 0.62), ("#0A0D25", 1)), new Rect(size));
         if (_frame is not { } frame) return;
         foreach (var p in frame.Pools)
@@ -93,27 +88,40 @@ public sealed class StillDesk : Control, IDeskSurface
         {
             if (b.Alpha < 0.02) continue;
             Point At(float y) => frame.Camera.Spot(M4.Apply(b.Place, new V3(0, y, 0)), size);
-            Point feet = At(0), top = At(b.Body.Tall);
-            if (Body(NameFor(b.Body)) is not { } still) continue;
-            // A monitor of another size is the same picture, stretched.
-            double v = Math.Abs(feet.Y - top.Y) / still.Tall, u = Math.Abs(feet.Y - top.Y) / b.Body.Tall * b.Body.Half / still.Half;
-            Rect R(double left, double bottom, double right, double up) => new(feet.X + left * u, feet.Y - up * v, (right - left) * u, (up - bottom) * v);
             using var _ = c.PushOpacity(b.Alpha * (b.Light > 0.2 ? 1 : 0.62));
-            if (b.Body.HasGlass)
-            {
-                var g = still.Glass;
-                var glass = R(g[0], g[1], g[2], g[3]);
-                var round = b.Body.IsSlab ? glass.Width * 0.09 : 2;
-                if (b.Picture is { } pic && b.Light > 0.2)
-                {
-                    var (x, y) = DeskRenderer.Cover((float)pic.W / pic.H, (float)(glass.Width / glass.Height));
-                    using (c.PushClip(new RoundedRect(glass, round)))
-                        c.DrawImage(Screen(pic), new Rect(pic.W * (1 - x) / 2, pic.H * (1 - y) / 2, pic.W * x, pic.H * y), glass);
-                }
-                else c.DrawRectangle(b.Light > 0.2 ? Down(("#2F6BE6", 0), ("#16306E", 1)) : new SolidColorBrush(Color.Parse("#0B1020")), null, new RoundedRect(glass, round));
-            }
-            c.DrawImage(still.Picture, R(-still.Half - Rim, -Rim, still.Half + Rim, still.Tall + Rim));
+            Draw(c, b.Body, b.Picture, b.Light > 0.2, At(0), Math.Abs(At(0).Y - At(b.Body.Tall).Y) / b.Body.Tall, Screen);
         }
+    }
+
+    static LinearGradientBrush Down(params (string Color, double At)[] stops)
+    {
+        var b = new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(0, 1, RelativeUnit.Relative) };
+        foreach (var (color, at) in stops) b.GradientStops.Add(new(Color.Parse(color), at));
+        return b;
+    }
+
+    /// <summary>One device, its feet at a point, <paramref name="k"/> times the body's own units.</summary>
+    internal static void Draw(DrawingContext c, DeskBody body, DeskPicture? picture, bool lit, Point feet, double k, Func<DeskPicture, IImage> screen)
+    {
+        if (Body(NameFor(body)) is not { } still) return;
+        // A monitor of another size is the same picture, stretched.
+        double v = k * body.Tall / still.Tall, u = k * body.Half / still.Half;
+        Rect R(double left, double bottom, double right, double up) => new(feet.X + left * u, feet.Y - up * v, (right - left) * u, (up - bottom) * v);
+        if (body.HasGlass)
+        {
+            var g = still.Glass;
+            var glass = R(g[0], g[1], g[2], g[3]);
+            var round = body.IsSlab ? glass.Width * 0.09 : 2;
+            if (picture is { } pic && lit)
+            {
+                var (x, y) = DeskRenderer.Cover((float)pic.W / pic.H, (float)(glass.Width / glass.Height));
+                var i = screen(pic);
+                using (c.PushClip(new RoundedRect(glass, round)))
+                    c.DrawImage(i, new Rect(i.Size.Width * (1 - x) / 2, i.Size.Height * (1 - y) / 2, i.Size.Width * x, i.Size.Height * y), glass);
+            }
+            else c.DrawRectangle(lit ? Down(("#2F6BE6", 0), ("#16306E", 1)) : new SolidColorBrush(Color.Parse("#0B1020")), null, new RoundedRect(glass, round));
+        }
+        c.DrawImage(still.Picture, R(-still.Half - Rim, -Rim, still.Half + Rim, still.Tall + Rim));
     }
 
     static readonly Dictionary<string, BodyModel> Models = new();

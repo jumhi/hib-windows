@@ -37,6 +37,8 @@ public sealed class FakePhone : IAsyncDisposable
     public string Name { get; set; } = "Fake Pixel";
     public string Id { get; set; } = "fa4e0000deadbeef";
     public int PingsReceived;
+    /// <summary>Everything it is told, as it comes.</summary>
+    public Action<string, JsonElement>? Hears { get; set; }
     public bool IsOpen => _ws.State == WebSocketState.Open;
     public IReadOnlyList<DesktopMessage> History { get { lock (_history) return _history.ToList(); } }
 
@@ -111,6 +113,7 @@ public sealed class FakePhone : IAsyncDisposable
                     if (AutoPong) _ = SendAsync("pong");
                 }
                 lock (_history) _history.Add(msg);
+                Hears?.Invoke(msg.Type, msg.Data);
                 await _inbox.Writer.WriteAsync(msg);
             }
         }

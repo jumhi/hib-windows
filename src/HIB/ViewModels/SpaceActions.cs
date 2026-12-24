@@ -29,6 +29,13 @@ public static class SpaceActions
         return files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrEmpty(p)).Select(p => p!).ToList();
     }
 
+    public static async Task<string?> PickFolderAsync(AppController app, string title)
+    {
+        if (Picks is { } picks) return picks().FirstOrDefault();
+        if (app.MainWindow?.StorageProvider is not { } storage) return null;
+        return (await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title })).FirstOrDefault()?.TryGetLocalPath();
+    }
+
     /// <summary>Sends files to a device with a progress toast and a result toast. Returns how many arrived.</summary>
     public static async Task<int> SendFilesAsync(AppController app, SpaceDevice device, IReadOnlyList<string> paths)
     {

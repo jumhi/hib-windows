@@ -145,11 +145,11 @@ public partial class MainWindow : Window
         TitleStrip.Height = DeskLayout.Top * z;
         var size = ClientSize / z;
         Classes.Set("narrow", size.Width < 1120);
-        var r = DeskLayout.Page(size, main.Stand, main.IsSettings);
+        var r = DeskLayout.Page(size, main.Stand, main.IsSettings || main.Place is "files" or "agent" or "agent.key");
         (PageRoom.Width, PageRoom.Height, PageRoom.Margin) = (r.Width, r.Height, new Thickness(r.X, r.Y, 0, 0));
         // A page ends where its content ends, at the height of the device. Settings stays the same size from page to page.
         Page.Height = main.IsSettings ? r.Height : double.NaN;
-        Page.MinHeight = main.IsWide ? Math.Min(r.Height, 440) : 0;
+        Page.MinHeight = main.Place is "files" or "agent" or "agent.key" ? r.Height : main.IsWide ? Math.Min(r.Height, 440) : 0;
         var foot = Foot.Bounds.Height > 10 ? Foot.Bounds.Height + 34 : 96;
         Desk.Foot = foot * z;
         NewsLine.Margin = new Thickness(0, 0, 0, main.IsDesk ? foot - 4 : main.IsArranging ? 84 : 24);
