@@ -332,21 +332,22 @@ public class DeskLogicTests
         desk.Clock = () => now;
         h.Window.Activate();
         h.Window.MouseMove(new Point(700, 300));
-        desk.Step(0.01);
-        Assert.True(desk.Scene.Alive);
+        // Its small life ends and begins within a second, never at once.
+        void For(double seconds) { for (var t = 0.0; t < seconds; t += 0.05) desk.Step(0.05); }
+        For(1.5);
+        Assert.Equal(1, desk.Scene.Moods.Alive);
         now += DeskView.Rest + TimeSpan.FromSeconds(1);
-        desk.Step(0.01);
-        Assert.False(desk.Scene.Alive);
+        For(1.5);
+        Assert.Equal(0, desk.Scene.Moods.Alive);
         h.Window.MouseMove(new Point(720, 310));
-        desk.Step(0.01);
-        Assert.True(desk.Scene.Alive);
+        For(1.5);
+        Assert.Equal(1, desk.Scene.Moods.Alive);
         desk.WantsCalm = () => true; // Windows' own "Animation effects" is off
         h.Window.WindowState = WindowState.Minimized;
         h.Window.WindowState = WindowState.Normal;
         h.Go("device:" + DeskHarness.Mac);
         Assert.True(desk.Scene.Calm);
         Assert.False(desk.Scene.Moving);
-        Assert.False(desk.Scene.Alive);
     }
 
     // ---------------- the keyboard and the screen reader ----------------

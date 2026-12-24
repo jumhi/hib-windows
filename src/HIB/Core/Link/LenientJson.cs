@@ -136,6 +136,10 @@ public static class LenientJson
         return p.ValueKind == JsonValueKind.Object ? p : null;
     }
 
+    /// <summary>The members of a list; none when it isn't there.</summary>
+    public static IEnumerable<JsonElement> Arr(this JsonElement e, string name)
+        => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Array ? p.EnumerateArray() : [];
+
     public static List<string> StrList(this JsonElement e, string name)
     {
         var list = new List<string>();

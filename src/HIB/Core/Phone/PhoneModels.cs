@@ -184,6 +184,13 @@ public sealed record ReceivedFile(string Id, string Name, string Path, long Size
     public string? From { get; init; }
     /// <summary>A picture taken for a <c>cameraRequest</c> (SPACE.md §19.1): that request's id.</summary>
     public string? CameraId { get; init; }
+    /// <summary>Fetched from another device's folders (SPACE.md §35.5): the question it answers, and which file it was there.</summary>
+    public string? FilesId { get; init; }
+    public string? FileId { get; init; }
 }
 
-public sealed record TransferProgress(string Id, string Name, long Size, long Received, bool Done, bool Failed, string? FlickId);
+public sealed record TransferProgress(string Id, string Name, long Size, long Received, bool Done, bool Failed, string? FlickId)
+{
+    /// <summary>The fetch from another device's folders it belongs to (SPACE.md §35.5).</summary>
+    public string? FilesId { get; init; }
+}

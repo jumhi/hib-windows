@@ -261,7 +261,6 @@ public sealed partial class DeskView : Panel
         if (_surface is null) return;
         var calm = _scene.Calm;
         _scene.Calm = true;
-        _scene.Alive = false;
         for (var i = 0; i < 40 && _scene.Busy; i++) _scene.Step(0.1);
         Step(0);
         _scene.Calm = calm;
@@ -355,7 +354,6 @@ public sealed partial class DeskView : Panel
     {
         var moving = _scene.Busy || _dirty;
         var alive = Alive;
-        _scene.Alive = alive;
         if (_surface is not IDeskSurface s) { _scene.Step(dt); return; }
         var style = _main?.Style;
         // Still pictures of the devices stand on the original blue.

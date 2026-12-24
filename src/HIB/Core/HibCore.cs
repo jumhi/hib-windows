@@ -36,6 +36,8 @@ public sealed class HibCoreOptions
     public HIB.Core.Assistant.AssistantOptions Assistant { get; set; } = new();
     /// <summary>The part that drives the lock screen (SPACE.md §23): Windows by default, nothing elsewhere.</summary>
     public Func<HIB.Core.Guard.IGuardSystem> Guard { get; set; } = () => OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("HIB_PORT") is null ? new HIB.Core.Guard.Windows.WindowsGuardSystem() : new HIB.Core.Guard.NoGuardSystem();
+    /// <summary>The files other devices of this person may look through (SPACE.md §35).</summary>
+    public HIB.Core.Files.FilesOptions Shared { get; set; } = new();
     /// <summary>Waking computers (SPACE.md §23.7).</summary>
     public HIB.Core.Wake.WakeOptions Wake { get; set; } = new();
     /// <summary>How often an open Desk Deck gets deckState (2 s like the Mac).</summary>
@@ -156,6 +158,10 @@ public sealed class HibCore : IDisposable
         Roam.GuardLines = GuardsElsewhere;
         Wake = new HIB.Core.Wake.WakeHost(Bus, () => space.ThisDeviceName, Options.DataDir, Options.Wake);
         Wake.Log += AddLog;
+        // §35: the files of every device.
+        SharedFiles = new HIB.Core.Files.FilesHost(Bus, space, Options.DataDir, Options.Shared, () => Guard.Stands == HIB.Core.Guard.GuardStands.Managed, () => Remote.IsLocked);
+        SharedFiles.Log += AddLog;
+        FilesAsk = new HIB.Core.Files.FilesAsk(Bus, space, SharedFiles, Files, Options.Shared.Silence);
         // §26 to §29: one clipboard also without the phone, carrying on, and looking after itself.
         Everyday = new HIB.Core.Everyday.EverydayStore(Options.DataDir);
         ClipPeers = new HIB.Core.Phone.ClipPeers(Bus, space, () => Clipboard, () => ClipboardBridge, () => Roam.Mode == HIB.Core.Roam.RoamMode.Away, space.PhoneHas, Path.Combine(Options.DataDir, "clipboard"));
@@ -203,6 +209,9 @@ public sealed class HibCore : IDisposable
     public HIB.Core.Space.LinkBus Bus { get; }
     /// <summary>The look all devices share: landscape, places, how each one acts (SPACE.md §32).</summary>
     public HIB.Core.Look.StyleHost Style { get; }
+    /// <summary>This computer's files, for the person's other devices, and theirs for this one (SPACE.md §35).</summary>
+    public HIB.Core.Files.FilesHost SharedFiles { get; }
+    public HIB.Core.Files.FilesAsk FilesAsk { get; }
     /// <summary>"Lock screen and admin windows" (SPACE.md §23).</summary>
     public HIB.Core.Guard.GuardHost Guard { get; }
     /// <summary>Other PCs whose lock screen this computer may use.</summary>
@@ -387,6 +396,8 @@ public sealed class HibCore : IDisposable
         ClipPeers.Dispose();
         Handoff.Dispose();
         Style.Dispose();
+        FilesAsk.Dispose();
+        SharedFiles.Dispose();
         Care.Dispose();
         Clipboard?.Dispose();
         Udp?.Dispose();

@@ -102,7 +102,7 @@ public sealed class TestHost : IAsyncDisposable
         HIB.Core.Space.SpaceOptions? space = null, string? root = null, HIB.Core.Roam.RoamOptions? roam = null,
         Func<HIB.Core.Act.IDesktopControl>? desktop = null, Func<HIB.Core.Act.ISystemStats>? stats = null, TimeSpan? deckInterval = null,
         HIB.Core.Remote.PhoneRemoteOptions? remote = null, HIB.Core.Assistant.AssistantOptions? assistant = null,
-        Func<HIB.Core.Guard.IGuardSystem>? guard = null, HIB.Core.Wake.WakeOptions? wake = null)
+        Func<HIB.Core.Guard.IGuardSystem>? guard = null, HIB.Core.Wake.WakeOptions? wake = null, HIB.Core.Files.FilesOptions? shared = null)
     {
         Root = root ?? Path.Combine(Path.GetTempPath(), "hib-tests", Guid.NewGuid().ToString("N")[..8]);
         Downloads = Path.Combine(Root, "Downloads");
@@ -133,6 +133,8 @@ public sealed class TestHost : IAsyncDisposable
             // …nor look for a guard, nor send a wake-up call into this network (§23).
             Guard = guard ?? (() => new HIB.Core.Guard.NoGuardSystem()),
             Wake = wake ?? new HIB.Core.Wake.WakeOptions { System = () => new FakeWakeSystem { Nets = [] } },
+            // …nor are this computer's own folders shown, or anything in them opened (§35).
+            Shared = shared ?? new HIB.Core.Files.FilesOptions { Usual = () => [], Open = _ => false, Show = _ => false },
             // …nor does an assistant use the real screen, mouse or keys (SPACE.md §20).
             Assistant = assistant ?? new HIB.Core.Assistant.AssistantOptions { Platform = () => new HIB.Core.Assistant.NullAssistantPlatform(), Files = () => null },
         });

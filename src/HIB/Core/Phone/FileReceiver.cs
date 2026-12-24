@@ -40,6 +40,9 @@ public sealed class FileReceiver
         public string? SearchFetchId;
         public string? RelayFrom;
         public string? CameraId;
+        public string? FilesId, FileId;
+        /// <summary>For the log: a file from another device's folders is never named there.</summary>
+        public string Said => FilesId is null ? Name : "A file from another device's folders";
         /// <summary>The session the file arrives on (the phone, or a peer link): acks go back there.</summary>
         public required ILinkSession Link;
         public required string TempPath;
@@ -141,13 +144,15 @@ public sealed class FileReceiver
             SearchFetchId = d.Str("searchFetchId"),
             RelayFrom = d.Str("relayFrom"),
             CameraId = d.Str("cameraId"),
+            FilesId = d.Str("filesId"),
+            FileId = d.Str("file"),
             Link = link,
             TempPath = temp,
             Stream = fs,
         };
         _incoming[id] = inc;
-        Log?.Invoke($"Receiving {name} ({inc.Size} bytes)");
-        Progress?.Invoke(new TransferProgress(id, name, inc.Size, 0, false, false, inc.FlickId));
+        Log?.Invoke($"Receiving {inc.Said} ({inc.Size} bytes)");
+        Progress?.Invoke(new TransferProgress(id, name, inc.Size, 0, false, false, inc.FlickId) { FilesId = inc.FilesId });
     }
 
     void OnChunk(JsonElement d, ILinkSession link)
@@ -169,7 +174,7 @@ public sealed class FileReceiver
                     }
                     catch (Exception ex) { Log?.Invoke($"Chunk write failed: {ex.Message}"); }
                 }
-                Progress?.Invoke(new TransferProgress(id, inc.Name, inc.Size, inc.Received, false, false, inc.FlickId));
+                Progress?.Invoke(new TransferProgress(id, inc.Name, inc.Size, inc.Received, false, false, inc.FlickId) { FilesId = inc.FilesId });
                 if (ExternalSink?.Owns(id) == true) ExternalSink.Progress(id, inc.Received, inc.Size);
             }
         }
@@ -189,10 +194,10 @@ public sealed class FileReceiver
             if (size > 0 && actual != size)
             {
                 Dispose(inc, delete: true);
-                Log?.Invoke($"{inc.Name}: size mismatch ({actual} != {size})");
+                Log?.Invoke($"{inc.Said}: size mismatch ({actual} != {size})");
                 Failed?.Invoke(id, "Size mismatch");
                 _ = inc.Link.SendAsync("transferVerified", new { id, verified = false });
-                Progress?.Invoke(new TransferProgress(id, inc.Name, size, actual, true, true, inc.FlickId));
+                Progress?.Invoke(new TransferProgress(id, inc.Name, size, actual, true, true, inc.FlickId) { FilesId = inc.FilesId });
                 return;
             }
             var checksum = d.Str("checksum") ?? inc.Checksum;
@@ -201,15 +206,15 @@ public sealed class FileReceiver
                 inc.Stream.Position = 0;
                 var hex = Convert.ToHexString(SHA256.HashData(inc.Stream)).ToLowerInvariant();
                 if (!hex.Equals(checksum, StringComparison.OrdinalIgnoreCase))
-                    Log?.Invoke($"{inc.Name}: checksum mismatch (kept anyway)");
+                    Log?.Invoke($"{inc.Said}: checksum mismatch (kept anyway)");
             }
             inc.Stream.Dispose();
         }
 
         if (ExternalSink?.Owns(id) == true && ExternalSink.Complete(id, inc.TempPath))
         {
-            Log?.Invoke($"{inc.Name}: handed to phone search");
-            Progress?.Invoke(new TransferProgress(id, inc.Name, size, size, true, false, inc.FlickId));
+            Log?.Invoke($"{inc.Said}: handed to phone search");
+            Progress?.Invoke(new TransferProgress(id, inc.Name, size, size, true, false, inc.FlickId) { FilesId = inc.FilesId });
             return;
         }
 
@@ -235,7 +240,7 @@ public sealed class FileReceiver
                 catch (Exception ex)
                 {
                     // That folder can't take it (read-only, gone): Downloads, as always.
-                    Log?.Invoke($"{inc.Name}: couldn't save to {Path.GetDirectoryName(chosen)} ({ex.Message}) — saved in Downloads");
+                    Log?.Invoke($"{inc.Said}: couldn't save to {Path.GetDirectoryName(chosen)} ({ex.Message}) — saved in Downloads");
                     chosen = null;
                     Directory.CreateDirectory(destDir);
                     dest = UniquePath(destDir, inc.Name);
@@ -255,13 +260,22 @@ public sealed class FileReceiver
             Failed?.Invoke(id, ex.Message);
             return;
         }
-        Log?.Invoke($"Saved {dest}");
-        Progress?.Invoke(new TransferProgress(id, inc.Name, size, size, true, false, inc.FlickId));
+        Log?.Invoke(inc.FilesId is null ? $"Saved {dest}" : "Saved a file from another device's folders");
+        Progress?.Invoke(new TransferProgress(id, inc.Name, size, size, true, false, inc.FlickId) { FilesId = inc.FilesId });
         // Lets a sending computer (relayed through the phone) know the file is safely on disk.
         _ = inc.Link.SendAsync("transferVerified", new { id, verified = true });
         Received?.Invoke(new ReceivedFile(id, Path.GetFileName(dest), dest, size, inc.FlickId,
-            inc.SearchFetchId is not null, DateTimeOffset.Now) { From = inc.RelayFrom, CameraId = inc.CameraId });
+            inc.SearchFetchId is not null, DateTimeOffset.Now) { From = inc.RelayFrom, CameraId = inc.CameraId, FilesId = inc.FilesId, FileId = inc.FileId });
         if (inc.FlickId is not null) _ = inc.Link.SendAsync("flickLanded", new { id = inc.FlickId });
+    }
+
+    /// <summary>Not wanted here any more: what has come of it goes.</summary>
+    public void Cancel(string id)
+    {
+        if (!_incoming.TryRemove(id, out var inc)) return;
+        Dispose(inc, delete: true);
+        _ = inc.Link.SendAsync("fileTransferCancel", new { id });
+        Progress?.Invoke(new TransferProgress(id, inc.Name, inc.Size, inc.Received, true, true, inc.FlickId) { FilesId = inc.FilesId });
     }
 
     void OnCancel(JsonElement d)
@@ -276,7 +290,7 @@ public sealed class FileReceiver
         Dispose(inc, delete: true);
         if (ExternalSink?.Owns(id) == true) ExternalSink.Fail(id);
         Failed?.Invoke(id, ReferenceEquals(inc.Link, _link) ? "Cancelled by phone" : "Cancelled by the sender");
-        Progress?.Invoke(new TransferProgress(id, inc.Name, inc.Size, inc.Received, true, true, inc.FlickId));
+        Progress?.Invoke(new TransferProgress(id, inc.Name, inc.Size, inc.Received, true, true, inc.FlickId) { FilesId = inc.FilesId });
     }
 
     void CancelAll(ILinkSession link)

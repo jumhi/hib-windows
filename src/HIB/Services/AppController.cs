@@ -291,7 +291,7 @@ public sealed class AppController
 
     void OnFileReceived(ReceivedFile f)
     {
-        if (f.FlickId is not null) return; // the Flick card shows it
+        if (f.FlickId is not null || Core.FilesAsk.Mine(f)) return; // the Flick card or the Files page shows it
         var isImage = f.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
                       || f.Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
                       || f.Name.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase);

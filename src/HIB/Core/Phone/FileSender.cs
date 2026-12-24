@@ -121,7 +121,9 @@ public sealed class FileSender
                 foreach (var (k, v) in extraInit) init[k] = v;
             if (!await _link.SendAsync("fileTransferInit", init, ct).ConfigureAwait(false))
                 return Fail(id, name, targetName, size, 0, NotConnectedText);
-            Log?.Invoke($"Sending {name} ({size} bytes) to {targetName}");
+            // Fetched from here by another device (SPACE.md §35): never named in the log.
+            var said = init.ContainsKey("filesId") ? "a fetched file" : name;
+            Log?.Invoke($"Sending {said} ({size} bytes) to {targetName}");
             Progress?.Invoke(new SendProgress(id, name, targetName, size, 0, false, false));
 
             var total = (int)((size + ChunkSize - 1) / ChunkSize);
@@ -184,7 +186,7 @@ public sealed class FileSender
             if (done == verified.Task && !verified.Task.Result)
                 return Fail(id, name, targetName, size, size, "The file arrived damaged");
             Progress?.Invoke(new SendProgress(id, name, targetName, size, size, true, false));
-            Log?.Invoke($"Sent {name} to {targetName}");
+            Log?.Invoke($"Sent {said} to {targetName}");
             return new SendResult(id, name, true, null);
         }
         catch (OperationCanceledException)
@@ -208,7 +210,7 @@ public sealed class FileSender
     SendResult Fail(string id, string name, string target, long size, long sent, string error)
     {
         Progress?.Invoke(new SendProgress(id, name, target, size, sent, true, true));
-        Log?.Invoke($"Sending {name} to {target} failed: {error}");
+        Log?.Invoke($"Sending to {target} failed: {error}");
         return new SendResult(id, name, false, error);
     }
 

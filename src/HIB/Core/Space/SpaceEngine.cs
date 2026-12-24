@@ -524,6 +524,12 @@ public sealed class SpaceEngine : SpaceDirectory, IPeerBeaconHost, IDisposable
         lock (_gate) return _peerSenders.TryGetValue(link, out var s) ? s : null;
     }
 
+    /// <summary>Straight to a linked device, without a card flying in there (§35.5).</summary>
+    public Task<SendResult> SendPlainAsync(string device, string path, IReadOnlyDictionary<string, object?> init, CancellationToken ct)
+        => device == SpaceIds.Phone ? Sender.SendAsync(path, null, Find(device)?.Name ?? "Phone", null, init, ct)
+            : _net.Get(device) is { } link && SenderFor(link) is { } direct ? direct.SendAsync(path, null, link.PeerName, null, init, ct)
+            : Task.FromResult(new SendResult("", "", false, "Not connected"));
+
     void OnPeerMessage(object? sender, LinkMessageEventArgs e)
     {
         if (sender is not PeerLink link) return;

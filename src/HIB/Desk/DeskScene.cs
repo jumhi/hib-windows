@@ -33,7 +33,7 @@ public sealed class DeskScene
         public required DeskThing Thing;
         public float X, Z, Turn;                 // where it stands
         public float Light, Open, Seen, Rise;     // how far each has come
-        public float Lean, Spin, SpinV, Tilt, TiltV, Hop, Near;
+        public float Lean, Spin, SpinV, Tilt, Hop;
         public bool Held;
         public double Still;                      // since when nobody turned it
         public double Wait;                       // before it comes in
@@ -67,8 +67,6 @@ public sealed class DeskScene
 
     /// <summary>The user asked the computer for less motion: things are where they belong at once, and nothing moves by itself.</summary>
     public bool Calm { get; set; }
-    /// <summary>The desk's own small life: a phone that floats, fans, light on its way.</summary>
-    public bool Alive { get; set; } = true;
     public IReadOnlyList<DeskThing> Things => _stands.Select(s => s.Thing).ToList();
     public string? At => _at;
     public string? Hovered => _hover;
