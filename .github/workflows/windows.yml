@@ -31,12 +31,10 @@ jobs:
           $py = Get-ChildItem C:\hostedtoolcache\windows\Python\3.*\x64 -Directory | Select-Object -Last 1
           Copy-Item $py.FullName 'C:\Program Files\Python312' -Recurse
           dotnet build tests/HIB.FakePhone --nologo -v q
+          $bad = 0
           dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~TryFence" --logger "console;verbosity=detailed" | ForEach-Object { "## $_" }
           dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~ScriptTests" --logger "console;verbosity=normal" | ForEach-Object { "## $_" }
-          foreach ($i in 1..10) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | Select-Object -Last 14 | ForEach-Object { "## $_" } }
-          echo "## ===== the same tests with the link as it was ====="
-          Copy-Item old/PeerLink.txt src/HIB/Core/Space/PeerLink.cs; Copy-Item old/LinkServer.txt src/HIB/Core/Link/LinkServer.cs; Copy-Item old/FileSender.txt src/HIB/Core/Phone/FileSender.cs
-          foreach ($f in 'Space/PeerLink','Link/LinkServer','Phone/FileSender') { (Get-Item src/HIB/Core/$f.cs).LastWriteTime = Get-Date }
-          dotnet build tests/HIB.FakePhone --nologo -v q
-          foreach ($i in 1..5) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | ForEach-Object { "## $_" } }
-          exit 0
+          if ($LASTEXITCODE) { $bad++ }
+          foreach ($i in 1..10) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | ForEach-Object { "## $_" }; if ($LASTEXITCODE) { $bad++ } }
+          echo "## rounds that failed: $bad"
+          exit $bad

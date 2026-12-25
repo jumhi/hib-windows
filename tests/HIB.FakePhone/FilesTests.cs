@@ -399,7 +399,7 @@ public sealed class FilesTests : IDisposable
         Assert.Equal("failed", fetch.Why);
         Assert.Equal(["f2", "f3"], fetch.Here.Keys.Order());
         Assert.Equal(["f2.txt", "f3.txt"], Directory.GetFiles(pc.Downloads).Select(Path.GetFileName).Order());
-        Assert.Contains(mac.Of("transferVerified"), v => v.GetProperty("id").GetString() == "t1" && !v.GetProperty("verified").GetBoolean());
+        Assert.True(await Eventually.TrueAsync(() => mac.Of("transferVerified").Any(v => v.GetProperty("id").GetString() == "t1" && !v.GetProperty("verified").GetBoolean())));
         Assert.Empty(Directory.GetFiles(Path.Combine(pc.Root, "data", "incoming")));
     }
 
