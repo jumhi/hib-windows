@@ -313,13 +313,13 @@ public sealed class FilesTests : IDisposable
         Assert.Equal(["Trip", "Gone.txt", "Secret plan.pdf"], list.Select(i => i.Name));
         File.Delete(Path.Combine(_root, "Documents", "Gone.txt"));
         var steps = new List<double>();
-        ask.Fetching += f => { if (f.Done is { } d) lock (steps) steps.Add(d); };
+        ask.Fetching += f => { lock (steps) if (f.Done is { } d) steps.Add(d); };
         var fetch = ask.Fetch(list);
         Assert.False(await fetch.Finished.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.Equal(("notFound", 2), (fetch.Why, fetch.Here.Count));
         Assert.Equal(200_000, new FileInfo(fetch.Here[list[2].Id]).Length);
         using (var zip = ZipFile.OpenRead(fetch.Here[list[0].Id])) Assert.Equal(["Trip/deep/two.txt", "Trip/one.txt"], zip.Entries.Select(e => e.FullName).Order());
-        Assert.True(steps.Count > 2 && steps.SequenceEqual(steps.Order()));
+        Assert.True(steps.Count > 2 && steps.SequenceEqual(steps.Order()), string.Join(" ", steps));
         Assert.True(await Eventually.TrueAsync(() => !Directory.Exists(Path.Combine(b.Root, "data", "outgoing")) || Directory.GetDirectories(Path.Combine(b.Root, "data", "outgoing")).Length == 0));
         Assert.DoesNotContain(a.Core.LogLines.Concat(b.Core.LogLines), l => l.Contains("Secret") || l.Contains("Trip"));
 

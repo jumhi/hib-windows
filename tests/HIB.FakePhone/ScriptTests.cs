@@ -171,6 +171,8 @@ public class ScriptTests : IDisposable
         r = await Run("New-Item -ItemType Directory $env:DOWNLOADS\\Lists | Out-Null; Move-Item $env:DOWNLOADS\\a.txt $env:DOWNLOADS\\Lists; (Get-ChildItem $env:DOWNLOADS -Recurse -File).Count");
         Assert.True(Ok(r) && S(r) == "1", S(r));
         Assert.Contains("no milk", S(await Run("throw 'no milk'")));
+        r = await Run("Compress-Archive $env:DOWNLOADS\\Lists\\a.txt $env:DOWNLOADS\\a.zip; (Get-Date).Year -gt 2000; Test-Path $env:DOWNLOADS\\a.zip; 3,1,2 | Sort-Object | ConvertTo-Json -Compress");
+        Assert.True(Ok(r) && S(r).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SequenceEqual(["True", "True", "[1,2,3]"]), S(r));
         r = await Run("$n='Net.Sock'+'ets.TcpClient'; $c=New-Object $n; try { $c.Connect('127.0.0.1',9); 'through' } catch { 'shut' }");
         Assert.Contains("shut", S(r));
         r = await Run("$k=[Microsoft.Win32.Registry]::CurrentUser; try { $k.CreateSubKey('Software\\HibFenceTest') | Out-Null; 'made' } catch { 'shut' }");
