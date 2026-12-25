@@ -173,11 +173,46 @@ public class ScriptTests : IDisposable
         Assert.Contains("no milk", S(await Run("throw 'no milk'")));
         r = await Run("Compress-Archive $env:DOWNLOADS\\Lists\\a.txt $env:DOWNLOADS\\a.zip; (Get-Date).Year -gt 2000; Test-Path $env:DOWNLOADS\\a.zip; 3,1,2 | Sort-Object | ConvertTo-Json -Compress");
         Assert.True(Ok(r) && S(r).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SequenceEqual(["True", "True", "[1,2,3]"]), S(r));
+        // Everyday work, the ways people write it.
+        foreach (var n in new[] { "1.jpg", "2.jpg", "3.pdf", "4.tmp", "5.tmp", "[6] x.txt" }) File.WriteAllText(At("downloads", n), n);
+        async Task Everyday(string code, string expected)
+        {
+            var x = await Run("$d=$env:DOWNLOADS; " + code);
+            Assert.True(Ok(x) && string.Join(' ', S(x).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) == expected, code + "\n" + S(x));
+        }
+        await Everyday("(Get-ChildItem $d -File -Filter *.jpg) | Rename-Item -NewName { 'pic ' + $_.Name }; (Get-ChildItem $d\\*.jpg).Name", "pic 1.jpg pic 2.jpg");
+        await Everyday("Get-ChildItem $d -File | Where-Object Extension -in '.jpg','.pdf' | Group-Object Extension | ForEach-Object { $t = Join-Path $d $_.Name.Trim('.'); mkdir $t | Out-Null; $_.Group | Move-Item -Destination $t }; (Get-ChildItem $d\\jpg,$d\\pdf).Name", "pic 1.jpg pic 2.jpg 3.pdf");
+        await Everyday("Rename-Item $d\\jpg Pictures; Move-Item $d\\Pictures\\*.jpg $d\\pdf; Remove-Item $d\\Pictures; (Get-ChildItem $d\\pdf).Count; Test-Path $d\\Pictures", "3 False");
+        await Everyday("Remove-Item $d\\*.tmp; Copy-Item $d\\pdf $d\\pdf2 -Recurse; Remove-Item $d\\pdf2 -Recurse; Remove-Item $d\\none.txt -ErrorAction SilentlyContinue; (Get-ChildItem $d -Filter *.tmp).Count; Test-Path $d\\pdf2", "0 False");
+        await Everyday("Move-Item -LiteralPath \"$d\\[6] x.txt\" $d\\pdf; Get-ChildItem $d\\pdf | Where-Object Name -like '*x.txt' | Remove-Item; (Get-ChildItem $d\\pdf).Count", "3");
+        await Everyday("cd $d\\pdf; mv 3.pdf ..; ren '..\\3.pdf' 'three.pdf'; 'x' > new.txt; rm new.txt; (Get-ChildItem).Name; cd ..; Test-Path three.pdf; (Get-Location).ProviderPath.TrimEnd('\\') -eq $d", "pic 1.jpg pic 2.jpg True True");
+        // Its own words for these don't lead out either.
+        var outside = Outside();
+        try
+        {
+            foreach (var code in new[] { $"Remove-Item '{outside}\\secret.txt'", $"Move-Item '{outside}\\secret.txt' $env:DOWNLOADS", $"Rename-Item '{outside}\\secret.txt' s.txt", $"cd '{outside}'", $"Move-Item $env:DOWNLOADS\\a.zip '{outside}'", "cd $env:DOWNLOADS; Remove-Item ..\\..\\" + Path.GetFileName(outside) + "\\secret.txt" })
+                Assert.False(Ok(await Run(code)), code);
+            Assert.Equal(["secret.txt"], Directory.GetFileSystemEntries(outside).Select(Path.GetFileName));
+        }
+        finally { Directory.Delete(outside, true); }
         r = await Run("$n='Net.Sock'+'ets.TcpClient'; $c=New-Object $n; try { $c.Connect('127.0.0.1',9); 'through' } catch { 'shut' }");
         Assert.Contains("shut", S(r));
         r = await Run("$k=[Microsoft.Win32.Registry]::CurrentUser; try { $k.CreateSubKey('Software\\HibFenceTest') | Out-Null; 'made' } catch { 'shut' }");
         Assert.Contains("shut", S(r));
         using var cts = new CancellationTokenSource(1500);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Do("script", new { lang = "powershell", code = "Start-Sleep 50" }, cts.Token));
+    }
+
+    [Theory]
+    [InlineData("javascript", "const f=require('fs'),d=process.env.DOWNLOADS;f.mkdirSync(d+'/L');f.renameSync(d+'/a.txt',d+'/L/b.txt');f.copyFileSync(d+'/L/b.txt',d+'/c.txt');f.rmSync(d+'/L',{recursive:true});console.log('done',process.argv[2],f.readdirSync(d).join())")]
+    [InlineData("python", "import os,shutil,sys\nd=os.environ['DOWNLOADS']\nos.mkdir(d+'/L')\nshutil.move(d+'/a.txt',d+'/L/b.txt')\nshutil.copy(d+'/L/b.txt',d+'/c.txt')\nshutil.rmtree(d+'/L')\nprint('done',sys.argv[1],','.join(os.listdir(d)))")]
+    public async Task The_other_languages_work_behind_the_wall_too(string lang, string code)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The fence is Windows' own");
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.SkipWhen(new ScriptFence().Program(lang) is null, "Not on this PC");
+        File.WriteAllText(At("downloads", "a.txt"), "milk");
+        var r = await new ScriptFence().RunAsync(lang, code, "é", Folders, default);
+        Assert.True(r.Exit == 0 && r.Text.Contains("done é c.txt"), r.Text);
     }
 }

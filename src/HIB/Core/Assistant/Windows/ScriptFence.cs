@@ -56,6 +56,46 @@ public sealed unsafe partial class ScriptFence : IScriptFence
         };
     }
 
+    /// <summary>
+    /// Behind the fence PowerShell doesn't find its own commands by itself, only when told where they are. And before Move-, Rename- and Remove-Item,
+    /// Set- and Push-Location touch C:\Users\…, they look through every folder from the drive's root down for how each name is written, which the wall
+    /// refuses. A path that names its provider is taken as it is, so the first three get theirs that way. The other two go to a drive that begins at one
+    /// of the user's folders (Downloads:\), where nothing above is looked at. Everything else about the five stays Windows' own.
+    /// </summary>
+    const string Before = """
+        foreach ($m in 'Utility','Management','Security','Archive') { try { Import-Module ('Microsoft.PowerShell.' + $m) } catch { } }
+        function global:Get-FencePath($p) {
+            $s = [string]$p
+            if ($s.Contains('::')) { return $p }
+            if ($s -match '^\\\\|^[A-Za-z]:[\\/]') { }
+            elseif ($s -match '^~(?=$|[\\/])') { $s = $env:USERPROFILE + $s.Substring(1) }
+            elseif ($s -eq '' -or $s -match '^[^\\/]*:') { return $p }
+            elseif ((Get-Location).Provider.Name -ne 'FileSystem') { return $p }
+            else { $s = (Get-Location).ProviderPath.TrimEnd('\') + '\' + ($s -replace '^(\.[\\/])+', '') }
+            $all = New-Object Collections.Generic.List[string]
+            foreach ($one in ($s.Replace('/', '\') -split '\\')) { if ($one -eq '..' -and $all.Count -gt 1) { $all.RemoveAt($all.Count - 1) } elseif ($one -ne '.') { $all.Add($one) } }
+            'Microsoft.PowerShell.Core\FileSystem::' + ($all -join '\')
+        }
+        function global:Get-FencePlace($p) {
+            $full = ([string](Get-FencePath $p)) -replace '^.*::', ''
+            foreach ($d in Get-PSDrive -PSProvider FileSystem) { if ($d.Description -eq 'fence' -and ($full + '\').StartsWith($d.Root.TrimEnd('\') + '\', 'OrdinalIgnoreCase')) { return $d.Name + ':\' + $full.Substring($d.Root.TrimEnd('\').Length).TrimStart('\') } }
+            $p
+        }
+        (Get-PSProvider FileSystem).Home = $env:USERPROFILE
+        foreach ($n in $env:HIB_FOLDERS -split ';') { try { New-PSDrive -Name $n -PSProvider FileSystem -Root (Get-Item ('env:' + $n)).Value -Description fence -Scope Global | Out-Null } catch { } }
+        foreach ($n in 'Move-Item','Rename-Item','Remove-Item','Set-Location','Push-Location') {
+            $m = New-Object Management.Automation.CommandMetadata (Get-Command $n -CommandType Cmdlet)
+            $how = if ($n -like '*Location') { 'Get-FencePlace' } else { 'Get-FencePath' }
+            Set-Item ('function:global:' + $n) ([scriptblock]::Create([Management.Automation.ProxyCommand]::GetCmdletBindingAttribute($m) + ' param(' + [Management.Automation.ProxyCommand]::GetParamBlock($m) + ') process {
+                $h = @{}
+                foreach ($k in $PSBoundParameters.Keys) {
+                    $v = $PSBoundParameters[$k]
+                    $h[$k] = if ($k -notin ''Path'',''LiteralPath'',''Destination'') { $v } elseif ($v -is [array]) { ,@($v | ForEach-Object { ' + $how + ' $_ }) } else { ' + $how + ' $v }
+                }
+                & Microsoft.PowerShell.Management\' + $n + ' @h }'))
+        }
+        """;
+
     public Task<ScriptEnd> RunAsync(string language, string code, string input, IReadOnlyDictionary<string, string> folders, CancellationToken ct) => Task.Run(() => Run(language, code, input, folders, ct), ct);
 
     /// <summary>Any line of the plain command line behind the same wall, to try the wall itself: that program needs no desktop, PowerShell does.</summary>
@@ -87,6 +127,8 @@ public sealed unsafe partial class ScriptFence : IScriptFence
 
             var file = Path.Combine(temp, "script" + language switch { "powershell" => ".txt", "python" => ".py", _ => ".js" });
             File.WriteAllText(file, code, new UTF8Encoding(false));
+            var before = Path.Combine(temp, "before.txt");
+            if (language == "powershell") File.WriteAllText(before, Before, new UTF8Encoding(false));
             var env = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 // Nothing of H.I.B's own surroundings goes in: they may hold keys.
@@ -98,16 +140,20 @@ public sealed unsafe partial class ScriptFence : IScriptFence
                 ["PYTHONUTF8"] = "1", ["PYTHONDONTWRITEBYTECODE"] = "1",
             };
             foreach (var (k, v) in folders) env[k.ToUpperInvariant()] = v;
+            env["HIB_FOLDERS"] = string.Join(';', folders.Keys);
+            // $HOME is made of these two.
+            var user = env["USERPROFILE"];
+            if (Path.GetPathRoot(user) is [_, ':', ..]) (env["HOMEDRIVE"], env["HOMEPATH"]) = (user[..2], user[2..]);
             var given = input.Length == 0 ? "" : " " + Quoted(input);
             var line = plain is not null ? $"\"{program}\" /d /s /c \"{plain}\"" : language switch
             {
                 // Read and started as words, so nothing about which files may run has to be changed.
                 "powershell" => $"\"{program}\" -NoLogo -NoProfile -NonInteractive -OutputFormat Text -Command \"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; "
-                                // Behind the fence PowerShell doesn't find its own commands by itself, only when told where they are.
-                                + "foreach ($m in 'Utility','Management','Security','Archive') { try { Import-Module ('Microsoft.PowerShell.' + $m) } catch { } }; "
+                                + $". ([scriptblock]::Create([IO.File]::ReadAllText('{before.Replace("'", "''")}'))); "
                                 + $"try {{ & ([scriptblock]::Create([IO.File]::ReadAllText('{file.Replace("'", "''")}'))) {(input.Length == 0 ? "" : "$env:HIB_INPUT")} | Out-String -Width 200 | Write-Output }} catch {{ [Console]::Out.WriteLine(($_ | Out-String)); exit 1 }}\"",
                 "python" => $"\"{program}\" -I -X utf8 \"{file}\"{given}",
-                _ => $"\"{program}\" \"{file}\"{given}",
+                // Without these Node looks at every folder above the script first, and those are shut.
+                _ => $"\"{program}\" --preserve-symlinks --preserve-symlinks-main \"{file}\"{given}",
             };
             return Start(sid, line, temp, string.Concat(env.Select(e => $"{e.Key}={e.Value}\0")) + "\0", ct);
         }
