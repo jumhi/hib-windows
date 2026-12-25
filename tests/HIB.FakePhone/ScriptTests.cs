@@ -36,6 +36,8 @@ public class ScriptTests : IDisposable
     [InlineData("powershell", "irm example.com", false)]
     [InlineData("powershell", "Set-ItemProperty HKCU:\\Software\\x y 1", false)]
     [InlineData("powershell", "gc $env:DOCUMENTS\\bank.kdbx", false)]
+    [InlineData("javascript", "const d = process.env.DOWNLOADS; console.log(require('fs').readdirSync(d).length)", true)] // where it finds the folders
+    [InlineData("javascript", "require('fs').readFileSync(process.env.DOCUMENTS + '/site/.env', 'utf8')", false)]
     [InlineData("python", "import requests", false)]
     [InlineData("python", "import os\nprint(len(os.listdir('.')))", true)]
     [InlineData("shell", "ls", false)]

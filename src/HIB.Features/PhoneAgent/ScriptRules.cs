@@ -21,7 +21,7 @@ public static class ScriptRules
         if (code.Length > Longest) return "It is too long. Do it in smaller parts.";
         if (Has(s, @"\b(hib\.exe|h\.i\.b|airsync)\b")) return "H.I.B itself is the user's alone. Its own actions are in the tool hib.";
         const string offline = "Scripts have no internet. Use the browser, or send_file to the user's own devices.", closed = "That command is closed to the assistant.";
-        if (Has(s, @"\.(pem|p12|pfx|ppk|kdbx|keystore|jks|env)\b|\bid_(rsa|ed25519)\b")) return "Keys and passwords stay shut.";
+        if (Has(s, @"\.(pem|p12|pfx|ppk|kdbx|keystore|jks|(?<!\bprocess\.)env)\b|\bid_(rsa|ed25519)\b")) return "Keys and passwords stay shut.";
         switch (language)
         {
             case "powershell":
