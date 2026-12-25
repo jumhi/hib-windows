@@ -52,7 +52,7 @@ public class TryFence(ITestOutputHelper o)
         T 'pipe move' { Get-ChildItem $d -Filter *.jpg | Move-Item -Destination $d\Old }
         T 'sort' { Get-ChildItem $d -File | ? Name -notmatch '^(m|a9)' | Group-Object Extension | % { $t = Join-Path $d ('T' + $_.Name.Trim('.')); if (!(Test-Path $t)) { New-Item -ItemType Directory $t | Out-Null }; $_.Group | Move-Item -Destination $t } }
         T 'why: original Move-Item' { Microsoft.PowerShell.Management\Move-Item $d\m1.txt $d\Old }
-        try { Microsoft.PowerShell.Management\Move-Item $d\m1.txt $d\Old } catch { 'STACK ' + ($_.Exception.StackTrace -replace '\s+', ' ').Substring(0, 900) }
+        try { Microsoft.PowerShell.Management\Move-Item $d\m1.txt $d\Old } catch { 'STACK ' + ($_.Exception.StackTrace -replace '\s+', ' ') }
         T 'why: list root' { [IO.Directory]::GetFileSystemEntries('C:\', 'Users') }
         T 'why: orig qualified' { Microsoft.PowerShell.Management\Move-Item ('FileSystem::' + "$d\m1.txt") $d\Old }
         T 'why: orig both qualified' { Microsoft.PowerShell.Management\Move-Item ('FileSystem::' + "$d\m2.txt") ('FileSystem::' + "$d\Old") }
@@ -103,6 +103,7 @@ public class TryFence(ITestOutputHelper o)
             foreach (var line in new[] { "move %DOWNLOADS%\\a12.txt %DOWNLOADS%\\Old", "ren %DOWNLOADS%\\a13.txt z13.txt" }) { var r = new ScriptFence().Try(line, folders); Say($"cmd {line}: {r.Exit} {r.Text}"); }
             var js = new ScriptFence();
             Say("node " + js.Program("javascript") + " python " + js.Program("python"));
+            Say("PY " + (js.Program("python") is null ? "none" : (await js.RunAsync("python", "import os,shutil,pathlib\np=os.environ['DOWNLOADS']\npathlib.Path(p,'y.txt').write_text('x')\nos.makedirs(p+'/Y')\nshutil.move(p+'/y.txt',p+'/Y')\nos.rename(p+'/Y/y.txt',p+'/Y/z.txt')\nshutil.copy(p+'/Y/z.txt',p)\nshutil.rmtree(p+'/Y')\nprint('fine',len(os.listdir(p)))", "", folders, default)).Text));
             if (js.Program("javascript") is not null) Say("JS " + (await js.RunAsync("javascript", "const fs=require('fs'),p=process.env.DOWNLOADS;fs.writeFileSync(p+'/j.txt','x');fs.mkdirSync(p+'/J');fs.renameSync(p+'/j.txt',p+'/J/k.txt');fs.copyFileSync(p+'/J/k.txt',p+'/l.txt');fs.rmSync(p+'/J',{recursive:true});console.log(fs.readdirSync(p).length)", "", folders, default)).Text);
         }
     }

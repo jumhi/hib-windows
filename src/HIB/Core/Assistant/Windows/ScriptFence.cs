@@ -138,7 +138,8 @@ public sealed unsafe partial class ScriptFence : IScriptFence
                                 + $". ([scriptblock]::Create([IO.File]::ReadAllText('{before.Replace("'", "''")}'))); "
                                 + $"try {{ & ([scriptblock]::Create([IO.File]::ReadAllText('{file.Replace("'", "''")}'))) {(input.Length == 0 ? "" : "$env:HIB_INPUT")} | Out-String -Width 200 | Write-Output }} catch {{ [Console]::Out.WriteLine(($_ | Out-String)); exit 1 }}\"",
                 "python" => $"\"{program}\" -I -X utf8 \"{file}\"{given}",
-                _ => $"\"{program}\" \"{file}\"{given}",
+                // Without these Node looks at every folder above the script first, and those are shut.
+                _ => $"\"{program}\" --preserve-symlinks --preserve-symlinks-main \"{file}\"{given}",
             };
             return Start(sid, line, temp, string.Concat(env.Select(e => $"{e.Key}={e.Value}\0")) + "\0", ct);
         }

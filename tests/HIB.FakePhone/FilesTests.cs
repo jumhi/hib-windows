@@ -424,9 +424,12 @@ public sealed class FilesTests : IDisposable
 
         Assert.True(await link.SendAsync("hold"));
         using var stop = new CancellationTokenSource();
-        var half = link.SendAsync("fileChunk", new { chunk = new string('b', 30_000_000) }, stop.Token);
+        // Windows takes a whole big message in at once while it has any room left: they go until one stands still.
+        Task<bool> half;
+        var more = 0;
+        do half = link.SendAsync("fileChunk", new { chunk = new string('b', 8_000_000) }, stop.Token);
+        while (await Task.WhenAny(half, Task.Delay(400)) == half && ++more < 20);
         var waits = link.SendAsync("fileChunk", new { chunk = "small" }, stop.Token);
-        await Task.Delay(400);
         Assert.False(half.IsCompleted || waits.IsCompleted);
         stop.Cancel();
         Assert.False(await waits.WaitAsync(TimeSpan.FromSeconds(5))); // it hadn't begun, so it never goes
