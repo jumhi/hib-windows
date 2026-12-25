@@ -120,7 +120,10 @@ public sealed class FileSender
             if (extraInit is not null)
                 foreach (var (k, v) in extraInit) init[k] = v;
             if (!await _link.SendAsync("fileTransferInit", init, ct).ConfigureAwait(false))
+            {
+                ct.ThrowIfCancellationRequested();
                 return Fail(id, name, targetName, size, 0, NotConnectedText);
+            }
             // Fetched from here by another device (SPACE.md §35): never named in the log.
             var said = init.ContainsKey("filesId") ? "a fetched file" : name;
             Log?.Invoke($"Sending {said} ({size} bytes) to {targetName}");
@@ -146,7 +149,10 @@ public sealed class FileSender
                     if (read <= 0) return Fail(id, name, targetName, size, sentBytes, "File changed while sending");
                     var b64 = Convert.ToBase64String(buf, 0, read);
                     if (!await _link.SendAsync("fileChunk", new { id, index = next, chunk = b64 }, ct).ConfigureAwait(false))
+                    {
+                        ct.ThrowIfCancellationRequested(); // stopped while it waited for its turn: the other side is told
                         return Fail(id, name, targetName, size, sentBytes, LostText);
+                    }
                     inFlight[next] = (b64, 1, DateTime.UtcNow);
                     next++;
                 }

@@ -319,7 +319,9 @@ public sealed class FilesTests : IDisposable
         Assert.Equal(("notFound", 2), (fetch.Why, fetch.Here.Count));
         Assert.Equal(200_000, new FileInfo(fetch.Here[list[2].Id]).Length);
         using (var zip = ZipFile.OpenRead(fetch.Here[list[0].Id])) Assert.Equal(["Trip/deep/two.txt", "Trip/one.txt"], zip.Entries.Select(e => e.FullName).Order());
-        Assert.True(steps.Count > 2 && steps.SequenceEqual(steps.Order()), string.Join(" ", steps));
+        double[] seen;
+        lock (steps) seen = [.. steps];
+        Assert.True(seen.Length > 2 && seen.SequenceEqual(seen.Order()), string.Join(" ", seen));
         Assert.True(await Eventually.TrueAsync(() => !Directory.Exists(Path.Combine(b.Root, "data", "outgoing")) || Directory.GetDirectories(Path.Combine(b.Root, "data", "outgoing")).Length == 0));
         Assert.DoesNotContain(a.Core.LogLines.Concat(b.Core.LogLines), l => l.Contains("Secret") || l.Contains("Trip"));
 
@@ -397,8 +399,51 @@ public sealed class FilesTests : IDisposable
         Assert.Equal("failed", fetch.Why);
         Assert.Equal(["f2", "f3"], fetch.Here.Keys.Order());
         Assert.Equal(["f2.txt", "f3.txt"], Directory.GetFiles(pc.Downloads).Select(Path.GetFileName).Order());
-        Assert.Contains(mac.Of("transferVerified"), v => v.GetProperty("id").GetString() == "t1" && !v.GetProperty("verified").GetBoolean());
+        Assert.True(await Eventually.TrueAsync(() => mac.Of("transferVerified").Any(v => v.GetProperty("id").GetString() == "t1" && !v.GetProperty("verified").GetBoolean())));
         Assert.Empty(Directory.GetFiles(Path.Combine(pc.Root, "data", "incoming")));
+    }
+
+    /// <summary>What is given up while it is on the wire never takes the link along, and what waits behind it still comes.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Giving_up_a_send_halfway_leaves_the_link_alone(bool phone)
+    {
+        // Nothing else on the way: a ping standing still would keep the big one waiting for its turn.
+        var space = RoamTests.FastSpace();
+        space.Peer.PingInterval = TimeSpan.FromSeconds(30);
+        await using var pc = new TestHost(pingInterval: TimeSpan.FromSeconds(30), space: space);
+        // The other side stops reading, so a big message stands still halfway.
+        using var reads = new ManualResetEventSlim();
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        void Hears(string type, JsonElement _) { if (type == "hold") reads.Wait(TimeSpan.FromSeconds(20)); heard.Enqueue(type); }
+        await using var a = phone ? await pc.ConnectPhoneAsync() : null;
+        var key = HIB.Core.Link.LinkCrypto.GenerateKey();
+        if (!phone) pc.Core.SpaceEngine.SetSpaceKey(key);
+        await using var mac = phone ? null : await RawMac.DialAsync(pc.Core.Link.Port, key);
+        Assert.True(await Eventually.TrueAsync(() => phone ? pc.Core.Link.IsConnected : pc.Core.SpaceEngine.PeerLinks.Count == 1));
+        HIB.Core.Link.ILinkSession link = phone ? pc.Core.Link : pc.Core.SpaceEngine.PeerLinks[0];
+        if (a is not null) a.Hears = Hears; else mac!.Hears = Hears;
+        var ended = false;
+        link.ConnectionChanged += (_, on) => ended |= !on;
+
+        Assert.True(await link.SendAsync("hold"));
+        using var stop = new CancellationTokenSource();
+        // Windows takes a whole big message in at once while it has any room left: they go until one stands still.
+        Task<bool> half;
+        var more = 0;
+        do half = link.SendAsync("fileChunk", new { chunk = new string('b', 8_000_000) }, stop.Token);
+        while (await Task.WhenAny(half, Task.Delay(400)) == half && ++more < 20);
+        var waits = link.SendAsync("fileChunk", new { chunk = "small" }, stop.Token);
+        Assert.False(half.IsCompleted || waits.IsCompleted);
+        stop.Cancel();
+        Assert.False(await waits.WaitAsync(TimeSpan.FromSeconds(5))); // it hadn't begun, so it never goes
+        var after = link.SendAsync("after");
+        reads.Set();
+        await half.WaitAsync(TimeSpan.FromSeconds(20)); // whole, or not at all when something small of the link's own stood in front of it
+        Assert.True(await after.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.True(await Eventually.TrueAsync(() => heard.Contains("after"), TimeSpan.FromSeconds(20)));
+        Assert.True(link.IsConnected && !ended);
     }
 
     [Fact]

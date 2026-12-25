@@ -171,7 +171,8 @@ public sealed class PeerLink : ILinkSession, IDisposable
                 while (_pings.Count > 32) _pings.TryDequeue(out _);
                 _pings.Enqueue(System.Diagnostics.Stopwatch.GetTimestamp());
             }
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+            // Once it has begun it goes out whole: a send given up halfway ends the socket, and with it everything else on this link.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, timeout.Token).ConfigureAwait(false);
             return true;
