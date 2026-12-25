@@ -401,6 +401,43 @@ public sealed class FilesTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(pc.Root, "data", "incoming")));
     }
 
+    /// <summary>What is given up while it is on the wire never takes the link along, and what waits behind it still comes.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Giving_up_a_send_halfway_leaves_the_link_alone(bool phone)
+    {
+        await using var pc = new TestHost(space: RoamTests.FastSpace());
+        // The other side stops reading, so a big message stands still halfway.
+        using var reads = new ManualResetEventSlim();
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        void Hears(string type, JsonElement _) { if (type == "hold") reads.Wait(TimeSpan.FromSeconds(20)); heard.Enqueue(type); }
+        await using var a = phone ? await pc.ConnectPhoneAsync() : null;
+        var key = HIB.Core.Link.LinkCrypto.GenerateKey();
+        if (!phone) pc.Core.SpaceEngine.SetSpaceKey(key);
+        await using var mac = phone ? null : await RawMac.DialAsync(pc.Core.Link.Port, key);
+        Assert.True(await Eventually.TrueAsync(() => phone ? pc.Core.Link.IsConnected : pc.Core.SpaceEngine.PeerLinks.Count == 1));
+        HIB.Core.Link.ILinkSession link = phone ? pc.Core.Link : pc.Core.SpaceEngine.PeerLinks[0];
+        if (a is not null) a.Hears = Hears; else mac!.Hears = Hears;
+        var ended = false;
+        link.ConnectionChanged += (_, on) => ended |= !on;
+
+        Assert.True(await link.SendAsync("hold"));
+        using var stop = new CancellationTokenSource();
+        var half = link.SendAsync("fileChunk", new { chunk = new string('b', 30_000_000) }, stop.Token);
+        var waits = link.SendAsync("fileChunk", new { chunk = "small" }, stop.Token);
+        await Task.Delay(400);
+        Assert.False(half.IsCompleted || waits.IsCompleted);
+        stop.Cancel();
+        Assert.False(await waits.WaitAsync(TimeSpan.FromSeconds(5))); // it hadn't begun, so it never goes
+        var after = link.SendAsync("after");
+        reads.Set();
+        Assert.True(await half.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.True(await after.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.True(await Eventually.TrueAsync(() => heard.Contains("after"), TimeSpan.FromSeconds(20)));
+        Assert.True(link.IsConnected && !ended);
+    }
+
     [Fact]
     public async Task Switched_off_what_is_on_its_way_stops_too()
     {

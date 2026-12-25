@@ -30,3 +30,5 @@ jobs:
       - run: |
           dotnet build tests/HIB.FakePhone --nologo -v q
           dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~TryFence" --logger "console;verbosity=detailed" | ForEach-Object { "## $_" }
+          dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~ScriptTests" --logger "console;verbosity=normal" | ForEach-Object { "## $_" }
+          foreach ($i in 1..10) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | Select-Object -Last 14 | ForEach-Object { "## $_" } }

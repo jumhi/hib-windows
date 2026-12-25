@@ -783,8 +783,8 @@ public sealed class LinkServer : ILinkSession, IDisposable
             try
             {
                 if (Ws.State != WebSocketState.Open) return false;
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                // Once it has begun it goes out whole: a send given up halfway ends the socket, and with it everything else on this link.
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 await Ws.SendAsync(bytes, WebSocketMessageType.Text, true, timeout.Token).ConfigureAwait(false);
                 return true;
             }
