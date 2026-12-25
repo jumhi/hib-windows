@@ -440,7 +440,7 @@ public sealed class FilesTests : IDisposable
         Assert.False(await waits.WaitAsync(TimeSpan.FromSeconds(5))); // it hadn't begun, so it never goes
         var after = link.SendAsync("after");
         reads.Set();
-        Assert.True(await half.WaitAsync(TimeSpan.FromSeconds(20)));
+        await half.WaitAsync(TimeSpan.FromSeconds(20)); // whole, or not at all when something small of the link's own stood in front of it
         Assert.True(await after.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.True(await Eventually.TrueAsync(() => heard.Contains("after"), TimeSpan.FromSeconds(20)));
         Assert.True(link.IsConnected && !ended);

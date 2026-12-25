@@ -119,8 +119,11 @@ public sealed class FileSender
             if (!phone) init["relayTo"] = relayTo;
             if (extraInit is not null)
                 foreach (var (k, v) in extraInit) init[k] = v;
-            if (!await _link.SendAsync("fileTransferInit", init, ct).ConfigureAwait(false) && !ct.IsCancellationRequested)
+            if (!await _link.SendAsync("fileTransferInit", init, ct).ConfigureAwait(false))
+            {
+                ct.ThrowIfCancellationRequested();
                 return Fail(id, name, targetName, size, 0, NotConnectedText);
+            }
             // Fetched from here by another device (SPACE.md §35): never named in the log.
             var said = init.ContainsKey("filesId") ? "a fetched file" : name;
             Log?.Invoke($"Sending {said} ({size} bytes) to {targetName}");
