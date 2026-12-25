@@ -509,12 +509,14 @@ public partial class MainViewModel : ViewModelBase
     {
         if (_said is { } old && old.Until < DateTime.UtcNow) _said = null;
         (string Text, string? Button, Action? Run) now = ("", null, null);
-        // What waits for the user comes first, then what was just said, then what's going on.
+        // What waits for the user comes first, then an open microphone, then what was just said, then what's going on.
         if (_app.Features is { } f && (f.Agent.PendingConfirmation ?? f.Agent.PendingQuestion) is not null && _place != "agent") now = ("Your assistant needs you", "Answer", () => Navigate("agent"));
         else if (_app.Core.Settings.Lost) now = ("Your settings can't be read, so nothing is connected", "What now?", () => new LostSettingsWindow(_app.Core).Show());
+        // An open microphone is always said, whatever else just happened.
+        else if (_app.Features is { Talk: { IsOn: true, IsMuted: false } open } && !_place.StartsWith("agent")) now = ("Your assistant is listening", "End", () => open.Stop());
         else if (_said is { } s) now = (s.Text, s.Button, s.Run);
         else if (_app.Core.Camera.IsWaiting) now = (_app.Core.Camera.Status ?? HIB.Core.Phone.PhoneCamera.AskingText, "Stop", () => _ = _app.Core.Camera.CancelAsync());
-        else if (_app.Features is { Talk.IsOn: true } t && !_place.StartsWith("agent")) now = (t.Talk.IsMuted ? "Your assistant is muted" : "Your assistant is listening", "End", () => t.Talk.Stop());
+        else if (_app.Features is { Talk.IsOn: true } t && !_place.StartsWith("agent")) now = ("Your assistant is muted", "End", () => t.Talk.Stop());
         else if (_app.Features is { Agent.IsRunning: true } g && !_place.StartsWith("agent")) now = ("Your assistant is working", "Look", () => Navigate("agent"));
         else if (_app.Core.Remote.ViewingPhone is { } viewer) now = ($"{viewer} is looking at this PC", "Stop", () => _app.Core.Remote.Stop());
         else if (IsDesk && _app.Updates.News is { } update) now = (update, _app.Updates.Busy ? null : "Update", () => _ = _app.Updates.UpdateAsync());
