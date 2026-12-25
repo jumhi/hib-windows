@@ -99,7 +99,7 @@ public sealed unsafe partial class ScriptFence : IScriptFence
             };
             foreach (var (k, v) in folders) env[k.ToUpperInvariant()] = v;
             var given = input.Length == 0 ? "" : " " + Quoted(input);
-            var line = plain is not null ? $"\"{program}\" /d /s /c \"{plain}\"" : language switch
+            var line = plain is ['!', ..] ? plain[1..] : plain is not null ? $"\"{program}\" /d /s /c \"{plain}\"" : language switch
             {
                 // Read and started as words, so nothing about which files may run has to be changed.
                 "powershell" => $"\"{program}\" -NoLogo -NoProfile -NonInteractive -OutputFormat Text -Command \"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; "
