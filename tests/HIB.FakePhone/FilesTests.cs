@@ -319,7 +319,9 @@ public sealed class FilesTests : IDisposable
         Assert.Equal(("notFound", 2), (fetch.Why, fetch.Here.Count));
         Assert.Equal(200_000, new FileInfo(fetch.Here[list[2].Id]).Length);
         using (var zip = ZipFile.OpenRead(fetch.Here[list[0].Id])) Assert.Equal(["Trip/deep/two.txt", "Trip/one.txt"], zip.Entries.Select(e => e.FullName).Order());
-        Assert.True(steps.Count > 2 && steps.SequenceEqual(steps.Order()), string.Join(" ", steps));
+        double[] seen;
+        lock (steps) seen = [.. steps];
+        Assert.True(seen.Length > 2 && seen.SequenceEqual(seen.Order()), string.Join(" ", seen));
         Assert.True(await Eventually.TrueAsync(() => !Directory.Exists(Path.Combine(b.Root, "data", "outgoing")) || Directory.GetDirectories(Path.Combine(b.Root, "data", "outgoing")).Length == 0));
         Assert.DoesNotContain(a.Core.LogLines.Concat(b.Core.LogLines), l => l.Contains("Secret") || l.Contains("Trip"));
 
@@ -407,7 +409,10 @@ public sealed class FilesTests : IDisposable
     [InlineData(true)]
     public async Task Giving_up_a_send_halfway_leaves_the_link_alone(bool phone)
     {
-        await using var pc = new TestHost(space: RoamTests.FastSpace());
+        // Nothing else on the way: a ping standing still would keep the big one waiting for its turn.
+        var space = RoamTests.FastSpace();
+        space.Peer.PingInterval = TimeSpan.FromSeconds(30);
+        await using var pc = new TestHost(pingInterval: TimeSpan.FromSeconds(30), space: space);
         // The other side stops reading, so a big message stands still halfway.
         using var reads = new ManualResetEventSlim();
         var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();

@@ -56,7 +56,7 @@ public class TryFence(ITestOutputHelper o)
         T 'why: list root' { [IO.Directory]::GetFileSystemEntries('C:\', 'Users') }
         T 'why: orig qualified' { Microsoft.PowerShell.Management\Move-Item ('FileSystem::' + "$d\m1.txt") $d\Old }
         T 'why: orig both qualified' { Microsoft.PowerShell.Management\Move-Item ('FileSystem::' + "$d\m2.txt") ('FileSystem::' + "$d\Old") }
-        T 'home' { $HOME; Test-Path ~\nothing; (Resolve-Path ~).Path }
+        T 'home' { $HOME; Test-Path ~\Downloads\hib-try\downloads; (Resolve-Path ~).Path }
         T 'rename block' { Get-ChildItem $d\Ren | Rename-Item -NewName { 'new ' + $_.Name }; (Get-ChildItem $d\Ren).Name }
         T 'rename full' { Rename-Item $d\m3.txt $d\m3b.txt }
         T 'move block' { Get-ChildItem $d\Ren | Move-Item -Destination { Join-Path $d ('T' + 'txt') } }

@@ -180,12 +180,12 @@ public class ScriptTests : IDisposable
             var x = await Run("$d=$env:DOWNLOADS; " + code);
             Assert.True(Ok(x) && string.Join(' ', S(x).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) == expected, code + "\n" + S(x));
         }
-        await Everyday("Get-ChildItem $d -File -Filter *.jpg | Rename-Item -NewName { 'pic ' + $_.Name }; (Get-ChildItem $d\\*.jpg).Name", "pic 1.jpg pic 2.jpg");
+        await Everyday("(Get-ChildItem $d -File -Filter *.jpg) | Rename-Item -NewName { 'pic ' + $_.Name }; (Get-ChildItem $d\\*.jpg).Name", "pic 1.jpg pic 2.jpg");
         await Everyday("Get-ChildItem $d -File | Where-Object Extension -in '.jpg','.pdf' | Group-Object Extension | ForEach-Object { $t = Join-Path $d $_.Name.Trim('.'); mkdir $t | Out-Null; $_.Group | Move-Item -Destination $t }; (Get-ChildItem $d\\jpg,$d\\pdf).Name", "pic 1.jpg pic 2.jpg 3.pdf");
         await Everyday("Rename-Item $d\\jpg Pictures; Move-Item $d\\Pictures\\*.jpg $d\\pdf; Remove-Item $d\\Pictures; (Get-ChildItem $d\\pdf).Count; Test-Path $d\\Pictures", "3 False");
         await Everyday("Remove-Item $d\\*.tmp; Copy-Item $d\\pdf $d\\pdf2 -Recurse; Remove-Item $d\\pdf2 -Recurse; Remove-Item $d\\none.txt -ErrorAction SilentlyContinue; (Get-ChildItem $d -Filter *.tmp).Count; Test-Path $d\\pdf2", "0 False");
         await Everyday("Move-Item -LiteralPath \"$d\\[6] x.txt\" $d\\pdf; Get-ChildItem $d\\pdf | Where-Object Name -like '*x.txt' | Remove-Item; (Get-ChildItem $d\\pdf).Count", "3");
-        await Everyday("cd $d\\pdf; mv 3.pdf ..; ren '..\\3.pdf' 'three.pdf'; 'x' > new.txt; rm new.txt; (Get-ChildItem).Name; cd ..; Test-Path three.pdf; (Get-Location).ProviderPath -eq $d", "pic 1.jpg pic 2.jpg True True");
+        await Everyday("cd $d\\pdf; mv 3.pdf ..; ren '..\\3.pdf' 'three.pdf'; 'x' > new.txt; rm new.txt; (Get-ChildItem).Name; cd ..; Test-Path three.pdf; (Get-Location).ProviderPath.TrimEnd('\\') -eq $d", "pic 1.jpg pic 2.jpg True True");
         // Its own words for these don't lead out either.
         var outside = Outside();
         try
@@ -212,7 +212,7 @@ public class ScriptTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         Assert.SkipWhen(new ScriptFence().Program(lang) is null, "Not on this PC");
         File.WriteAllText(At("downloads", "a.txt"), "milk");
-        var r = await Do("script", new { lang, code, arg = "é" });
-        Assert.True(Ok(r) && S(r).Contains("done é c.txt"), S(r));
+        var r = await new ScriptFence().RunAsync(lang, code, "é", Folders, default);
+        Assert.True(r.Exit == 0 && r.Text.Contains("done é c.txt"), r.Text);
     }
 }

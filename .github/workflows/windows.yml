@@ -36,6 +36,7 @@ jobs:
           foreach ($i in 1..10) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | Select-Object -Last 14 | ForEach-Object { "## $_" } }
           echo "## ===== the same tests with the link as it was ====="
           Copy-Item old/PeerLink.txt src/HIB/Core/Space/PeerLink.cs; Copy-Item old/LinkServer.txt src/HIB/Core/Link/LinkServer.cs; Copy-Item old/FileSender.txt src/HIB/Core/Phone/FileSender.cs
+          foreach ($f in 'Space/PeerLink','Link/LinkServer','Phone/FileSender') { (Get-Item src/HIB/Core/$f.cs).LastWriteTime = Get-Date }
           dotnet build tests/HIB.FakePhone --nologo -v q
-          foreach ($i in 1..4) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | ForEach-Object { "## $_" } }
+          foreach ($i in 1..5) { dotnet test tests/HIB.FakePhone --no-build --nologo --filter "FullyQualifiedName~FilesTests" --logger "console;verbosity=minimal" | ForEach-Object { "## $_" } }
           exit 0
