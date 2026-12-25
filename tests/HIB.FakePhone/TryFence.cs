@@ -56,10 +56,13 @@ public class TryFence(ITestOutputHelper o)
         T 'why: list root' { [IO.Directory]::GetFileSystemEntries('C:\', 'Users') }
         T 'why: orig qualified' { Microsoft.PowerShell.Management\Move-Item ('FileSystem::' + "$d\m1.txt") $d\Old }
         T 'why: orig both qualified' { Microsoft.PowerShell.Management\Move-Item ('FileSystem::' + "$d\m2.txt") ('FileSystem::' + "$d\Old") }
-        T 'home' { $HOME; $env:HOMEPATH; '~'; (Resolve-Path ~).Path }
+        T 'home' { $HOME; Test-Path ~\nothing; (Resolve-Path ~).Path }
         T 'rename block' { Get-ChildItem $d\Ren | Rename-Item -NewName { 'new ' + $_.Name }; (Get-ChildItem $d\Ren).Name }
         T 'rename full' { Rename-Item $d\m3.txt $d\m3b.txt }
         T 'move block' { Get-ChildItem $d\Ren | Move-Item -Destination { Join-Path $d ('T' + 'txt') } }
+        T 'cd plain' { cd $d; (Get-Location).Path; "$PWD" }
+        try { cd $d } catch { 'STACK ' + ($_.Exception.StackTrace -replace '\s+', ' ') }
+        T 'drives now' { Get-PSDrive -PSProvider FileSystem | % { $_.Name + '=' + $_.Root } }
         T 'cd rel' { cd $d\Rel; (Get-Location).Path; Move-Item r1.txt .\In; Rename-Item r2.txt r2b.txt; Remove-Item r3.txt; mv .\r4.txt In\..\In\r4c.txt; (Get-ChildItem . -Recurse -File).Name; Test-Path In\r1.txt; cd ..; (Get-Location).ProviderPath; cd Rel; Pop-Location -ErrorAction SilentlyContinue }
         T 'cd out' { cd C:\; (Get-Location).Path }
         T 'push' { pushd $d\Rel; (Get-ChildItem -File).Count; popd; (Get-Location).Path }
@@ -72,8 +75,8 @@ public class TryFence(ITestOutputHelper o)
         T 'exists force' { Move-Item $d\m8.txt $d\m9.txt -Force }
         T 'whatif' { Remove-Item $d\m9.txt -WhatIf; Test-Path $d\m9.txt }
         T 'passthru' { (Move-Item $d\m9.txt $d\Old -PassThru).FullName }
-        T 'brackets' { Set-Content -LiteralPath "$d\x [1].txt" 'b'; Move-Item -LiteralPath "$d\x [1].txt" $d\Old; Get-ChildItem $d\Old | ? Name -like 'x*' | Remove-Item }
-        T 'variable' { $q = 5; Remove-Item variable:q; $env:QQ = 1; Remove-Item Env:QQ; Test-Path Env:QQ }
+        T 'brackets' { Set-Content -LiteralPath "$d\x [1].txt" 'b'; Move-Item -LiteralPath "$d\x [1].txt" $d\Old; Get-ChildItem $d\Old | ? Name -like 'x*' | Remove-Item; Test-Path -LiteralPath "$d\Old\x [1].txt" }
+        T 'variable' { $env:QQ = 1; Remove-Item Env:QQ; Test-Path Env:QQ }
         T 'archive' { Compress-Archive $d\Old $d\old.zip; Expand-Archive $d\old.zip $d\Un; (Get-ChildItem $d\Un -Recurse -File).Count; Compress-Archive $d\Rel\*.txt $d\old.zip -Update; Compress-Archive $d\Rel $d\old.zip -Force }
         T 'csv' { Get-ChildItem $d -File | Select-Object Name,Length | Export-Csv $d\l.csv -NoTypeInformation; (Import-Csv $d\l.csv).Count }
         T 'others' { (Get-FileHash $d\a9.txt).Algorithm; (Select-String milk $d\*.txt).Count; Clear-Content $d\a9.txt; (Get-Item $d\a9.txt).LastWriteTime = '2020-01-01'; Set-ItemProperty $d\a9.txt IsReadOnly $true; Remove-Item $d\a9.txt -Force; Test-Path $d\a9.txt }
