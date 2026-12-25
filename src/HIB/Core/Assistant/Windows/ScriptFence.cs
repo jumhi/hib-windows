@@ -103,6 +103,8 @@ public sealed unsafe partial class ScriptFence : IScriptFence
             {
                 // Read and started as words, so nothing about which files may run has to be changed.
                 "powershell" => $"\"{program}\" -NoLogo -NoProfile -NonInteractive -OutputFormat Text -Command \"[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; "
+                                // Behind the fence PowerShell doesn't find its own commands by itself, only when told where they are.
+                                + "foreach ($m in 'Utility','Management','Security','Archive') { try { Import-Module ('Microsoft.PowerShell.' + $m) } catch { } }; "
                                 + $"try {{ & ([scriptblock]::Create([IO.File]::ReadAllText('{file.Replace("'", "''")}'))) {(input.Length == 0 ? "" : "$env:HIB_INPUT")} | Out-String -Width 200 | Write-Output }} catch {{ [Console]::Out.WriteLine(($_ | Out-String)); exit 1 }}\"",
                 "python" => $"\"{program}\" -I -X utf8 \"{file}\"{given}",
                 _ => $"\"{program}\" \"{file}\"{given}",

@@ -279,7 +279,8 @@ public sealed class FilesAsk : IDisposable
         f.Heard = DateTime.UtcNow;
         f.Parts[p.Id] = (p.Received, p.Size);
         var size = Math.Max(f.Size, f.Parts.Values.Sum(x => x.Size));
-        f.Done = size > 0 ? Math.Min(1, f.Parts.Values.Sum(x => x.Got) / (double)size) : null;
+        // A packed folder is only weighed on the way: the bar waits then, it never goes back.
+        lock (f) f.Done = size > 0 ? Math.Max(f.Done ?? 0, Math.Min(1, f.Parts.Values.Sum(x => x.Got) / (double)size)) : null;
         Fetching?.Invoke(f);
     }
 
